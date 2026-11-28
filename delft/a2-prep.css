@@ -352,10 +352,10 @@
   color: var(--ink-2);
 }
 
-/* Balanced 2-Column Mock Exam Cards */
+/* Symmetrical 3-Column Mock Exam Cards (A / B / C) */
 .a2-mock-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 .a2-mock-card {
@@ -725,6 +725,7 @@
 /* Tablet <= 960px */
 @media (max-width: 960px) {
   .a2-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a2-mock-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Mobile <= 640px — Zero horizontal overflow at 360px / 390px / 590px! */

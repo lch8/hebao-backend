@@ -127,6 +127,90 @@ export const A2_OBJECTIVE = {
         prompt: 'Fleur kocht een jas in de uitverkoop, maar hij is te klein. Ze heeft de bon nog. Wat kan ze krijgen?',
         options: ['Een andere maat of een tegoedbon.', 'Haar geld contant terug.', 'Niets, want uitverkoop mag nooit terug.'], answer: 0,
         why: '打折商品（uitverkoop）不退现金，但带小票和吊牌可以换尺码或换代金券（tegoedbon）。'
+      },
+      {
+        id: 'read-p-pharmacy-lunch', type: 'notice',
+        text: 'Apotheek Centrum is op werkdagen open van acht uur tot half zes. Tussen half één en half twee is de balie dicht voor lunchpauze. Recepten die u vóór elf uur inlevert, kunt u dezelfde middag vanaf drie uur ophalen.',
+        prompt: 'Willem brengt zijn recept dinsdag om tien uur langs. Wanneer kan hij zijn medicijnen ophalen?',
+        options: ['Dinsdagmiddag vanaf drie uur.', 'Dinsdag om één uur aan de balie.', 'Pas op woensdagochtend.'], answer: 0,
+        why: '十点在十一点截止前（vóór elf uur），因此当天下午三点起即可领取。一点正值午休关柜。'
+      },
+      {
+        id: 'read-p-water-outage', type: 'notice',
+        text: 'Woensdagochtend werken wij aan de waterleiding in de Kerkstraat. Tussen negen en twaalf uur heeft u tijdelijk geen kraanwater. Wij raden aan om dinsdagavond alvast wat drinkwater in flessen te vullen. Na twaalf uur kan het water even bruin zijn; laat de kraan dan een minuut lopen.',
+        prompt: 'Wat raadt het waterbedrijf bewoners aan om dinsdagavond te doen?',
+        options: ['De kraan een minuut laten lopen.', 'Drinkwater in flessen klaarzetten.', 'Woensdag pas na drie uur water gebruiken.'], answer: 1,
+        why: '停水发生在周三上午，水务公司建议周二晚上提前用瓶子接好饮用水；放水一分钟是恢复供水后的做法。'
+      },
+      {
+        id: 'read-p-post-pickup', type: 'notice',
+        text: 'Uw pakket ligt klaar bij het pakketpunt in de boekhandel aan het Stationsplein. De winkel sluit om zes uur, maar op donderdag bent u welkom tot acht uur. Neem uw paspoort of identiteitskaart mee. Na zeven dagen sturen wij het pakket terug naar de afzender.',
+        prompt: 'Yasmin werkt tot half zeven. Op welke dag kan ze haar pakket zelf ophalen?',
+        options: ['Alleen op vrijdagavond.', 'Op donderdagavond.', 'Op elke werkdag tot acht uur.'], answer: 1,
+        why: '书店平时六点关门，只有周四延长营业至晚上八点，所以六点半下班的 Yasmin 可以在周四晚上取件。'
+      },
+      {
+        id: 'read-p-trash-holiday', type: 'notice',
+        text: 'Op maandag is het Tweede Paasdag. De vuilniswagen rijdt dan niet. Woont u in wijk Noord? Zet uw groene kliko dan niet maandag, maar alvast zaterdagochtend vóór half acht aan de straat. De week erna halen wij het afval weer op maandag op.',
+        prompt: 'Wanneer moeten bewoners van wijk Noord hun groene bak buiten zetten?',
+        options: ['Maandagochtend vóór half acht.', 'Zaterdagochtend vóór half acht.', 'Dinsdagochtend na Pasen.'], answer: 1,
+        why: '复活节周一垃圾车停运，北区居民需提前到周六早上七点半前把绿色垃圾桶推到路边。'
+      },
+      {
+        id: 'read-p-keys-holiday', type: 'message',
+        text: 'Hoi Bas, wij zijn volgende week vijf dagen op vakantie. Zou jij onze post uit de brievenbus willen halen en op de keukentafel willen leggen? De planten hebben genoeg water door het nieuwe systeem. De reservesleutel breng ik zondagmiddag even langs. Groetjes, Anna',
+        prompt: 'Wat vraagt Anna aan haar buurman Bas?',
+        options: ['Om elke dag de planten water te geven.', 'Om de post binnen op de tafel te leggen.', 'Om zondagmiddag de sleutel op te halen.'], answer: 1,
+        why: '花草已有自动浇水系统，备用钥匙是 Anna 亲自送过来，请 Bas 帮忙的只是取信并放到厨房桌上。'
+      },
+      {
+        id: 'read-p-shift-swap', type: 'message',
+        text: 'Hoi Kim, zaterdag heb ik de vroege dienst van acht tot twee, maar mijn moeder komt onverwacht op bezoek. Zou jij met mij willen ruilen? Ik kan dan volgende week zondag voor jou werken. Laat je het vandaag nog weten zodat ik het aan de manager kan doorgeven? Groet, Jeroen',
+        prompt: 'Waarom vraagt Jeroen om vandaag nog een antwoord?',
+        options: ['Omdat zijn moeder vandaag al aankomt.', 'Omdat hij het ruilen nog aan de manager moet melden.', 'Omdat het rooster pas volgende maand begint.'], answer: 1,
+        why: 'zodat ik het aan de manager kan doorgeven 说明他今天需要答复是为了及时向经理报备换班。'
+      },
+      {
+        id: 'read-p-school-trip', type: 'message',
+        text: 'Beste ouders, vrijdag gaat groep 5 met de bus naar de dierentuin. We vertrekken stipt om half negen vanaf het schoolplein. De school zorgt voor drinken en fruit. Wilt u uw kind wel zelf een lunchpakket en een regenjas meegeven? Om drie uur zijn we terug. Groet, juf Sanne',
+        prompt: 'Wat moeten ouders vrijdag voor hun kind meegeven?',
+        options: ['Drinken en fruit.', 'Een lunchpakket en een regenjas.', 'Geld voor de bus en de entree.'], answer: 1,
+        why: '饮料和水果由学校统一准备，家长需要替孩子准备的是午餐盒（lunchpakket）和雨衣（regenjas）。'
+      },
+      {
+        id: 'read-p-bike-repair-msg', type: 'message',
+        text: 'Goedemiddag mevrouw Li, uw fiets is klaar. We hebben de achterband vervangen en de remmen bijgesteld. De rekening is 38 euro. U kunt met pin betalen bij het ophalen; contant geld nemen wij niet aan. Wij zijn vandaag open tot 17.30 uur. Met vriendelijke groet, Fietsenwinkel De Molen',
+        prompt: 'Hoe kan mevrouw Li betalen als ze haar fiets ophaalt?',
+        options: ['Alleen met haar pinpas.', 'Alleen met contant geld.', 'Pas volgende week per post.'], answer: 0,
+        why: '通知写明 U kunt met pin betalen，且 contant geld nemen wij niet aan（不收现金），只能刷卡。'
+      },
+      {
+        id: 'read-p-gym-cancel', type: 'conditions',
+        text: 'U kunt zich tot twee uur voor een groepsles gratis afmelden via onze app. Meldt u zich later af of komt u niet opdagen? Dan rekenen wij een boete van vijf euro. Voor een proefles hoeft u niet vooraf te betalen, maar aanmelden via de website is wel verplicht.',
+        prompt: 'Tarik heeft om 18.00 uur een groepsles, maar hij wordt om 17.00 uur ziek en meldt zich af. Wat gebeurt er?',
+        options: ['Hij betaalt niets omdat hij ziek is.', 'Hij moet vijf euro boete betalen.', 'Hij krijgt een gratis proefles terug.'], answer: 1,
+        why: '免费取消截止为开课前两小时（即 16:00 前）。17:00 取消已超时，按规定需付 5 欧违约金。'
+      },
+      {
+        id: 'read-p-train-dog', type: 'conditions',
+        text: 'Een kleine hond mag gratis mee in de trein als hij in een tas of op schoot blijft zitten. Voor een grote hond aan de lijn koopt u een dagkaart hond van 3,50 euro. Een hulphond reist altijd gratis mee, ook zonder tas.',
+        prompt: 'Opa Bram neemt zijn grote hond aan de lijn mee in de trein. Het is geen hulphond. Wat moet hij betalen?',
+        options: ['Niets, want de hond zit aan de lijn.', '3,50 euro voor een dagkaart hond.', 'De prijs van een normaal treinkaartje.'], answer: 1,
+        why: '只有装包/抱腿上的小型犬或导盲/辅助犬免费；牵绳的大型普通犬需买 3.50 欧的宠物日票。'
+      },
+      {
+        id: 'read-p-parking-permit', type: 'conditions',
+        text: 'Bewoners van het centrum kunnen een parkeervergunning aanvragen bij de gemeente. U heeft hiervoor een DigiD en het kenteken van uw eigen auto nodig. Huurt u een kamer zonder eigen huisnummer? Dan kunt u geen vergunning krijgen. De vergunning geldt alleen in uw eigen wijk.',
+        prompt: 'Wie kan volgens deze tekst een parkeervergunning krijgen?',
+        options: ['Een bewoner met eigen huisnummer en eigen auto.', 'Een student in een kamer zonder eigen huisnummer.', 'Iedereen met een DigiD, ook voor andere wijken.'], answer: 0,
+        why: '没有独立门牌号不可申请，且许可证只在本片区有效，因此只有带独立门牌和自有车辆的居民符合条件。'
+      },
+      {
+        id: 'read-p-secondhand-pickup', type: 'conditions',
+        text: 'De kringloopwinkel haalt gratis meubels bij u thuis op als ze schoon en heel zijn. Kapotte kasten en natte matrassen nemen wij niet mee. Zet de spullen op de begane grond achter de voordeur klaar; onze medewerkers tillen niet vanaf een trap zonder lift.',
+        prompt: 'Nadia woont op de derde verdieping zonder lift en wil een nette stoel weggeven. Wat moet ze doen?',
+        options: ['De medewerkers de stoel van de trap laten dragen.', 'De stoel eerst beneden bij de voordeur klaarzetten.', 'Betalen voor het ophalen omdat ze hoog woont.'], answer: 1,
+        why: '二手店工作人员不走无电梯楼梯搬运，要求住户提前把完好干净的家具放到一楼门后（op de begane grond）。'
       }
     ],
     a: [
@@ -215,6 +299,50 @@ export const A2_OBJECTIVE = {
         prompt: 'Op de ochtend van de les wil Rosa haar plek aan Noor geven. Wat moet ze doen?',
         options: ['Na de les haar geld terugvragen.', 'Vóór tien uur Noors naam mailen.', 'Noor twee dagen laten wachten.'], answer: 1,
         why: '当天可以换人。Rosa 需要在十点前发邮件告知替补者的姓名。'
+      }
+    ],
+    c: [
+      {
+        id: 'read-c-bridge-work', type: 'notice',
+        text: 'Van maandag 4 mei tot en met vrijdag 8 mei schilderen wij de Sint Sebastiaansbrug. Fietsers kunnen gewoon over het fietspad blijven rijden. Auto’s en bussen moeten omrijden via de Zuidkolk. Vanaf zaterdag is de brug weer open voor alle verkeer.',
+        prompt: 'Mila fietst dinsdag naar haar werk over de Sint Sebastiaansbrug. Wat geldt voor haar?',
+        options: ['Ze kan gewoon over het fietspad fietsen.', 'Ze moet omrijden via de Zuidkolk.', 'De brug is voor iedereen dicht tot zaterdag.'], answer: 0,
+        why: '绕行（omrijden）仅针对汽车和公交车；公告写明骑行者仍可正常使用自行车道。'
+      },
+      {
+        id: 'read-c-clinic-email', type: 'notice',
+        text: 'Huisartsenpraktijk De Linde is tijdens de herfstvakantie gesloten van 19 tot en met 23 oktober. Voor spoedgevallen overdag belt u praktijk Hofzicht op 015-2123456. Herhaalrecepten kunt u zoals altijd gewoon via onze website aanvragen.',
+        prompt: 'Sam heeft op 20 oktober overdag dringend een dokter nodig. Wat moet hij doen?',
+        options: ['Wachten tot 24 oktober.', 'Bellen met praktijk Hofzicht.', 'Een afspraak aanvragen via de website.'], answer: 1,
+        why: '秋假诊所关闭期间，白天急症（spoedgevallen overdag）需致电代班诊所 Hofzicht；网站仅用于续开常规处方。'
+      },
+      {
+        id: 'read-c-tutor-note', type: 'message',
+        text: 'Beste cursist, je hebt je aangemeld voor het taalcafé op woensdagmiddag. Deze week zitten we niet in de grote zaal, maar op de eerste verdieping bij de koffiehoek. De inloop begint om twee uur en duurt tot vier uur. Je hoeft geen boek mee te nemen. Groet, coördinator Eva',
+        prompt: 'Waar is het taalcafé deze woensdagmiddag?',
+        options: ['In de grote zaal op de begane grond.', 'Op de eerste verdieping bij de koffiehoek.', 'Pas vanaf vier uur in de bibliotheek.'], answer: 1,
+        why: '本周不在大厅，而是改在二楼（荷兰语 eerste verdieping）咖啡角，下午两点到四点开放。'
+      },
+      {
+        id: 'read-c-chair-pickup', type: 'message',
+        text: 'Hoi Daan, bedankt voor je bod op de bureaustoel. Ik ga akkoord met 35 euro. Morgenavond ben ik pas na half acht thuis, maar vrijdag kan ik de hele middag. Laat even weten wanneer je wilt langskomen, dan stuur ik mijn adres. Groet, Lotte',
+        prompt: 'Wanneer kan Daan de bureaustoel op vrijdag ophalen?',
+        options: ['Alleen na half acht ’s avonds.', 'De hele middag.', 'Pas nadat hij meer dan 35 euro biedt.'], answer: 1,
+        why: '晚于七点半是明天晚上的时间，周五整个下午（de hele middag）Lotte 都在家，且 35 欧报价已同意。'
+      },
+      {
+        id: 'read-c-cinema-discount', type: 'conditions',
+        text: 'Een bioscoopkaartje kost 12 euro. Op maandag en dinsdag betalen studenten 8 euro als ze hun studentenkaart laten zien. Voor een film in 3D betaalt elke bezoeker 2 euro extra voor de bril. Kinderen tot tien jaar betalen altijd 7 euro.',
+        prompt: 'Kenji is student en kijkt dinsdagavond een gewone film (geen 3D). Hij heeft zijn studentenkaart bij zich. Hoeveel betaalt hij?',
+        options: ['8 euro.', '10 euro.', '12 euro.'], answer: 0,
+        why: '周二出示学生证享 8 欧学生价，且看的是普通电影（geen 3D），不需要额外付 2 欧眼镜费。'
+      },
+      {
+        id: 'read-c-bike-locker', type: 'conditions',
+        text: 'In de fietsenstalling onder het station staan de eerste 24 uur gratis. Daarna betaalt u 1,35 euro per dag. U checkt in en uit met uw OV-chipkaart of bankpas. Fietsen met een krat mogen alleen in vak C staan omdat ze breder zijn.',
+        prompt: 'Sofie heeft een fiets met een krat en parkeert hem zes uur onder het station. Wat geldt voor haar?',
+        options: ['Ze betaalt 1,35 euro en mag overal staan.', 'Ze betaalt niets en zet haar fiets in vak C.', 'Ze mag haar fiets niet in de stalling zetten.'], answer: 1,
+        why: '停 6 小时在 24 小时免费期内，且带前置货筐（krat）的自行车必须停放在 C 区。'
       }
     ]
   },
@@ -345,6 +473,90 @@ export const A2_OBJECTIVE = {
         prompt: 'Waar moet je het flesje oordruppels bewaren?',
         options: ['In de koelkast.', 'In de kast op kamertemperatuur.', 'In warm water.'], answer: 1,
         why: '用手捂一分钟是滴之前的操作；存放位置在末句：in de kast, niet in de koelkast（放柜子里，不要放冰箱）。'
+      },
+      {
+        id: 'listen-p-ferry-delay', type: 'announcement',
+        text: 'Beste passagiers, door de harde wind vaart de pont van kwart over tien vandaag niet. De volgende boot vertrekt om kwart voor elf vanaf steiger twee. U kunt binnen in de wachtruimte een kop koffie halen terwijl u wacht.',
+        prompt: 'Hoe laat vertrekt de eerstvolgende pont?',
+        options: ['Om kwart over tien.', 'Om kwart voor elf.', 'Om elf uur vanaf steiger één.'], answer: 1,
+        why: '10:15（kwart over tien）的渡轮因大风停航，下一班是 10:45（kwart voor elf）从二号码头发船。'
+      },
+      {
+        id: 'listen-p-library-alarm', type: 'announcement',
+        text: 'Attentie, over vijf minuten testen wij het brandalarm in de bibliotheek. U hoeft het gebouw niet te verlaten en u kunt gewoon rustig blijven lezen. Het geluid duurt ongeveer een halve minuut. Alvast bedankt voor uw begrip.',
+        prompt: 'Wat moeten bezoekers doen als ze het alarm horen?',
+        options: ['Direct naar buiten lopen.', 'Gewoon rustig binnen blijven zitten.', 'Hun boeken meteen inleveren bij de balie.'], answer: 1,
+        why: '广播明确说明只是火警测试，不需要离开大楼（U hoeft het gebouw niet te verlaten），继续安静阅读即可。'
+      },
+      {
+        id: 'listen-p-bakery-close', type: 'announcement',
+        text: 'Goedemiddag beste klanten, over tien minuten sluit onze winkel. De verse broodjes bij het raam zijn nu voor de halve prijs. Betalen kan vandaag alleen bij kassa één, want kassa twee wordt schoongemaakt.',
+        prompt: 'Waar kunnen klanten nu nog afrekenen?',
+        options: ['Alleen bij kassa één.', 'Alleen bij kassa twee.', 'Bij het raam bij de broodjes.'], answer: 0,
+        why: '二号收银台正在清洁，目前只能在一号收银台（kassa één）付款。'
+      },
+      {
+        id: 'listen-p-tram-detour', type: 'announcement',
+        text: 'Dames en heren, lijn 1 rijdt vandaag niet verder dan halte Centrum wegens werkzaamheden op de brug. Reist u richting het ziekenhuis? Stap dan hier uit en neem pendelbus vijf aan de overkant van de straat.',
+        prompt: 'Wat moet een reiziger naar het ziekenhuis doen?',
+        options: ['In tram 1 blijven zitten tot de brug.', 'Uitstappen bij Centrum en pendelbus vijf nemen.', 'Lopen tot de laatste halte van lijn 1.'], answer: 1,
+        why: '1 路电车只开到市中心站，去医院的乘客需在此下车，到马路对面换乘 5 路接驳巴士（pendelbus vijf）。'
+      },
+      {
+        id: 'listen-p-weather-picnic', type: 'conversation',
+        text: 'Zullen we zondag gaan fietsen naar het strand? Ik heb net het weerbericht gezien en het gaat hard regenen in de middag. Oh, jammer. Zullen we dan naar het museum gaan of liever een spelletje spelen bij mij thuis? Het museum vind ik een leuk idee, dan gaan we om elf uur.',
+        prompt: 'Wat gaan de twee mensen zondag doen?',
+        options: ['Naar het strand fietsen.', 'Een spelletje spelen thuis.', 'Samen naar het museum gaan.'], answer: 2,
+        why: '骑车去海边因下雨取消，最后对方选择了去博物馆（Het museum vind ik een leuk idee），并定在十一点出发。'
+      },
+      {
+        id: 'listen-p-rent-chair', type: 'conversation',
+        text: 'Goedemorgen, u spreekt met de buurtwinkel. U had twintig stoelen besteld voor uw feest op zaterdag. Klopt, maar er komen minder mensen. Kan ik het aantal veranderen naar twaalf stoelen? Geen probleem, dat pas ik meteen aan. Komt u ze vrijdagmiddag ophalen? Ja, rond vier uur.',
+        prompt: 'Hoeveel stoelen gaat de klant uiteindelijk ophalen?',
+        options: ['Twaalf stoelen.', 'Twintig stoelen.', 'Vier stoelen.'], answer: 0,
+        why: '原订 20 把椅子，但因为来的人变少，对话中已改为 12 把（twaalf stoelen），周五下午四点取。'
+      },
+      {
+        id: 'listen-p-lunch-order', type: 'conversation',
+        text: 'Hoi, ik ga broodjes halen voor de lunch. Wil jij een broodje kaas of liever tonijn? Doe maar kaas, maar heb je ook tomatensoep? De soep is vandaag op, ze hebben wel groentesoep. Laat de soep dan maar zitten, een broodje kaas met een flesje water is genoeg.',
+        prompt: 'Wat bestelt de collega uiteindelijk voor de lunch?',
+        options: ['Een broodje kaas en groentesoep.', 'Een broodje kaas en een flesje water.', 'Een broodje tonijn en tomatensoep.'], answer: 1,
+        why: '番茄汤售罄后，同事不要蔬菜汤了（Laat de soep dan maar zitten），最终只要了芝士三明治和一瓶水。'
+      },
+      {
+        id: 'listen-p-gym-buddy', type: 'conversation',
+        text: 'Ga je vanavond mee naar de yogales om zeven uur? Ik moet tot half zeven werken, dus zeven uur red ik net niet. Er is ook een les om acht uur. Komt dat beter uit? Ja, veel beter! Dan eet ik eerst snel iets thuis en zie ik je om tien voor acht bij de ingang.',
+        prompt: 'Hoe laat spreken ze af bij de ingang?',
+        options: ['Om half zeven.', 'Om zeven uur.', 'Om tien voor acht.'], answer: 2,
+        why: '七点课来不及，改选八点课，两人约好 7:50（tien voor acht）在入口碰头。'
+      },
+      {
+        id: 'listen-p-ov-card-topup', type: 'instruction',
+        text: 'Wilt u geld op uw OV-chipkaart zetten bij de automaat? Houd eerst uw kaart tegen de blauwe lezer rechtsonder. Kies op het scherm het bedrag dat u wilt laden en betaal met uw pinpas. Haal uw kaart pas weg als er op het scherm staat dat het laden klaar is.',
+        prompt: 'Wanneer mag je je OV-chipkaart weghalen bij de automaat?',
+        options: ['Meteen nadat je op het bedrag hebt gedrukt.', 'Pas als het scherm zegt dat het laden klaar is.', 'Voordat je met je pinpas betaalt.'], answer: 1,
+        why: '末句强调要等屏幕提示充值完成（dat het laden klaar is）之后才能把公交卡拿开。'
+      },
+      {
+        id: 'listen-p-paket-locker', type: 'instruction',
+        text: 'U kunt uw pakket ophalen uit de pakketautomaat bij de supermarkt. Tik op het scherm op Pakket ophalen en scan de code uit uw e-mail. Daarna springt er automatisch een vakje open. Vergeet niet het deurtje weer dicht te duwen nadat u het pakket heeft gepakt.',
+        prompt: 'Wat moet je als laatste doen bij de pakketautomaat?',
+        options: ['De code uit je e-mail nog een keer scannen.', 'Het deurtje van het vakje weer dichtduwen.', 'Een bonnetje printen bij de kassa.'], answer: 1,
+        why: '最后一步提醒：取出包裹后别忘了把柜门推上关好（het deurtje weer dicht te duwen）。'
+      },
+      {
+        id: 'listen-p-meeting-room', type: 'instruction',
+        text: 'Goedemorgen, welkom bij ons kantoor. U heeft om tien uur een gesprek met meneer De Vries. Loop eerst met de trap of lift naar de tweede verdieping. Meld u daar niet bij de receptie, maar neem gewoon plaats op de blauwe banken naast de koffieautomaat. Meneer De Vries komt u daar ophalen.',
+        prompt: 'Waar moet de bezoeker wachten op meneer De Vries?',
+        options: ['Beneden bij de hoofdingang.', 'Op de blauwe banken op de tweede verdieping.', 'Aan de receptie op de eerste verdieping.'], answer: 1,
+        why: '指示要求上三楼（荷兰语 tweede verdieping），直接坐在咖啡机旁的蓝色长椅上等待，无需去前台登记。'
+      },
+      {
+        id: 'listen-p-washing-wool', type: 'instruction',
+        text: 'Deze wollen trui mag niet op zestig graden gewassen worden, want dan krimpt hij. Kies op de wasmachine het speciale wolprogramma van dertig graden en gebruik een klein beetje vloeibaar wasmiddel. Hang de natte trui daarna niet op een hanger, maar laat hem plat drogen op een handdoek.',
+        prompt: 'Hoe moet je de wollen trui laten drogen?',
+        options: ['Op een hanger buiten in de zon.', 'Plat op een handdoek.', 'In de droger op zestig graden.'], answer: 1,
+        why: '最后一句明确要求不要挂在衣架上，而要平铺在毛巾上晾干（plat drogen op een handdoek）。'
       }
     ],
     a: [
@@ -433,6 +645,50 @@ export const A2_OBJECTIVE = {
         prompt: 'Wat doe je als de helm nog beweegt?',
         options: ['Je vertrekt alvast.', 'Je maakt het bandje los.', 'Je trekt het bandje strakker.'], answer: 2,
         why: '说话人先让人戴好头盔。题目问摇头后仍会晃动的情况，接下来的指示是把带子收紧。'
+      }
+    ],
+    c: [
+      {
+        id: 'listen-c-platform-change', type: 'announcement',
+        text: 'Beste reizigers, de intercity naar Amsterdam Centraal van twaalf over negen vertrekt vandaag niet van spoor vijf, maar van spoor zeven. De trein heeft geen vertraging en vertrekt op tijd. Herhaling: de trein naar Amsterdam vertrekt van spoor zeven.',
+        prompt: 'Wat is er vandaag veranderd aan de trein naar Amsterdam?',
+        options: ['De trein vertrekt van een ander spoor.', 'De trein heeft tien minuten vertraging.', 'De trein rijdt vandaag helemaal niet.'], answer: 0,
+        why: '广播指出去阿姆斯特丹的城际列车改由 7 号轨道（spoor zeven）发车，而且没有延误、准点出发。'
+      },
+      {
+        id: 'listen-c-market-music', type: 'announcement',
+        text: 'Welkom op het wijkfeest op het plein. Om twee uur begint het kindertheater op het grasveld achter het buurthuis. Om half vier speelt de band op het grote podium voor de kerk. Bij de kraam naast de ingang kunt u muntjes kopen voor eten en drinken.',
+        prompt: 'Waar is om twee uur het kindertheater?',
+        options: ['Op het grote podium voor de kerk.', 'Op het grasveld achter het buurthuis.', 'Bij de kraam naast de ingang.'], answer: 1,
+        why: '两点钟的儿童剧在社区中心后面的草坪（op het grasveld achter het buurthuis）；教堂前大舞台是三点半乐队演出。'
+      },
+      {
+        id: 'listen-c-dentist-reschedule', type: 'conversation',
+        text: 'Goedemiddag, tandartspraktijk Molenbeek. Met Karim. Ik heb morgen om elf uur een afspraak, maar ik moet onverwacht naar een cursus van mijn werk. Kunt u de afspraak verzetten? Even kijken. Ik heb vrijdag om half tien of maandag om twee uur plek. Vrijdagochtend werk ik, maar maandag om twee uur lukt prima. Dan zet ik u daarvoor in de agenda.',
+        prompt: 'Wanneer is Karims nieuwe afspraak bij de tandarts?',
+        options: ['Morgen om elf uur.', 'Vrijdag om half tien.', 'Maandag om twee uur.'], answer: 2,
+        why: 'Karim 周五上午要上班，最终确认了周一两点（maandag om twee uur）的新预约。'
+      },
+      {
+        id: 'listen-c-secondhand-desk', type: 'conversation',
+        text: 'Goedendag, ik bel voor het witte bureau dat u online aanbiedt. Is het er nog? Ja, het staat hier nog. Alleen de bureaustoel op de foto heb ik gisteren al verkocht. Dat geeft niet, ik zoek alleen het bureau. Past het in een kleine auto? Als u de poten eraf schroeft, past het makkelijk. Ik heb de schroevendraaier al klaarliggen.',
+        prompt: 'Wat koopt de beller waarschijnlijk?',
+        options: ['Alleen het witte bureau.', 'Het bureau samen met de stoel.', 'Alleen de bureaustoel.'], answer: 0,
+        why: '椅子昨天已卖出，来电者表示自己只要书桌（ik zoek alleen het bureau）。'
+      },
+      {
+        id: 'listen-c-bike-lock', type: 'instruction',
+        text: 'Als u een leenfiets gebruikt bij ons hotel, zet hem dan altijd met twee sloten vast. Gebruik eerst het ringslot bij het achterwiel en haal daarna de ketting om een paal of fietsenrek. De sleutel laat u bij vertrek niet in het slot zitten, maar levert u in bij de receptie.',
+        prompt: 'Wat moet je doen als je de leenfiets niet meer gebruikt?',
+        options: ['De sleutel in het ringslot laten zitten.', 'De sleutel inleveren bij de receptie.', 'De ketting los op het zadel leggen.'], answer: 1,
+        why: '最后一句明确要求离开/还车时不要把钥匙留在锁里，而是交回前台（inleveren bij de receptie）。'
+      },
+      {
+        id: 'listen-c-blood-test', type: 'instruction',
+        text: 'Voor uw bloedonderzoek morgenochtend moet u nuchter komen. Dat betekent dat u vanaf tien uur vanavond niets meer mag eten en ook geen koffie of melk mag drinken. Een glas gewoon water drinken mag wel. Neem morgen uw legitimatiebewijs en het formulier van de huisarts mee.',
+        prompt: 'Wat mag je morgenochtend vóór het bloedonderzoek wel gebruiken?',
+        options: ['Een kop koffie zonder suiker.', 'Een boterham en een glas melk.', 'Een glas gewoon water.'], answer: 2,
+        why: '抽血需空腹（nuchter），禁食、禁咖啡和牛奶，但可以喝一杯白开水（Een glas gewoon water drinken mag wel）。'
       }
     ]
   },
@@ -581,6 +837,102 @@ export const A2_OBJECTIVE = {
         options: ['Goede verlichting gebruiken in het donker en geen telefoon vasthouden.', 'Alleen achterlicht gebruiken; een telefoon vasthouden mag langzaam wel.', 'Op de stoep fietsen als het licht kapot is.'], answer: 0,
         why: '荷兰交规强制要求天黑骑车须开启前白/黄灯与后红灯，且骑行时严禁手持手机，违者将被警方罚款。',
         source: 'https://www.rijksoverheid.nl/onderwerpen/fiets/vraag-en-antwoord/wat-zijn-de-regels-voor-fietsverlichting-en-reflectie-op-een-fiets'
+      },
+      {
+        id: 'knm-p-vakantiegeld', type: 'work',
+        text: 'Sander werkt al een jaar in loondienst bij een logistiek bedrijf. In mei ziet hij een extra bedrag naast zijn gewone maandsalaris op zijn rekening.',
+        prompt: 'Hoe heet dit jaarlijkse extra bedrag voor werknemers in Nederland?',
+        options: ['Zorgtoeslag.', 'Vakantiegeld (vakantiebijslag).', 'Kinderbijslag.'], answer: 1,
+        why: '荷兰法律规定受雇员工每年享有至少相当于年薪 8% 的度假津贴（vakantiegeld / vakantiebijslag），通常在 5 月发放。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/vakantiedagen-en-vakantiegeld/vraag-en-antwoord/hoe-hoog-is-mijn-vakantiegeld'
+      },
+      {
+        id: 'knm-p-opzegtermijn', type: 'work',
+        text: 'Farah heeft een vast arbeidscontract en heeft een nieuwe baan gevonden. Ze wil haar huidige baan netjes opzeggen volgens de wet.',
+        prompt: 'Wat geldt meestal als een werknemer zelf ontslag neemt?',
+        options: ['Zij mag zonder bericht de volgende dag direct wegblijven.', 'Alleen de gemeente kan een arbeidscontract stoppen.', 'Zij moet rekening houden met een opzegtermijn, meestal één maand.'], answer: 2,
+        why: '无固定期限劳动合同的员工辞职需遵守法定通知期（opzegtermijn），法定一般为一个月（合同/CAO 另有约定除外）。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/ontslag/vraag-en-antwoord/ontslag-nemen-opzegtermijn-werknemer'
+      },
+      {
+        id: 'knm-p-arbodienst', type: 'work',
+        text: 'Bram is al zes weken ziek en kan nog niet volledig werken. Zijn werkgever nodigt hem uit voor een gesprek met een speciale arts om te bespreken hoe hij stap voor stap weer kan re-integreren.',
+        prompt: 'Welke arts begeleidt zieke werknemers bij terugkeer naar het werk?',
+        options: ['De bedrijfsarts.', 'De tandarts.', 'De burgemeester.'], answer: 0,
+        why: '长期病假员工的复工评估与计划（re-integratie）由公司/职业健康机构的 bedrijfsarts（企业医生）负责，而非普通牙医或家庭医生。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/ziekteverzuim-van-het-werk/vraag-en-antwoord/wat-doet-een-bedrijfsarts'
+      },
+      {
+        id: 'knm-p-zwangerschap', type: 'work',
+        text: 'Mila is zwanger en werkt in een ziekenhuis. Zij wil weten of ze tijdens de laatste weken voor de bevalling en na de bevalling betaald verlof krijgt.',
+        prompt: 'Waar heeft een zwangere werknemer in Nederland recht op?',
+        options: ['Op onbetaald verlof van maximaal één week.', 'Op zwangerschaps- en bevallingsverlof van in totaal minstens 16 weken.', 'Zij moet haar baan eerst opzeggen en later opnieuw solliciteren.'], answer: 1,
+        why: '荷兰怀孕女员工依法享有至少 16 周的带薪产前产后假（zwangerschaps- en bevallingsverlof），受法律保护且不得因怀孕解雇。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/zwangerschapsverlof-en-bevallingsverlof'
+      },
+      {
+        id: 'knm-p-spoed-112', type: 'services',
+        text: 'Op straat valt een fietser hard op zijn hoofd en hij reageert niet meer. Een voorbijganger wil direct een ambulance bellen.',
+        prompt: 'Welk telefoonnummer belt men in Nederland bij een levensbedreigende noodsituatie?',
+        options: ['0900-8844.', '1400.', '112.'], answer: 2,
+        why: '112 是荷兰（及欧盟）危及生命的紧急报警、急救与火警专线；0900-8844 是非紧急警方咨询电话。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/alarmnummer-112'
+      },
+      {
+        id: 'knm-p-huisartsenpost', type: 'services',
+        text: 'Op zaterdagavond om elf uur krijgt het kind van Omar hoge koorts en erg veel pijn. De eigen huisartsenpraktijk is dicht in het weekend, maar het is geen situatie voor 112.',
+        prompt: 'Wie kan Omar op zaterdagavond het beste bellen?',
+        options: ['De huisartsenpost (HAP) in de regio.', 'Het gemeentehuis.', 'De apotheek op maandagochtend.'], answer: 0,
+        why: '夜间或周末家庭医生诊所关门、但情况等不到工作日且未达 112 危重程度时，应致电地区值班急诊家庭医生中心（huisartsenpost）。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/eerstelijnszorg/huisarts'
+      },
+      {
+        id: 'knm-p-bsn', type: 'services',
+        text: 'Kenji komt voor het eerst in Nederland wonen en schrijft zich in bij de gemeente. Hij krijgt een persoonlijk nummer van negen cijfers dat hij nodig heeft voor werk, zorgverzekering en belasting.',
+        prompt: 'Hoe heet dit persoonlijke nummer?',
+        options: ['IBAN-rekeningnummer.', 'Burgerservicenummer (BSN).', 'Postcode.'], answer: 1,
+        why: 'BSN（Burgerservicenummer）是荷兰市政登记后发放的 9 位公民服务号，工作、开银行卡、买医保和报税都需要它。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/privacy-en-persoonsgegevens/burgerservicenummer-bsn'
+      },
+      {
+        id: 'knm-p-aangifte', type: 'services',
+        text: 'In het voorjaar krijgt Mei een brief van de Belastingdienst dat ze over het afgelopen jaar haar inkomsten moet opgeven.',
+        prompt: 'Voor welke datum moet de jaarlijkse belastingaangifte meestal worden ingediend?',
+        options: ['Vóór 1 januari.', 'Alleen als je een eigen huis koopt.', 'Vóór 1 mei.'], answer: 2,
+        why: '荷兰个人年度所得税申报通常从 3 月 1 日开放，一般需在 5 月 1 日之前（vóór 1 mei）通过 DigiD 在线提交。',
+        source: 'https://www.belastingdienst.nl/wps/wcm/connect/nl/belastingaangifte/'
+      },
+      {
+        id: 'knm-p-bevrijdingsdag', type: 'society',
+        text: 'Op 4 mei staan mensen in Nederland om acht uur ’s avonds twee minuten stil bij de slachtoffers van oorlog. De dag erna vieren mensen door het hele land met festivals de vrijheid.',
+        prompt: 'Wat vieren mensen in Nederland op 5 mei?',
+        options: ['Bevrijdingsdag.', 'Koningsdag.', 'Sinterklaas.'], answer: 0,
+        why: '5 月 4 日是国家阵亡将士纪念日（Dodenherdenking），5 月 5 日是解放日（Bevrijdingsdag），纪念二战结束与自由。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/arbeidsovereenkomst-en-cao/vraag-en-antwoord/officiele-feestdagen'
+      },
+      {
+        id: 'knm-p-voortgezet', type: 'society',
+        text: 'De dochter van Lin zit in groep 8 van de basisschool en is twaalf jaar oud. Volgend schooljaar gaat ze naar een nieuwe school, zoals vmbo, havo of vwo.',
+        prompt: 'Hoe heet dit onderwijs na de basisschool in Nederland?',
+        options: ['Peuterspeelzaal.', 'Voortgezet onderwijs (middelbare school).', 'Kinderopvang.'], answer: 1,
+        why: '荷兰小学（groep 1–8）毕业后约 12 岁升入中等教育（voortgezet onderwijs / middelbare school），分 vmbo、havo、vwo 路径。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/voortgezet-onderwijs'
+      },
+      {
+        id: 'knm-p-rechter', type: 'society',
+        text: 'Een inwoner is het niet eens met een boete of een besluit en stapt naar de rechtbank. Hij vraagt zich af of de regering de rechter mag vertellen welke uitspraak hij moet doen.',
+        prompt: 'Wat geldt voor rechters in de Nederlandse rechtsstaat?',
+        options: ['Ministers bepalen bij elke zaak wat de rechter beslist.', 'Alleen de burgemeester mag rechtspreken.', 'Rechters zijn onafhankelijk en beslissen volgens de wet.'], answer: 2,
+        why: '荷兰实行三权分立与法治原则，法官依法独立审判（onafhankelijk），政府部长或市长不得干预判决。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/rechtspraak-en-geschiloplossing'
+      },
+      {
+        id: 'knm-p-kinderbijslag', type: 'society',
+        text: 'Ouders in Nederland krijgen elk kwartaal een financiële bijdrage van de overheid om te helpen bij de kosten voor het opvoeden van hun kinderen onder de achttien jaar.',
+        prompt: 'Welke organisatie betaalt de kinderbijslag in Nederland uit?',
+        options: ['De Sociale Verzekeringsbank (SVB).', 'De NS.', 'De woningcorporatie.'], answer: 0,
+        why: '荷兰儿童津贴（kinderbijslag）由社会保险银行 SVB（Sociale Verzekeringsbank）按季度发放给抚养未成年子女的家长。',
+        source: 'https://www.svb.nl/nl/kinderbijslag'
       }
     ],
     a: [
@@ -681,6 +1033,56 @@ export const A2_OBJECTIVE = {
         options: ['Het werk van de regering controleren.', 'De verkiezingen in een gemeente organiseren.', 'Beslissen wie minister wordt in een ander land.'], answer: 0,
         why: '议员向部长质询是在监督政府，controleren 在这里是“监督、检查”。',
         source: 'https://www.rijksoverheid.nl/documenten/vraag-en-antwoord/parlement/welke-taken-heeft-de-tweede-kamer'
+      }
+    ],
+    c: [
+      {
+        id: 'knm-c-jaaropgave', type: 'work',
+        text: 'Aan het begin van het nieuwe jaar krijgt Daan van zijn werkgever een overzicht van zijn totale loon en ingehouden belasting van het vorige jaar. Hij heeft dit nodig voor zijn belastingaangifte.',
+        prompt: 'Hoe heet dit jaarlijkse overzicht van de werkgever?',
+        options: ['De jaaropgave.', 'Het sollicitatiegesprek.', 'De afvalpas.'], answer: 0,
+        why: '每年初雇主发给员工的年度收入与扣税汇总表叫 jaaropgave，是 3–4 月申报个人所得税的关键依据。',
+        source: 'https://www.belastingdienst.nl/wps/wcm/connect/nl/belastingaangifte/content/welke-gegevens-heb-ik-nodig'
+      },
+      {
+        id: 'knm-c-veilig-werk', type: 'work',
+        text: 'Nora werkt in een fabriek waar veel geluid is en zware dozen worden getild. Ze vraagt zich af wie moet zorgen voor gehoorbescherming en veilige arbeidsomstandigheden.',
+        prompt: 'Wie is verantwoordelijk voor een veilige en gezonde werkplek?',
+        options: ['Alleen de collega’s op de werkvloer.', 'De werkgever.', 'De gemeente waar Nora woont.'], answer: 1,
+        why: '依据荷兰《工作条件法》（Arbowet），雇主（werkgever）依法必须提供安全健康的工作环境与必要防护设备。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/arbeidsomstandigheden'
+      },
+      {
+        id: 'knm-c-zorgtoeslag', type: 'services',
+        text: 'Youssef is twintig jaar, werkt parttime en heeft een laag inkomen. Hij vindt de maandelijkse premie voor zijn zorgverzekering hoog en wil weten of de overheid kan meebetalen.',
+        prompt: 'Welke toeslag kan Youssef aanvragen bij de Belastingdienst?',
+        options: ['AOW-pensioen.', 'Kinderopvangtoeslag.', 'Zorgtoeslag.'], answer: 2,
+        why: '年满 18 岁、购买荷兰基础医保且收入/资产低于门槛的居民，可向税务局申请医疗保险补贴（zorgtoeslag）。',
+        source: 'https://www.belastingdienst.nl/wps/wcm/connect/nl/zorgtoeslag/'
+      },
+      {
+        id: 'knm-c-huurcommissie', type: 'services',
+        text: 'Lina huurt een sociale huurwoning en vindt dat haar verhuurder de huur te veel verhoogt en een groot gebrek niet wil oplossen. Ze komen er samen niet uit.',
+        prompt: 'Bij welke onafhankelijke organisatie kan Lina terecht voor een uitspraak over huurprijs of onderhoud?',
+        options: ['Bij de Huurcommissie.', 'Bij het CBR.', 'Bij de Tweede Kamer.'], answer: 0,
+        why: 'Huurcommissie（荷兰租房仲裁委员会）是独立机构，专门受理租金争议与重大房屋维护纠纷裁决。',
+        source: 'https://www.huurcommissie.nl/'
+      },
+      {
+        id: 'knm-c-koning', type: 'society',
+        text: 'Nederland is een constitutionele monarchie met een koning als staatshoofd. Een nieuwe inwoner vraagt zich af wie de echte politieke beslissingen neemt en verantwoordelijk is tegenover het parlement.',
+        prompt: 'Wie is politiek verantwoordelijk voor het beleid van de regering?',
+        options: ['Alleen de koning.', 'De ministers (het kabinet).', 'De provincies.'], answer: 1,
+        why: '荷兰是君主立宪制，国王是国家元首但不承担政治责任，真正制定政策并向议会负责的是内阁部长们（de ministers）。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/regering'
+      },
+      {
+        id: 'knm-c-eu-vrije-pers', type: 'society',
+        text: 'Een journalist schrijft een kritisch artikel in de krant over een nieuwe wet van de regering. Sommige mensen zijn het niet met hem eens.',
+        prompt: 'Mag een journalist in Nederland kritisch schrijven over de regering?',
+        options: ['Nee, kritiek op de regering is verboden.', 'Alleen als een minister het artikel eerst goedkeurt.', 'Ja, in Nederland geldt vrijheid van meningsuiting en persvrijheid.'], answer: 2,
+        why: '荷兰宪法保障言论自由与新闻自由（vrijheid van meningsuiting en persvrijheid），媒体和公民可依法公开批评政府。',
+        source: 'https://www.rijksoverheid.nl/onderwerpen/grondwet-en-statuut/grondwet'
       }
     ]
   }

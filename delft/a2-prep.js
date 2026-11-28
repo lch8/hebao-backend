@@ -1,6 +1,6 @@
 import {escapeHtml as esc} from './activity-view.js';
 import {A2_GUIDE as GUIDE} from './a2-guide.js';
-import {BANK, MOCK_MINUTES, activeMistakes, openPrepLedger, productive, readiness} from './a2-progress.js';
+import {BANK, MOCK_FORMS, MOCK_MINUTES, activeMistakes, openPrepLedger, productive, readiness} from './a2-progress.js';
 import {createExamSession} from './a2-session.js';
 
 const practiceHub = 'https://www.inburgeren.nl/examen-doen/oefenen.jsp';
@@ -83,11 +83,12 @@ export function mountExamPrep(root, storage, callbacks = {}) {
     const buttons=Object.entries(GUIDE).map(([id,g])=>{
       const name=id==='knm'?'KNM':g.nl;
       const drillsDone=g.types.filter(t=>data.drills?.[id+'/'+t.id]).length;
-      const mocksDone=['a','b'].filter(f=>data.forms[id+'/'+f]?.first||data.forms[id+'/'+f]?.last).length;
+      const mocksDone=MOCK_FORMS.filter(f=>data.forms[id+'/'+f]?.first||data.forms[id+'/'+f]?.last).length;
       const done=drillsDone+mocksDone;
-      const pct = Math.round((done / 5) * 100);
+      const totalTasks=g.types.length+MOCK_FORMS.length;
+      const pct = Math.round((done / totalTasks) * 100);
       return `<button type="button" class="a2-subject-choice" data-prep="subject" data-value="${id}" aria-pressed="${id===subject}">
-        <span class="a2-subject-top"><strong>${esc(g.zh)}</strong>${done?`<i>${done}/5</i>`:''}</span>
+        <span class="a2-subject-top"><strong>${esc(g.zh)}</strong>${done?`<i>${done}/${totalTasks}</i>`:''}</span>
         <span lang="nl">${esc(name)}</span>
         <span class="a2-subj-bar" aria-hidden="true"><b style="width:${pct}%"></b></span>
       </button>`;
@@ -155,8 +156,8 @@ export function mountExamPrep(root, storage, callbacks = {}) {
   function showSubject(notice = '') {
     setPage('subject');
     const g=GUIDE[subject], data=ledger.read(), signal=readiness(subject,data);
-    const hasMockHistory = Boolean(data.forms[subject+'/a']?.first || data.forms[subject+'/b']?.first || g.official.some(p => data.official[p.url]));
-    const mockCards = ['a','b'].map(form => {
+    const hasMockHistory = Boolean(MOCK_FORMS.some(f => data.forms[subject+'/'+f]?.first) || g.official.some(p => data.official[p.url]));
+    const mockCards = MOCK_FORMS.map(form => {
       const record = data.forms[subject+'/'+form], s = record?.first;
       const qCount = BANK[subject][form].length;
       let status = '未作答';
@@ -345,7 +346,7 @@ export function mountExamPrep(root, storage, callbacks = {}) {
         return;
       }
       if(action==='drill' && lookup(subject,value))launch('practice',value);
-      if(action==='mock' && ['a','b'].includes(value))launch(value,null);
+      if(action==='mock' && MOCK_FORMS.includes(value))launch(value,null);
       if(action==='mistakes')startMistakes(value||'all');
       if(action==='words'){showWords(value||subject);window.scrollTo({top:0,behavior:'auto'});}
       if(action==='word-scope' && (value==='all'||value==='saved'||Object.hasOwn(GUIDE,value))){
@@ -390,7 +391,7 @@ export function mountExamPrep(root, storage, callbacks = {}) {
       return;
     }
     const mockCard = event.target.closest('[data-card-mock]');
-    if (mockCard && ['a','b'].includes(mockCard.dataset.cardMock)) {
+    if (mockCard && MOCK_FORMS.includes(mockCard.dataset.cardMock)) {
       launch(mockCard.dataset.cardMock, null);
     }
   });

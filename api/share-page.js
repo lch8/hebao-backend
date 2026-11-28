@@ -172,7 +172,7 @@ export async function resolveShareMeta({
     }
     return {
       title: '每日荷语新闻简报（A2+/B1 精读）· 荷包',
-      description: '每日精选 3 条荷兰本地生活、交通与政策资讯，AI 改写为地道 A2+/B1 荷语短文，配难词词注、中文译文翻转、朗读与理解自测。',
+      description: '每日精选 6 条荷兰本地生活、交通与政策资讯，AI 改写为地道 A2+/B1 荷语短文，配难词词注、中文译文翻转、朗读与理解自测。',
       url: `${cleanOrigin}/news`,
       image: defaultImage,
     };
@@ -190,7 +190,7 @@ export async function resolveShareMeta({
     if (viewParam === 'news') {
       return {
         title: '每日荷语新闻简报（A2+/B1 精读）· 荷包',
-        description: '每日精选 3 条荷兰本地生活、交通与政策资讯，AI 改写为地道 A2+/B1 荷语短文，配难词词注、中文译文翻转、朗读与理解自测。',
+        description: '每日精选 6 条荷兰本地生活、交通与政策资讯，AI 改写为地道 A2+/B1 荷语短文，配难词词注、中文译文翻转、朗读与理解自测。',
         url: `${cleanOrigin}/dutch-a2?view=news`,
         image: defaultImage,
       };
@@ -198,14 +198,14 @@ export async function resolveShareMeta({
     if (['a2', 'prepare', 'today', 'exam'].includes(viewParam)) {
       return {
         title: '荷兰语 A2 备考 · DUO 五科专项与 AI 批改 · 荷包',
-        description: '全荷通用：DUO 五科专项与 A/B 模拟卷、写作 AI 按评分要点批改、全科错题本与高频词闪卡。',
+        description: '全荷通用：DUO 五科 222 道原创专项与 A/B/C 三套限时模拟卷、写作 AI 按评分要点批改、全科错题本与 150 词高频闪卡。',
         url: `${cleanOrigin}/dutch-a2?view=${viewParam}`,
         image: defaultImage,
       };
     }
     return {
       title: '每日荷语简报与荷兰语 A2 备考 · 荷包',
-      description: '每天 3 条荷兰本地 A2+/B1 荷语新闻精读（配朗读与生词本），并内置全荷通用 DUO A2 五科专项、模拟卷与写作 AI 批改。',
+      description: '每天 6 条荷兰本地 A2+/B1 荷语新闻精读（配朗读与生词本），并内置全荷通用 DUO A2 五科 222 题专项、A/B/C 模拟卷与写作 AI 批改。',
       url: `${cleanOrigin}/dutch-a2`,
       image: defaultImage,
     };

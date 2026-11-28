@@ -531,11 +531,16 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
   const {default: cronHandler} = await import('../api/daily-news-cron.js');
   mock.db.prepare('DELETE FROM delft_daily_news').run();
 
-  // Public dailyNews returns starter edition before first cron run
+  // Public dailyNews returns starter edition (6 briefs) before first cron run
   const starter=(await ask('dailyNews')).data;
   assert.equal(starter.editions.length,1);
   assert.equal(starter.editions[0].isStarter,true);
-  assert.equal(starter.editions[0].items.length,3);
+  assert.equal(starter.editions[0].items.length,6);
+  for (const item of starter.editions[0].items) {
+    for (const v of item.vocab) {
+      assert.ok(item.bodyNl.toLowerCase().includes((v.match || v.nl).toLowerCase()), `vocab match missing in ${item.id}: ${v.match}`);
+    }
+  }
 
   // Cron requires CRON_SECRET Bearer token
   process.env.CRON_SECRET='super-cron-secret';
@@ -549,7 +554,32 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
     <item><title>Oud nieuws van vier dagen geleden</title><link>https://nos.nl/artikel/0000-old</link><pubDate>${staleDate}</pubDate><description>Oud bericht.</description></item>
     <item><title><![CDATA[NS past dienstregeling in december aan]]></title><link>https://nos.nl/artikel/1001-ns-dienstregeling</link><pubDate>${freshDate}</pubDate><description>Vanaf december rijden er extra treinen tussen Delft en Rotterdam.</description></item>
     <item><title>Nieuwe regels voor huurtoeslag vanaf volgend jaar</title><link>https://www.rijksoverheid.nl/actueel/nieuws/huurtoeslag</link><pubDate>${freshDate}</pubDate><description>Meer huurders kunnen volgend jaar huurtoeslag aanvragen.</description></item>
+    <item><title>Gemeente plaatst extra fietsenrekken bij station</title><link>https://nos.nl/artikel/1003-fietsenrekken</link><pubDate>${freshDate}</pubDate><description>Meer plek voor fietsen bij het centrum.</description></item>
+    <item><title>Supermarkten verkopen meer plantaardige producten</title><link>https://www.nu.nl/economie/1004-supermarkten</link><pubDate>${freshDate}</pubDate><description>Klanten kiezen vaker voor groente en bonen.</description></item>
+    <item><title>Universiteiten starten nieuw programma voor taalonderwijs</title><link>https://nos.nl/artikel/1005-taalonderwijs</link><pubDate>${freshDate}</pubDate><description>Studenten krijgen extra les in de avond.</description></item>
+    <item><title>KNMI verwacht zachte temperaturen dit weekend</title><link>https://www.nu.nl/algemeen/1006-weer-weekend</link><pubDate>${freshDate}</pubDate><description>Het blijft droog met af en toe zon.</description></item>
   </channel></rss>`;
+
+  const makeGeminiItem = (idx, titleNl, titleZh) => ({
+    candidateIndex: idx,
+    category: idx % 2 === 0 ? '交通出行' : '政策与生活',
+    level: idx % 2 === 0 ? 'A2+' : 'B1',
+    titleNl,
+    titleZh,
+    bodyNl: 'Vanaf december laat de NS extra treinen rijden tussen Delft en Rotterdam. Voor studenten en forenzen wordt reizen in de spits daardoor makkelijker. Kijk voor vertrek in de reisplanner voor de nieuwe vertrektijden.',
+    bodyZh: '从 12 月起，荷兰铁路 NS 将在 Delft 和鹿特丹之间加开列车。学生和通勤族在高峰期出行会更加轻松。出发前请查看行程规划确认最新发车时间。',
+    summaryZh: 'NS 将从 12 月起在 Delft 与鹿特丹之间增加列车班次，缓解高峰期通勤压力。',
+    vocab: [
+      { nl: 'de spits', match: 'spits', zh: '高峰时段', note: '早晚通勤高峰' },
+      { nl: 'de forens', match: 'forenzen', zh: '通勤族', note: '复数 forenzen' }
+    ],
+    question: {
+      promptNl: 'Waar rijden vanaf december extra treinen?',
+      options: ['Tussen Delft en Rotterdam', 'Alleen in Groningen', 'Alleen op zondag'],
+      answer: 0,
+      whyZh: '首句说明增开区间为 Delft 到 Rotterdam。'
+    }
+  });
 
   let geminiCalls = 0;
   mock.mockExternal(async(url)=>{
@@ -560,26 +590,12 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
       geminiCalls++;
       return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({
         items:[
-          {
-            candidateIndex:0,
-            category:'交通出行',
-            level:'A2+',
-            titleNl:'Extra treinen tussen Delft en Rotterdam',
-            titleZh:'Delft 至鹿特丹 12 月起增开班次',
-            bodyNl:'Vanaf december laat de NS extra treinen rijden tussen Delft en Rotterdam. Voor studenten en forenzen wordt reizen in de spits daardoor makkelijker. Kijk voor vertrek in de reisplanner voor de nieuwe vertrektijden.',
-            bodyZh:'从 12 月起，荷兰铁路 NS 将在 Delft 和鹿特丹之间加开列车。学生和通勤族在高峰期出行会更加轻松。出发前请查看行程规划确认最新发车时间。',
-            summaryZh:'NS 将从 12 月起在 Delft 与鹿特丹之间增加列车班次，缓解高峰期通勤压力。',
-            vocab:[
-              {nl:'de spits',match:'spits',zh:'高峰时段',note:'早晚通勤高峰'},
-              {nl:'de forens',match:'forenzen',zh:'通勤族',note:'复数 forenzen'}
-            ],
-            question:{
-              promptNl:'Waar rijden vanaf december extra treinen?',
-              options:['Tussen Delft en Rotterdam','Alleen in Groningen','Alleen op zondag'],
-              answer:0,
-              whyZh:'首句说明增开区间为 Delft 到 Rotterdam。'
-            }
-          }
+          makeGeminiItem(0, 'Extra treinen tussen Delft en Rotterdam', 'Delft 至鹿特丹 12 月起增开班次'),
+          makeGeminiItem(1, 'Nieuwe regels voor huurtoeslag', '租房补贴明年起放宽门槛'),
+          makeGeminiItem(2, 'Extra fietsenrekken bij station', '火车站旁新增自行车停放位'),
+          makeGeminiItem(3, 'Meer plantaardige producten in winkels', '荷兰超市植物基食品销量增长'),
+          makeGeminiItem(4, 'Nieuw programma voor taalonderwijs', '高校推出晚间荷语支持课程'),
+          makeGeminiItem(5, 'Zacht en droog weer dit weekend', '本周末荷兰迎温和干爽天气'),
         ]
       })}]}}]});
     }
@@ -592,10 +608,11 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
   assert.equal(okCron.status,200);
   const cronData=await okCron.json();
   assert.equal(cronData.ok,true);
-  assert.equal(cronData.count,1);
+  assert.equal(cronData.count,6);
 
   const live=(await ask('dailyNews')).data;
   assert.equal(live.editions[0].isStarter,false);
+  assert.equal(live.editions[0].items.length,6);
   assert.equal(live.editions[0].items[0].sourceUrl,'https://nos.nl/artikel/1001-ns-dienstregeling');
   assert.equal(live.editions[0].items[0].level,'A2+');
   assert.match(live.editions[0].items[0].bodyZh,/12 月起/);
@@ -608,6 +625,7 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
   mock.db.prepare('DELETE FROM delft_notify_log').run();
   const autoRefreshed=(await ask('dailyNews')).data;
   assert.equal(autoRefreshed.editions[0].isStarter,false);
+  assert.equal(autoRefreshed.editions[0].items.length,6);
   assert.equal(autoRefreshed.editions[0].items[0].sourceUrl,'https://nos.nl/artikel/1001-ns-dienstregeling');
   assert.equal(geminiCalls,2);
 

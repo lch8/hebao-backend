@@ -1,6 +1,6 @@
 import {escapeHtml as esc} from './activity-view.js';
 import {A2_GUIDE as GUIDE} from './a2-guide.js';
-import {BANK, MOCK_MINUTES, activeMistakes, attempted, productive, readiness, summarize} from './a2-progress.js';
+import {BANK, MOCK_FORMS, MOCK_MINUTES, activeMistakes, attempted, productive, readiness, summarize} from './a2-progress.js';
 
 const act = (key,text,style='outline-btn') => `<button type="button" class="${style}" data-a2-act="${key}">${esc(text)}</button>`;
 const textLink = (url,label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
@@ -52,7 +52,7 @@ export function createExamSession(root, ledger, hooks, storage) {
   const current = () => run.items[run.index];
   const itemSubject = item => item?._subject || run.subject;
   const entry = () => run.answers[current().id] ||= {};
-  const mock = () => run.form === 'a' || run.form === 'b';
+  const mock = () => MOCK_FORMS.includes(run.form);
   const isMistakes = () => run.form === 'mistakes';
   const left = () => Math.max(0, Math.ceil((run.deadline-Date.now())/1000));
 
@@ -95,7 +95,7 @@ export function createExamSession(root, ledger, hooks, storage) {
       const saved = JSON.parse(raw);
       if (saved?.version !== 1 || !Object.hasOwn(GUIDE, saved.subject)) { clearRunDraft(); return; }
       const isPractice = saved.form === 'practice';
-      if (!isPractice && !['a', 'b'].includes(saved.form)) { clearRunDraft(); return; }
+      if (!isPractice && !MOCK_FORMS.includes(saved.form)) { clearRunDraft(); return; }
       if (isPractice && !GUIDE[saved.subject].types.some(t => t.id === saved.type)) { clearRunDraft(); return; }
       const now = Date.now();
       if (!isPractice && (!Number.isFinite(saved.deadline) || saved.deadline <= now)) { clearRunDraft(); return; }
@@ -441,13 +441,13 @@ export function createExamSession(root, ledger, hooks, storage) {
       if(nextUnpracticed) {
         return `<button class="primary-btn" type="button" data-a2-act="practice-type" data-type="${esc(nextUnpracticed.id)}">继续练：${esc(nextUnpracticed.label)} →</button>${act('leave','返回'+zh+'备考')}`;
       }
-      const nextForm=['a','b'].find(f=>!data.forms[subject+'/'+f]?.first);
+      const nextForm=MOCK_FORMS.find(f=>!data.forms[subject+'/'+f]?.first);
       if(nextForm) {
         return `<button class="primary-btn" type="button" data-a2-act="start-mock" data-form="${nextForm}">专项已全通 · 开始 ${nextForm.toUpperCase()} 卷限时自测 →</button>${act('leave','返回'+zh+'备考')}`;
       }
       return `${act('leave','返回'+zh+'备考','primary-btn')}${act('subject','查看 DUO 官方样卷')}`;
     }
-    const otherForm=run.form==='a'?'b':'a', otherDone=Boolean(data.forms[subject+'/'+otherForm]?.first);
+    const otherForm=MOCK_FORMS.find(f=>f!==run.form&&!data.forms[subject+'/'+f]?.first), otherDone=!otherForm;
     if(weakest) {
       return `<button class="primary-btn" type="button" data-a2-act="practice-type" data-type="${esc(weakest)}">补强薄弱题型：${esc(typeName(subject,weakest))} →</button>${!otherDone?`<button class="outline-btn" type="button" data-a2-act="start-mock" data-form="${otherForm}">挑战 ${otherForm.toUpperCase()} 卷</button>`:act('subject','查看 DUO 官方样卷')}${act('leave','返回'+zh+'备考','text-btn')}`;
     }

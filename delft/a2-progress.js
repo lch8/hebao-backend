@@ -3,18 +3,19 @@ import {A2_OBJECTIVE} from './a2-objective.js';
 import {A2_OUTPUT} from './a2-output.js';
 
 export const BANK = {...A2_OBJECTIVE, ...A2_OUTPUT};
+export const MOCK_FORMS = ['a', 'b', 'c'];
 export const MOCK_MINUTES = {read:10, listen:9, write:40, speak:8, knm:8};
 export const PREP_KEY = 'hebao_a2_prep_v1';
 export const productive = subject => subject === 'write' || subject === 'speak';
 const empty = () => ({version:1, forms:{}, official:{}, drills:{}, mistakes:{}, savedWords:[], newsWords:[], newsRead:[]});
-const modes = ['a', 'b'];
+const modes = MOCK_FORMS;
 const officialResults = ['pending', 'met', 'review'];
 const integer = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
 
 const QUESTION_INDEX = new Map();
 for (const [subject, formsMap] of Object.entries(BANK)) {
   if (productive(subject)) continue;
-  for (const form of ['practice', 'a', 'b']) {
+  for (const form of ['practice', ...MOCK_FORMS]) {
     for (const item of formsMap[form] || []) {
       QUESTION_INDEX.set(item.id, { subject, form, item });
     }
@@ -331,14 +332,15 @@ export function readiness(subject, data) {
   const latest=first.at(-1);
   if (latest && latest.attempted < BANK[subject].a.length) {
     const detail='最近一份初见短测只作答了 '+latest.attempted+'/'+BANK[subject].a.length+' 题。未答的题型还缺少判断依据。';
-    return {title:'先完整做一套短测',detail:detail+(first.length===2?' 两份短测均已做过，可换官方样卷计时练习。':' 试试另一份未见卷，给每道题留出时间。')};
+    return {title:'先完整做一套短测',detail:detail+(first.length===MOCK_FORMS.length?' 三份短测均已做过，可换官方样卷计时练习。':' 试试另一份未见卷，给每道题留出时间。')};
   }
+  const strongMocks = first.filter(item => item.correct >= 5 && item.attempted >= BANK[subject].a.length);
   if (first.some(item=>item.correct < 5 || item.attempted < BANK[subject].a.length)) {
-    if (first.length === 2 && first.at(-1).correct >= 5)
-      return {title:'用官方整卷确认进步',detail:'最近一套初见短测已答对至少 5 道。两次表现有差异，建议再用官方整卷检验。'};
+    if (first.length >= 2 && first.at(-1).correct >= 5)
+      return {title:'用官方整卷确认进步',detail:'最近一套初见短测已答对至少 5 道。多次表现有差异，建议再用官方整卷检验。'};
     return {title:'先补错题对应的题型',detail:'最近的初见短测还有薄弱项。看交卷解析，按出错类型练习，再换一套题。'};
   }
-  if (first.length === 2) return {title:'可以做 DUO 整套样卷',detail:'两套初见短测都至少答对 5/6。该分数是本站的复习建议，正式考试就绪度还需用整套官方样卷核对。'};
+  if (strongMocks.length >= 2) return {title:'可以做 DUO 整套样卷',detail:'已有 ' + strongMocks.length + ' 套初见短测至少答对 5/6。该分数是本站的复习建议，正式考试就绪度还需用整套官方样卷核对。'};
   if (first.length) return {title:'再做一套未见卷',detail:'一套短测覆盖的材料有限。先核对错项，再用另一套独立作答。'};
   return {title:'先测一次这科的水平',detail:productive(subject)?'按题意独立作答，交卷后对照要点，再用官方样卷请人复核。':'先做一套限时短测。交卷后查看各题型答对几道，决定先补哪一项。'};
 }

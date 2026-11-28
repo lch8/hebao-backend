@@ -5,7 +5,7 @@ import {A2_GUIDE as guide} from '../delft/a2-guide.js';
 import {BANK, MOCK_MINUTES, PREP_KEY, attempted, openPrepLedger, productive, readiness, summarize} from '../delft/a2-progress.js';
 
 const subjects = ['read','listen','write','speak','knm'];
-const forms = ['practice','a','b'];
+const forms = ['practice','a','b','c'];
 function memoryStorage() {
   const values = new Map();
   return {getItem:key=>values.get(key), setItem:(key,value)=>values.set(key,value)};
@@ -21,7 +21,7 @@ test('five exam guides link to the official practice sets and give searchable wo
     assert.equal(g.types.length,3);
     assert.equal(new Set(g.types.map(t=>t.id)).size,3);
     for (const t of g.types) assert.ok(t.label && t.focus && t.tip);
-    assert.ok(g.words.length >= 20);
+    assert.ok(g.words.length >= 30);
     for (const word of g.words) assert.ok(word.nl && word.zh && word.example);
     for (const p of g.official) {
       const url=new URL(p.url);
@@ -31,17 +31,20 @@ test('five exam guides link to the official practice sets and give searchable wo
       urls.add(p.url);
     }
   }
-  assert.equal(subjects.reduce((sum,s)=>sum+guide[s].words.length,0),104);
+  assert.equal(subjects.reduce((sum,s)=>sum+guide[s].words.length,0),150);
 });
 
-test('drills and both mock papers have distinct materials and cover all the listed task types',()=>{
+test('drills and all three mock papers have distinct materials and cover all the listed task types',()=>{
   const ids=new Set(), prompts=new Set();
   for (const subject of subjects) {
     const types=guide[subject].types.map(t=>t.id).sort();
     for (const form of forms) {
       const items=BANK[subject][form];
       assert.deepEqual([...new Set(items.map(q=>q.type))].sort(),types);
-      assert.equal(items.length,form==='practice'?18:!productive(subject)?6:4);
+      const expectedCount = form === 'practice'
+        ? (productive(subject) ? 27 : 30)
+        : (productive(subject) ? 4 : 6);
+      assert.equal(items.length, expectedCount);
       for (const q of items) {
         assert.match(q.id,/^[a-z0-9-]+$/);
         assert.ok(!ids.has(q.id) && !prompts.has(q.text),'reused ID or source text '+q.id);
@@ -60,12 +63,13 @@ test('drills and both mock papers have distinct materials and cover all the list
     }
     assert.ok(MOCK_MINUTES[subject]<=guide[subject].minutes);
   }
-  assert.equal(ids.size,142);
+  assert.equal(ids.size,222);
 });
 
 test('every listening task has a matching local MP3 and the directory has no orphan recordings',()=>{
   const directory=new URL('../delft/a2-audio/',import.meta.url);
   const names=Object.values(BANK.listen).flat().map(q=>q.id+'.mp3').sort();
+  assert.equal(names.length,48);
   assert.deepEqual(readdirSync(directory).sort(),names);
   for (const name of names) {
     const bytes=readFileSync(new URL(name,directory));
@@ -82,8 +86,8 @@ test('listening requires hearing the passage and assisted practice is counted se
     [three.id]:{choice:three.answer}
   };
   const stats=summarize('listen',items,responses);
-  assert.deepEqual([stats.total,stats.attempted,stats.correct],[18,2,1]);
-  assert.deepEqual(stats.byType[one.type],{total:6,attempted:2,correct:1});
+  assert.deepEqual([stats.total,stats.attempted,stats.correct],[30,2,1]);
+  assert.deepEqual(stats.byType[one.type],{total:10,attempted:2,correct:1});
 });
 
 test('writing needs every requested field, speaking needs a response and neither gets an automatic quality score',()=>{
@@ -172,6 +176,8 @@ test('drill completions record best scores and prepCounts summarizes drills and 
   ledger.recordDrill('read', 'unknown-type', {attempted:2, correct:2});
   ledger.start('read', 'a', 't1');
   ledger.finish('read', 'a', 't1', {attempted:6, correct:5});
+  ledger.start('read', 'c', 't3');
+  ledger.finish('read', 'c', 't3', {attempted:6, correct:6});
   const saved = ledger.read();
   assert.equal(saved.drills['read/notice'].correct, 1);
   assert.equal(saved.drills['read/notice'].best, 2);
@@ -179,8 +185,8 @@ test('drill completions record best scores and prepCounts summarizes drills and 
   const counts = prepCounts(saved);
   assert.equal(counts.drillsDone, 1);
   assert.equal(counts.drillsTotal, 15);
-  assert.equal(counts.mocksDone, 1);
-  assert.equal(counts.mocksTotal, 10);
+  assert.equal(counts.mocksDone, 2);
+  assert.equal(counts.mocksTotal, 15);
 });
 
 test('mistake notebook records missed and transcript-assisted items, clears on independent right answer, and syncs with savedWords', async () => {

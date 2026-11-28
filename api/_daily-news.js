@@ -3,11 +3,15 @@
 // synthesizes original learner-level Dutch summaries with attribution links back to sources.
 import { sql } from './_delft-db.js';
 
+export const DAILY_NEWS_COUNT = 6;
+
 export const RSS_FEEDS = [
   { name: 'NOS Nieuws', url: 'https://feeds.nos.nl/nosnieuwsbinnenland' },
   { name: 'NOS Economie', url: 'https://feeds.nos.nl/nosnieuwseconomie' },
   { name: 'NU.nl', url: 'https://www.nu.nl/rss/Algemeen' },
+  { name: 'NU.nl Economie', url: 'https://www.nu.nl/rss/Economie' },
   { name: 'NOS Op 3', url: 'https://feeds.nos.nl/nosop3' },
+  { name: 'NOS Tech', url: 'https://feeds.nos.nl/nosnieuwstech' },
   { name: 'Rijksoverheid', url: 'https://feeds.rijksoverheid.nl/nieuws.rss' },
 ];
 
@@ -86,6 +90,81 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'KNMI Weerwaarschuwingen',
     sourceUrl: 'https://www.knmi.nl/nederland-nu/weer/waarschuwingen',
+  },
+  {
+    id: 'starter-huisarts-zorg',
+    category: '政策与生活',
+    level: 'A2+',
+    titleNl: 'Naar de huisarts in Nederland: zo werkt het eigen risico',
+    titleZh: '在荷兰看家庭医生：看诊免自付额，转诊才动用自付额',
+    bodyNl: 'Als je ziek bent in Nederland, bel je meestal eerst je eigen huisarts. Een bezoek aan de huisarts valt onder de basisverzekering en kost je geen eigen risico. Alleen wanneer de dokter bloedonderzoek aanvraagt of je doorverwijst naar het ziekenhuis, betaal je eerst een deel zelf. Schrijf je daarom op tijd in bij een praktijk in jouw buurt.',
+    bodyZh: '在荷兰生病时，通常要先联系自己的家庭医生。去家庭医生看诊包含在基础医疗保险中，不会扣你的年度自付额。只有当医生安排抽血化验或把你转诊到医院时，才需要先自付一部分费用。因此请尽早在住处附近的诊所完成注册。',
+    summaryZh: '荷兰实行家庭医生首诊制，看家庭医生本身不消耗年度自付额（eigen risico）；化验、处方药和医院转诊才计入自付额，搬到新城市应尽快就近注册诊所。',
+    vocab: [
+      { nl: 'de huisarts', match: 'huisarts', zh: '家庭医生', note: '荷兰医疗体系的第一道首诊关口' },
+      { nl: 'de basisverzekering', match: 'basisverzekering', zh: '基础医疗保险', note: '在荷常住居民依法必须投保' },
+      { nl: 'het eigen risico', match: 'eigen risico', zh: '年度自付额', note: '法定基础额度通常为每年 €385' },
+      { nl: 'doorverwijzen', match: 'doorverwijst', zh: '转诊', note: '没有转诊单通常无法直接去医院专科' },
+      { nl: 'de praktijk', match: 'praktijk', zh: '诊所', note: 'huisartsenpraktijk（家庭医生诊所）' },
+    ],
+    question: {
+      promptNl: 'Wanneer betaal je volgens de tekst wel eigen risico?',
+      options: ['Bij elk kort gesprek met de huisarts', 'Bij bloedonderzoek of een doorverwijzing naar het ziekenhuis', 'Bij het inschrijven bij een praktijk in de buurt'],
+      answer: 1,
+      whyZh: '第三句说明只有安排抽血化验（bloedonderzoek）或转诊医院（doorverwijst naar het ziekenhuis）时，才需要先承担自付额。',
+    },
+    sourceName: 'Rijksoverheid · Zorgverzekering',
+    sourceUrl: 'https://www.rijksoverheid.nl/onderwerpen/zorgverzekering',
+  },
+  {
+    id: 'starter-ovpay-fiets',
+    category: '交通出行',
+    level: 'A2+',
+    titleNl: 'Inchecken met je betaalpas en een OV-fiets huren',
+    titleZh: '荷兰公交新日常：银行卡直接刷卡乘车与车站租 OV-fiets',
+    bodyNl: 'Voor de trein, tram en bus heb je in Nederland niet altijd een aparte OV-chipkaart meer nodig. Met OVpay check je eenvoudig in en uit met je bankpas of telefoon. Gebruik tijdens één reis wel steeds dezelfde pas, anders betaal je te veel. Wil je op het station een OV-fiets huren, dan heb je nog wel een persoonlijke OV-chipkaart nodig.',
+    bodyZh: '在荷兰乘坐火车、电车和公交车，现在不一定还需要单独的 OV 公交卡。使用 OVpay 可以直接用银行卡或手机刷卡进出站。不过同一趟行程务必用同一张卡，否则会被多扣费。如果你想在火车站租用 OV-fiets 共享单车，则仍然需要一张记名 OV 公交卡。',
+    summaryZh: 'OVpay 支持银行卡或手机直接刷进出荷兰火车与公交，但进出站必须刷同一张卡（甚至区分实体卡与手机 NFC）；租火车站 OV-fiets 则仍需记名 OV-chipkaart。',
+    vocab: [
+      { nl: 'inchecken', match: 'check je', zh: '刷卡进站', note: 'in- en uitchecken（刷卡进出站）' },
+      { nl: 'de betaalpas', match: 'bankpas', zh: '借记卡 / 银行卡', note: '也常称为 de pinpas 或 bankpas' },
+      { nl: 'eenvoudig', match: 'eenvoudig', zh: '简单方便地', note: '口语和公告高频副词' },
+      { nl: 'huren', match: 'huren', zh: '租用', note: 'een fiets / woning huren' },
+      { nl: 'persoonlijk', match: 'persoonlijke', zh: '记名的 / 个人的', note: 'persoonlijke OV-chipkaart（带照片的记名公交卡）' },
+    ],
+    question: {
+      promptNl: 'Wat heb je volgens de tekst nog steeds nodig voor een OV-fiets?',
+      options: ['Alleen een telefoon met OVpay', 'Een persoonlijke OV-chipkaart', 'Een apart papieren treinkaartje'],
+      answer: 1,
+      whyZh: '末句写明租用车站 OV-fiets 仍然需要一张记名公交卡（een persoonlijke OV-chipkaart）。',
+    },
+    sourceName: 'OVpay · Reizen met je betaalpas',
+    sourceUrl: 'https://www.ovpay.nl/',
+  },
+  {
+    id: 'starter-afval-statiegeld',
+    category: '荷兰社会',
+    level: 'B1',
+    titleNl: 'Afval scheiden en statiegeld terugkrijgen bij de supermarkt',
+    titleZh: '荷兰垃圾分类与瓶罐退押金：别把带标志的易拉罐随手扔掉',
+    bodyNl: 'In Nederlandse gemeenten scheiden inwoners hun afval zo veel mogelijk in papier, glas, plastic en restafval. Daarnaast zit er in Nederland statiegeld op plastic flessen en metalen blikjes met het speciale logo. Lever je die onbeschadigd in bij de automaat in de supermarkt, dan krijg je een bonnetje voor de kassa. Zo belandt er minder zwerfafval op straat.',
+    bodyZh: '在荷兰各市镇，居民尽可能将垃圾分为纸张、玻璃、塑料和其余垃圾。此外，荷兰对印有专门标志的塑料瓶和金属易拉罐收取押金。把未压扁的空瓶罐投入超市的回收机，就能拿到可在收银台抵现或退钱的小票。这样流落街头的乱丢垃圾会大幅减少。',
+    summaryZh: '荷兰超市对带 statiegeld 标志的塑料瓶和易拉罐收取押金，保持瓶身完整、条码可读投入超市回收机即可凭小票抵扣购物款或换现金。',
+    vocab: [
+      { nl: 'scheiden', match: 'scheiden', zh: '分类 / 分开', note: 'afval scheiden（垃圾分类）' },
+      { nl: 'het statiegeld', match: 'statiegeld', zh: '包装押金', note: '小瓶/易拉罐 €0.15，大瓶 €0.25' },
+      { nl: 'het blikje', match: 'blikjes', zh: '易拉罐', note: '复数 blikjes，不要压扁以便扫码' },
+      { nl: 'onbeschadigd', match: 'onbeschadigd', zh: '完好未压损的', note: '条码被揉皱可能导致机器拒收' },
+      { nl: 'het zwerfafval', match: 'zwerfafval', zh: '街头乱丢垃圾', note: 'zwerven（游荡）+ afval（垃圾）' },
+    ],
+    question: {
+      promptNl: 'Hoe krijg je in de supermarkt je statiegeld terug voor een blikje?',
+      options: ['Door het blikje plat te drukken en in de glasbak te gooien', 'Door het onbeschadigd in te leveren bij de automaat', 'Door het blikje mee te nemen naar de gemeente'],
+      answer: 1,
+      whyZh: '第三句写明需将未压损的瓶罐（onbeschadigd）投入超市回收机（automaat）领取押金小票。',
+    },
+    sourceName: 'Milieu Centraal · Statiegeld',
+    sourceUrl: 'https://www.milieucentraal.nl/minder-afval/afval-scheiden/',
   },
 ];
 
@@ -223,7 +302,7 @@ function sanitizeNewsItems(rawList, candidates, day) {
       sourceUrl: cand.link,
       ...(cand.publishedAt ? { publishedAt: cand.publishedAt } : {}),
     });
-    if (out.length >= 3) break;
+    if (out.length >= DAILY_NEWS_COUNT) break;
   }
   return out;
 }
@@ -267,18 +346,18 @@ function collectFreshCandidates(settled, { now, recentUrls, maxHours = 24 }) {
       seenTitles.add(tKey);
       seenLinks.add(item.link);
       fresh.push(item);
-      if (fresh.length >= 5) break;
+      if (fresh.length >= 6) break;
     }
     if (fresh.length) buckets.push(fresh);
   }
 
-  // Round-robin across feeds so no single feed crowds out Economie / NU.nl / Rijksoverheid.
+  // Round-robin across feeds so no single feed crowds out Economie / NU.nl / Tech / Rijksoverheid.
   const interleaved = [];
-  for (let round = 0; round < 5 && interleaved.length < 18; round++) {
+  for (let round = 0; round < 6 && interleaved.length < 28; round++) {
     for (const bucket of buckets) {
       if (bucket[round]) {
         interleaved.push(bucket[round]);
-        if (interleaved.length >= 18) break;
+        if (interleaved.length >= 28) break;
       }
     }
   }
@@ -313,15 +392,16 @@ export async function generateDailyNews({ force = false, fetchFn = fetch, now = 
   ]);
 
   let candidates = collectFreshCandidates(settled, { now, recentUrls, maxHours: 24 });
-  if (candidates.length < 4) {
+  if (candidates.length < 8) {
     candidates = collectFreshCandidates(settled, { now, recentUrls, maxHours: 48 });
   }
   if (candidates.length < 2) {
     throw new Error('未能从荷兰公开新闻源获取到足够的新鲜资讯');
   }
 
+  const targetCount = Math.min(DAILY_NEWS_COUNT, candidates.length);
   const prompt = `你是一位面向在荷华人与留学生（已有荷兰语 A2/B1 基础）的资深荷兰语老师。当前荷兰日期为 ${day}。
-下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请优先挑选今天发生、最贴近在荷生活、交通、住房、政策、经济或社会热点的 3 条（避开暴力凶案、纯球赛比分、八卦），用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
+下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请优先挑选今天发生、最贴近在荷生活、交通、住房、政策、经济、科技教育或社会热点的 ${targetCount} 条（避开暴力凶案、纯球赛比分、八卦），用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
 
 【候选列表】
 ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + amsterdamTimeStamp(c.publishedMs) : ''}) ${c.title}\n摘要: ${c.description}`).join('\n\n')}
@@ -357,7 +437,7 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
 }
 
 要求：
-1. items 数组输出 3 条，candidateIndex 不能重复且必须在 0..${candidates.length - 1}，优先选择最新发布且来源多样的资讯；
+1. items 数组输出 ${targetCount} 条，candidateIndex 不能重复且必须在 0..${candidates.length - 1}，优先选择最新发布且来源/主题多样的资讯，A2+ 与 B1 难度尽量均衡；
 2. 每条 vocab 输出 4–5 个正文中实际出现的高频/难词，且每个 match 必须是 bodyNl 中精确存在的连续字符；
 3. bodyZh 必须完整、忠实地翻译 bodyNl 每一句，供用户一键翻转阅读；
 4. question 必须严格有 3 个不同选项，answer 为 0/1/2。`;
@@ -367,10 +447,10 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(18000),
+      signal: AbortSignal.timeout(26000),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
       }),
     }
   );
