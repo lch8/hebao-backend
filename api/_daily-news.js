@@ -256,7 +256,9 @@ function sanitizeNewsItems(rawList, candidates, day) {
     const bodyNl = String(entry.bodyNl || '').trim().slice(0, 900);
     const bodyZh = String(entry.bodyZh || entry.summaryZh || '').trim().slice(0, 600);
     const summaryZh = String(entry.summaryZh || entry.bodyZh || '').trim().slice(0, 420);
-    const category = String(entry.category || '荷兰社会').trim().slice(0, 24);
+    const rawCat = String(entry.category || '').split(/[|｜/、,，]/)[0].trim();
+    const catWhitelist = new Set(['交通出行', '政策与生活', '经济民生', '荷兰社会', '科技教育', '实用生活']);
+    const category = catWhitelist.has(rawCat) ? rawCat : (rawCat.slice(0, 12) || '荷兰社会');
     const level = validLevels.has(entry.level) ? entry.level : 'A2+';
     const vocab = (Array.isArray(entry.vocab) ? entry.vocab : [])
       .filter(v => v && typeof v === 'object' && String(v.nl || '').trim() && String(v.zh || '').trim())
@@ -411,7 +413,7 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
   "items": [
     {
       "candidateIndex": 0,
-      "category": "交通出行 | 政策与生活 | 经济民生 | 荷兰社会 | 科技教育",
+      "category": "交通出行（仅从交通出行、政策与生活、经济民生、荷兰社会、科技教育中单选1个，禁止用竖线拼接）",
       "level": "A2+" | "B1",
       "titleNl": "简明荷语标题",
       "titleZh": "清晰中文标题（24字以内）",
