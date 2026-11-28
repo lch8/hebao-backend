@@ -11,18 +11,20 @@ const skillTags = tasks => [...new Set(tasks.map(task=>task.skill))].map(skill=>
 export function mountDutch(root, hooks = {}){
   let storage;try{storage=window.localStorage;}catch{}
   const loaded=loadStudy(storage);
-  let study=loaded.state,storageOK=loaded.available,view='news',lastA2View='prepare',session=null,quiz=null,quizTimer,recorder,stream,recordingUrl='',recordingTimeout,mediaRequest=0,resetPending=false,cloudSynced=false,syncTimer;
+  let study=loaded.state,storageOK=loaded.available,view='news',lastA2View='prepare',session=null,quiz=null,quizTimer,recorder,stream,recordingUrl='',recordingTimeout,mediaRequest=0,resetPending=false,cloudSynced=false,syncTimer,prepFocused=false;
   const el=id=>root.querySelector(`#${id}`);
-  root.innerHTML=`<div class="dutch-pillars" role="tablist" aria-label="荷语资讯板块"><button type="button" class="dutch-pillar active" data-dutch-pillar="news" role="tab" aria-selected="true" aria-pressed="true">荷兰资讯</button><button type="button" class="dutch-pillar" data-dutch-pillar="a2" role="tab" aria-selected="false" aria-pressed="false">A2 备考</button></div><div class="study-cloud-bar" id="studyCloudBar" hidden></div><nav class="study-nav view-switch" id="a2SubNav" hidden aria-label="荷兰语 A2 备考"><button type="button" data-study-view="prepare">分科备考</button><button type="button" data-study-view="today">生活场景 <span id="studyReviewBadge" hidden></span></button><button type="button" data-study-view="exam">报考排期</button></nav><div id="a2NewsRoot"></div><div id="a2ExamRoot" hidden></div><div id="studyBody" hidden></div><div class="study-foot" id="studyFoot"><span id="studySaveStatus" role="status" aria-live="polite"></span><details><summary>内容与数据说明</summary><p>每日荷语新闻基于 NOS / NU.nl / Rijksoverheid 公开新闻原创改写并附原文链接；A2 专项与模拟卷由荷包编写，全荷通用。登录邮箱自动云端备份进度、生词本与错题。</p><button type="button" class="text-btn danger" data-study-action="reset">清除本机学习记录</button></details></div>`;
+  root.innerHTML=`<div class="dutch-pillars" id="dutchPillars" role="tablist" aria-label="荷语资讯板块"><button type="button" class="dutch-pillar active" data-dutch-pillar="news" role="tab" aria-selected="true" aria-pressed="true">荷语资讯</button><button type="button" class="dutch-pillar" data-dutch-pillar="a2" role="tab" aria-selected="false" aria-pressed="false">A2 备考</button></div><div class="study-cloud-bar" id="studyCloudBar" hidden></div><nav class="study-nav view-switch" id="a2SubNav" hidden aria-label="荷兰语 A2 备考"><button type="button" data-study-view="prepare">分科备考</button><button type="button" data-study-view="today">生活场景 <span id="studyReviewBadge" hidden></span></button><button type="button" data-study-view="exam">报考排期</button></nav><div id="a2NewsRoot"></div><div id="a2ExamRoot" hidden></div><div id="studyBody" hidden></div><div class="study-foot" id="studyFoot"><span id="studySaveStatus" role="status" aria-live="polite"></span><details><summary>内容与数据说明</summary><p>每日荷语新闻基于 NOS / NU.nl / Rijksoverheid 公开新闻原创改写并附原文链接；A2 专项与模拟卷由荷包编写，全荷通用。登录邮箱自动云端备份进度、生词本与错题。</p><button type="button" class="text-btn danger" data-study-action="reset">清除本机学习记录</button></details></div>`;
+
   const prep=mountExamPrep(el('a2ExamRoot'),storage,{
-    onChange:()=>{renderCloudBar();saveStatus();pushCloudSoon();},
+    onChange:()=>{renderCloudBar();saveStatus();pushCloudSoon();hooks.onProgressChange?.();},
     onPractice:()=>hooks.onPractice?.(),
+    onSessionChange: focused => { prepFocused = Boolean(focused); syncFocusChrome(); },
     gradeWriting:payload=>hooks.gradeWriting?.(payload),
     onSharePoster:spec=>hooks.onSharePoster?.(spec),
   });
   const news=mountDailyNews(el('a2NewsRoot'),storage,{
     loadEditions:()=>hooks.loadDailyNews?.(),
-    onChange:()=>{renderCloudBar();saveStatus();pushCloudSoon();},
+    onChange:()=>{renderCloudBar();saveStatus();pushCloudSoon();hooks.onProgressChange?.();},
     onNewsRead:()=>hooks.onNewsRead?.(),
     onSharePoster:spec=>hooks.onSharePoster?.(spec),
     onCopyText:(text,msg)=>hooks.onCopyText?.(text,msg),
@@ -35,9 +37,24 @@ export function mountDutch(root, hooks = {}){
   function readLocalPrep(){
     try{return JSON.parse(storage?.getItem(PREP_KEY)||'null');}catch{return null;}
   }
+  function isSceneFocused() {
+    return view === 'practice' || (view === 'quiz' && Boolean(quiz) && !quiz.finished);
+  }
+  function syncFocusChrome() {
+    const focused = prepFocused || isSceneFocused();
+    root.classList.toggle('is-study-focused', focused);
+    const pillars = el('dutchPillars');
+    const subNav = el('a2SubNav');
+    const cloudBar = el('studyCloudBar');
+    const foot = el('studyFoot');
+    if (pillars) pillars.hidden = focused;
+    if (subNav) subNav.hidden = view === 'news' || focused;
+    if (cloudBar && focused) cloudBar.hidden = true;
+    else if (!focused) renderCloudBar();
+    if (foot) foot.hidden = focused || (view === 'news' && news.getMode() === 'city');
+  }
   function syncStudyChrome(){
-    const hideFoot=view==='news'&&news.getMode()==='city';
-    const foot=el('studyFoot');if(foot)foot.hidden=hideFoot;
+    syncFocusChrome();
   }
   function pushCloudSoon(){
     if(!hooks.isSignedIn?.())return;
@@ -64,14 +81,13 @@ export function mountDutch(root, hooks = {}){
       await hooks.saveCloudProgress?.({study,prep:readLocalPrep()});
       cloudSynced=true;
     }catch{}
-    renderCloudBar();saveStatus();
+    renderCloudBar();saveStatus();hooks.onProgressChange?.();
   }
   function renderCloudBar(){
     const bar=el('studyCloudBar');if(!bar)return;
-    syncStudyChrome();
+    const focused = prepFocused || isSceneFocused();
     const isNews=view==='news';
-    // Keep News screen uncluttered: read count & saved vocab live right in the sub-tabs & utility strip.
-    if(isNews){
+    if(isNews || focused){
       bar.hidden=true;
       return;
     }
@@ -83,20 +99,24 @@ export function mountDutch(root, hooks = {}){
     const badge=el('studyReviewBadge');
     if(badge){badge.hidden=!dueCount;badge.textContent=String(dueCount);}
     const hasProgress=Boolean(p.drillsDone||p.mocksDone||p.officialDone||totalMistakes);
+    // Avoid duplicating the topbar Login button when user has no progress yet.
+    if (!hasProgress) {
+      bar.hidden = true;
+      return;
+    }
     const summary=`专项 ${p.drillsDone}/${p.drillsTotal} · 模拟卷 ${p.mocksDone}/${p.mocksTotal}`;
     const reviewBtn=totalMistakes?` · <button type="button" class="text-btn cloud-inline-btn" data-study-action="jump-review">${totalMistakes} 道错题 →</button>`:'';
     if(hooks.isSignedIn?.()){
-      if(!hasProgress){bar.hidden=true;return;}
       bar.hidden=false;
       bar.innerHTML=`<span>${summary}${reviewBtn}</span><span class="cloud-tag">${cloudSynced?'已同步':'同步中…'}</span>`;
       bar.classList.add('synced');
     }else{
       bar.hidden=false;
       bar.classList.remove('synced');
-      bar.innerHTML=`<span>${hasProgress?summary:'登录同步进度与错题'}${reviewBtn}</span><button type="button" class="text-btn cloud-inline-btn" data-study-action="cloud-login">邮箱登录 →</button>`;
+      bar.innerHTML=`<span>${summary}${reviewBtn}</span><button type="button" class="text-btn cloud-inline-btn" data-study-action="cloud-login">登录备份 →</button>`;
     }
   }
-  function save(){storageOK=saveStudy(storage,study);saveStatus();renderCloudBar();pushCloudSoon();}
+  function save(){storageOK=saveStudy(storage,study);saveStatus();renderCloudBar();pushCloudSoon();hooks.onProgressChange?.();}
   function saveStatus(){el('studySaveStatus').textContent=hooks.isSignedIn?.()&&cloudSynced?'已开启云端备份':storageOK?'本机保存 · 登录可云端备份':'浏览器暂不能保存记录';}
   function pauseMedia(){
     prep.pause();
@@ -110,14 +130,13 @@ export function mountDutch(root, hooks = {}){
     const recordButton=root.querySelector('[data-study-action="record"]');if(recordButton){recordButton.disabled=false;recordButton.textContent='录音练习';}
   }
   function releaseRecording(){pauseMedia();recorder=null;if(recordingUrl)URL.revokeObjectURL(recordingUrl);recordingUrl='';}
-  function setView(next, newsSubMode){
+  function setView(next, newsSubMode, { silent = false } = {}){
     const target=next==='a2'?lastA2View:next==='city'?'news':next;
     const subMode=next==='city'?'city':newsSubMode;
     pauseMedia();view=target;
     const isNews=view==='news';
     const prepare=view==='prepare';
     if(['prepare','today','exam'].includes(view))lastA2View=view;
-    el('a2SubNav').hidden=isNews;
     el('a2NewsRoot').hidden=!isNews;
     el('a2ExamRoot').hidden=!prepare;
     el('studyBody').hidden=prepare||isNews;
@@ -132,39 +151,44 @@ export function mountDutch(root, hooks = {}){
     const selected=['lessons','quiz'].includes(view)?'today':view;
     root.querySelectorAll('.study-nav [data-study-view]').forEach(button=>{const active=button.dataset.studyView===selected;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
     if(view==='today')renderToday();if(view==='lessons')renderLessons();if(view==='quiz')renderQuiz();if(view==='exam')renderExam();
-    renderCloudBar();saveStatus();
+    syncFocusChrome();saveStatus();
+    if (!silent) hooks.onViewChange?.(view, isNews ? news.getMode() : '');
   }
   function renderToday(){
     const next=recommendedLesson(study)||LESSONS[0],review=dueTasks(study),completed=study.completed.length;
     const current=session&&session.index<session.tasks.length?session:null;
     const currentLesson=current&&LESSONS.find(lesson=>lesson.id===current.lessonId);
-    el('studyBody').innerHTML=`<div class="study-home"><article class="study-hero"><div class="study-eyebrow">${current?'继续上次的小练习':'今天，练会一件小事'}</div><h2>${esc(current?(currentLesson?.title||'复习容易忘的表达'):next.title)}</h2><p>${esc(currentLesson?.subtitle||next.subtitle)}</p><div class="study-phrase" lang="nl">${esc(currentLesson?.phrase||next.phrase)}</div><div class="study-task-path">${(current?.tasks||next.tasks).map((task,index)=>`<span><i>${index+1}</i>${SKILLS[task.skill]}</span>`).join('<b aria-hidden="true">→</b>')}</div><button class="primary-btn" type="button" ${current?'data-study-action="resume"':`data-study-lesson="${next.id}"`}>${current?'继续练习':'开始今天的练习'} <span aria-hidden="true">→</span></button><span class="study-small">每节 3 个小练习 · 约 10–15 分钟</span></article><aside class="study-overview" aria-label="学习进度"><div class="study-overview-head"><span>生活场景进度</span><strong>${completed}<small> / ${LESSONS.length} 个场景</small></strong></div><div class="study-meter" role="progressbar" aria-label="场景完成进度" aria-valuenow="${completed}" aria-valuemin="0" aria-valuemax="${LESSONS.length}"><span style="width:${completed/LESSONS.length*100}%"></span></div><p>把日常办事场景串成读、听、写、说的连贯练习。</p><div class="study-skill-counts">${Object.entries(SKILLS).map(([id,name])=>`<span>${name}<strong>${TASKS.filter(task=>task.skill===id&&study.answers[task.id]).length}</strong><small>题</small></span>`).join('')}</div>${review.length?`<button class="primary-btn wide" type="button" data-study-action="review">复习 ${review.length} 道到期与错题 →</button>`:'<button class="outline-btn wide" type="button" data-study-action="short">今天只练 1 题</button>'}<button class="text-btn" type="button" data-study-view="quiz">日常阅读 + KNM 6 题快测 →</button></aside></div><div class="study-scene-heading"><h2>把熟悉的生活，变成练习</h2><button class="text-btn" type="button" data-study-view="lessons">全部 ${LESSONS.length} 个场景 →</button></div><div class="study-scene-grid">${LESSONS.slice(0,3).map(lessonCard).join('')}</div>`;
+    const heroId = currentLesson?.id || next.id;
+    const moreLessons = LESSONS.filter(l => l.id !== heroId).slice(0, 3);
+    el('studyBody').innerHTML=`<div class="study-home"><article class="study-hero"><div class="study-eyebrow">${current?'继续上次的小练习':'推荐场景练习'}</div><h2>${esc(current?(currentLesson?.title||'复习容易忘的表达'):next.title)}</h2><p>${esc(currentLesson?.subtitle||next.subtitle)}</p><div class="study-phrase" lang="nl">${esc(currentLesson?.phrase||next.phrase)}</div><div class="study-task-path">${(current?.tasks||next.tasks).map((task,index)=>`<span><i>${index+1}</i>${SKILLS[task.skill]}</span>`).join('<b aria-hidden="true">→</b>')}</div><button class="primary-btn" type="button" ${current?'data-study-action="resume"':`data-study-lesson="${next.id}"`}>${current?'继续练习':'开始练习'} <span aria-hidden="true">→</span></button><span class="study-small">每节 3 个小练习 · 约 10–15 分钟</span></article><aside class="study-overview" aria-label="学习进度"><div class="study-overview-head"><span>生活场景进度</span><strong>${completed}<small> / ${LESSONS.length} 个场景</small></strong></div><div class="study-meter" role="progressbar" aria-label="场景完成进度" aria-valuenow="${completed}" aria-valuemin="0" aria-valuemax="${LESSONS.length}"><span style="width:${completed/LESSONS.length*100}%"></span></div><p>把日常办事场景串成读、听、写、说的连贯练习。</p><div class="study-skill-counts">${Object.entries(SKILLS).map(([id,name])=>`<span>${name}<strong>${TASKS.filter(task=>task.skill===id&&study.answers[task.id]).length}</strong><small>题</small></span>`).join('')}</div>${review.length?`<button class="primary-btn wide" type="button" data-study-action="review">复习 ${review.length} 道到期与错题 →</button>`:'<button class="outline-btn wide" type="button" data-study-action="short">今天只练 1 题</button>'}<button class="text-btn" type="button" data-study-view="quiz">日常阅读 + KNM 6 题快测 →</button></aside></div><div class="study-scene-heading"><h2>更多生活场景</h2><button class="text-btn" type="button" data-study-view="lessons">全部 ${LESSONS.length} 个场景 →</button></div><div class="study-scene-grid">${moreLessons.map(lessonCard).join('')}</div>`;
   }
   function lessonCard(lesson){
     const completed=study.completed.includes(lesson.id),index=LESSONS.indexOf(lesson)+1;
     return `<button type="button" class="study-scene" data-study-lesson="${lesson.id}"><span class="study-scene-number">${String(index).padStart(2,'0')}${completed?' · ✓ 已完成':''}</span><strong>${esc(lesson.title)}</strong><span class="study-scene-copy">${esc(lesson.subtitle)}</span><span class="study-skill-tags">${skillTags(lesson.tasks)}</span><span class="study-scene-arrow" aria-hidden="true">↗</span></button>`;
   }
   function renderLessons(){
-    el('studyBody').innerHTML=`<div class="study-page-heading"><h2>从你用得上的场景开始</h2><p>每节三小步，把理解和表达连起来。</p></div><div class="study-scene-grid">${LESSONS.map(lessonCard).join('')}</div>`;
+    el('studyBody').innerHTML=`<div class="study-page-heading"><button class="text-btn a2-back" type="button" data-study-action="home">返回推荐场景</button><h2>全部 ${LESSONS.length} 个生活场景</h2><p>每节三小步，把理解和表达连起来。</p></div><div class="study-scene-grid">${LESSONS.map(lessonCard).join('')}</div>`;
   }
   function startSession(tasks,lessonId=null){
-    releaseRecording();session={tasks,lessonId,index:0,checked:false,assisted:false,heard:0,results:[],drafts:{},done:false};renderTask();scrollPractice();
+    releaseRecording();session={tasks,lessonId,index:0,checked:false,assisted:false,heard:0,results:[],drafts:{},done:false};renderTask();window.scrollTo({top:0,behavior:'auto'});
   }
-  function scrollPractice(){root.querySelector('.study-practice,.study-finish')?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
   function currentTask(){return session?.tasks[session.index];}
   function practiceTop(){
-    return `<div class="study-practice-top"><button class="text-btn" type="button" data-study-action="home">← 返回场景</button><span>${session.index+1} / ${session.tasks.length} <span class="study-dot">·</span> ${SKILLS[currentTask().skill]}</span></div><div class="study-meter study-session-meter" role="progressbar" aria-label="本轮练习进度" aria-valuenow="${session.index}" aria-valuemin="0" aria-valuemax="${session.tasks.length}"><span style="width:${session.index/session.tasks.length*100}%"></span></div>`;
+    const pct = Math.round(((session.index + 1) / session.tasks.length) * 100);
+    return `<div class="a2-focus-bar"><button class="text-btn a2-focus-back" type="button" data-study-action="home">← 退出</button><span class="a2-focus-title">生活场景 · ${SKILLS[currentTask().skill]}</span><span class="a2-focus-count">${session.index+1} / ${session.tasks.length}</span></div><div class="a2-focus-meter" role="progressbar" aria-label="本轮练习进度" aria-valuenow="${session.index+1}" aria-valuemin="1" aria-valuemax="${session.tasks.length}"><b style="width:${pct}%"></b></div>`;
   }
   function renderTask(){
     if(!session)return;
     if(session.index>=session.tasks.length){renderSessionResult();return;}
     const task=currentTask();view='practice';
+    syncFocusChrome();
     const output=task.kind==='output';
-    el('studyBody').innerHTML=`<div class="study-practice">${practiceTop()}<div class="study-task-label">${output?'自己表达一次':task.skill==='knm'?'生活里的社会知识':task.skill==='listen'?'先听，再抓住重点':'读懂一条生活消息'}<span>本站自编</span></div>${task.skill==='listen'?`<div class="study-listen"><button class="soft-btn" type="button" data-study-action="listen">▶ 播放荷兰语</button><span>设备荷兰语语音 · 可重听</span><p id="studyAudioStatus" role="status" aria-live="polite"></p><button class="text-btn" type="button" data-study-action="transcript">查看原文</button><p id="studyTranscript" lang="nl" hidden>${esc(task.text)}</p></div>`:task.text?`<div class="study-message" lang="nl">${esc(task.text)}</div>`:''}<h2 class="study-question" lang="nl">${esc(task.prompt)}</h2>${output?renderOutput(task):renderChoices(task)}<p id="studyTaskNotice" class="study-task-notice" role="status" aria-live="polite"></p><div id="studyFeedback" class="study-feedback" role="status" aria-live="polite" hidden></div></div>`;
+    el('studyBody').innerHTML=`<div class="study-practice">${practiceTop()}<div class="study-task-label">${output?'自己表达一次':task.skill==='knm'?'生活里的社会知识':task.skill==='listen'?'先听，再抓住重点':'读懂一条生活消息'}<span>本站原创</span></div>${task.skill==='listen'?`<div class="study-listen"><button class="soft-btn" type="button" data-study-action="listen">▶ 播放荷兰语</button><span>设备荷兰语语音 · 可重听</span><p id="studyAudioStatus" role="status" aria-live="polite"></p><button class="text-btn" type="button" data-study-action="transcript">查看原文</button><p id="studyTranscript" lang="nl" hidden>${esc(task.text)}</p></div>`:task.text?`<div class="study-message" lang="nl">${esc(task.text)}</div>`:''}<h2 class="study-question" lang="nl">${esc(task.prompt)}</h2>${output?renderOutput(task):renderChoices(task)}<p id="studyTaskNotice" class="study-task-notice" role="status" aria-live="polite"></p><div id="studyFeedback" class="study-feedback" role="status" aria-live="polite" hidden></div></div>`;
     if(session.checked)renderSavedFeedback();
   }
   function renderChoices(task){
-    return `<fieldset class="study-options"><legend class="sr-only">选择一个答案</legend>${task.options.map((option,index)=>`<label class="study-option"><input type="radio" name="studyAnswer" value="${index}" ${session.choice===index?'checked':''}><span lang="nl">${esc(option)}</span></label>`).join('')}</fieldset><div class="study-question-actions"><button class="primary-btn" type="button" data-study-action="check" ${Number.isInteger(session.choice)?'':'disabled'}>确认答案</button>${task.translation?'<button class="text-btn" type="button" data-study-action="hint">中文提示</button>':''}</div><p id="studyTranslation" class="study-hint" hidden>${esc(task.translation)}</p>`;
+    const letters = ['A', 'B', 'C'];
+    return `<fieldset class="study-options"><legend class="sr-only">选择一个答案</legend>${task.options.map((option,index)=>`<label class="study-option"><input type="radio" name="studyAnswer" value="${index}" ${session.choice===index?'checked':''}><b class="opt-letter" aria-hidden="true">${letters[index] || index + 1}</b><span lang="nl">${esc(option)}</span></label>`).join('')}</fieldset><div class="study-question-actions"><button class="primary-btn" type="button" data-study-action="check" ${Number.isInteger(session.choice)?'':'disabled'}>核对本题</button>${task.translation?'<button class="text-btn" type="button" data-study-action="hint">中文提示</button>':''}</div><p id="studyTranslation" class="study-hint" hidden>${esc(task.translation)}</p>`;
   }
   function renderOutput(task){
     return `<ul class="study-requirements">${task.checks.map(check=>`<li>${esc(check)}</li>`).join('')}</ul>${task.skill==='write'?`<label class="study-response-label" for="studyResponse">试着写两三句<textarea id="studyResponse" maxlength="1500" rows="4" placeholder="先自己写，再对照示例。" lang="nl">${esc(session.drafts[task.id]||'')}</textarea></label>`:`<div class="study-record"><button class="outline-btn" type="button" data-study-action="record">录音练习</button><span id="studyRecordStatus" role="status" aria-live="polite">也可以直接开口练习 · 每段最多 60 秒</span><audio id="studyRecording" controls hidden aria-label="回听自己的荷兰语录音"></audio></div>`}<button class="primary-btn" type="button" data-study-action="model">对照示例，自查表达</button><p class="study-small">${task.skill==='write'?'先完成任务，再检查是否容易理解。':'说清任务要点，再回听是否容易听懂。'}本题由你自查。</p><div id="studyModel" class="study-model" hidden><h3>一种简单的表达</h3><p class="study-example" lang="nl">${esc(task.example)}</p><p>${esc(task.tip)}</p><fieldset class="study-self-check"><legend>我已经做到</legend>${task.checks.map((check,index)=>`<label><input type="checkbox" data-self-check="${index}"><span>${esc(check)}</span></label>`).join('')}</fieldset><div class="study-question-actions"><button class="primary-btn" type="button" data-study-action="self-done" disabled>完成自查，继续 →</button><button class="outline-btn" type="button" data-study-action="self-review">记为待复习，继续</button></div></div>`;
@@ -181,14 +205,21 @@ export function mountDutch(root, hooks = {}){
   }
   function renderSavedFeedback(){
     const task=currentTask(),correct=session.results.at(-1)?.correct;
-    root.querySelectorAll('input[name="studyAnswer"]').forEach(input=>input.disabled=true);
+    root.querySelectorAll('.study-option').forEach((label, idx) => {
+      const inp = label.querySelector('input');
+      if (inp) inp.disabled = true;
+      if (idx === task.answer) label.classList.add('is-correct');
+      else if (idx === session.choice && idx !== task.answer) label.classList.add('is-wrong');
+    });
     root.querySelector('[data-study-action="check"]').hidden=true;
     const feedback=el('studyFeedback');feedback.hidden=false;
-    feedback.innerHTML=`<h3>${correct?'答对了，抓住了关键信息。':'看看哪一句给出了答案。'}</h3><p class="study-answer" lang="nl">${esc(task.options[task.answer])}</p><p>${esc(task.explanation)}</p>${task.source?`<p class="study-small">${sourceLink(task.source)} · 核对 ${CONTENT_CHECKED}</p>`:''}${session.assisted?'<p class="study-small">本题使用过提示或重听，之后再独立试一次。</p>':''}<button class="primary-btn" type="button" data-study-action="next">${session.index===session.tasks.length-1?'完成本轮练习':'下一小步'} →</button>`;
-    feedback.scrollIntoView({block:'nearest'});
+    feedback.classList.toggle('is-ok', Boolean(correct));
+    feedback.classList.toggle('is-miss', !correct);
+    feedback.innerHTML=`<h3>${correct?'✓ 答对了，抓住了关键信息。':'✗ 再看看哪一句给出了答案。'}</h3><p class="study-answer" lang="nl">${esc(task.options[task.answer])}</p><p>${esc(task.explanation)}</p>${task.source?`<p class="study-small">${sourceLink(task.source)} · 核对 ${CONTENT_CHECKED}</p>`:''}${session.assisted?'<p class="study-small">本题使用过提示或重听，之后再独立试一次。</p>':''}<button class="primary-btn" type="button" data-study-action="next">${session.index===session.tasks.length-1?'完成本轮练习':'下一小步'} →</button>`;
+    feedback.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
   function nextTask(){
-    releaseRecording();session.index++;session.checked=false;session.assisted=false;session.heard=0;delete session.choice;renderTask();scrollPractice();
+    releaseRecording();session.index++;session.checked=false;session.assisted=false;session.heard=0;delete session.choice;renderTask();window.scrollTo({top:0,behavior:'auto'});
   }
   function selfRate(correct){
     const task=currentTask();if(!task||task.kind!=='output')return;
@@ -197,6 +228,7 @@ export function mountDutch(root, hooks = {}){
   function renderSessionResult(){
     if(!session.done){if(session.lessonId)study=completeLesson(study,session.lessonId);session.done=true;save();hooks.onPractice?.();}
     view='today-result';
+    syncFocusChrome();
     const total=session.tasks.length,objective=session.results.filter(result=>!result.selfRated),self=session.results.filter(result=>result.selfRated),independent=objective.filter(result=>result.independent).length;
     el('studyBody').innerHTML=`<div class="study-finish"><span class="study-finish-mark" aria-hidden="true">✓</span><p class="study-eyebrow">这一步，完成了</p><h2>${session.lessonId?esc(LESSONS.find(lesson=>lesson.id===session.lessonId).title):'给记忆加深了一点印象。'}</h2><p>完成 ${total} 个小练习${objective.length?`，其中 ${independent} 道选择题独立答对`:''}${self.length?`；${self.length} 道表达题已自查`:''}。</p><p class="study-small">需要再练的内容会回到错题复习中；${hooks.isSignedIn?.()?'已同步到你的邮箱账号。':'登录邮箱可把进度和错题备份到云端。'}</p><div class="study-question-actions"><button class="primary-btn" type="button" data-study-action="finish">返回场景列表</button>${!hooks.isSignedIn?.()?'<button class="outline-btn" type="button" data-study-action="cloud-login">登录保存进度</button>':''}<button class="text-btn" type="button" data-study-view="lessons">再选一个场景 →</button></div></div>`;
   }
@@ -231,11 +263,11 @@ export function mountDutch(root, hooks = {}){
     }catch{stream?.getTracks().forEach(track=>track.stop());stream=null;if(button.isConnected){button.disabled=false;el('studyRecordStatus').textContent='未能开启麦克风。你仍可开口练习，再对照示例自查。';}}
   }
   function renderQuiz(){
-    
     if(quiz?.finished){renderQuizResult();return;}
     if(quiz){renderQuizTask();return;}
+    syncFocusChrome();
     const last=study.quizHistory.at(-1);
-    el('studyBody').innerHTML=`<div class="study-page-heading"><h2>关掉提示，独立试一次。</h2><p>日常阅读 + KNM · 6 道本站自编题 · 10 分钟</p></div><div class="study-quiz-intro"><h3>这一轮，检验自己能否快速找准信息。</h3><ul><li>作答时不展示中文与答案，提交后统一解析。</li><li>这里是生活综合快测；分科专项与 A/B 模拟卷请切到「分科备考」。</li><li>题组固定，再次练习会遇到相同题目。</li></ul><button class="primary-btn" type="button" data-study-action="start-quiz">开始 6 题快测 →</button>${last?`<p class="study-small">上次练习：${last.day} · ${last.correct} / 6 题答对</p>`:''}</div><div class="study-resource-line"><span>口语、听力、写作及完整练习</span>${sourceLink('practice')}</div>`;
+    el('studyBody').innerHTML=`<div class="study-page-heading"><button class="text-btn a2-back" type="button" data-study-action="home">返回生活场景</button><h2>关掉提示，独立试一次。</h2><p>日常阅读 + KNM · 6 道原创题 · 10 分钟</p></div><div class="study-quiz-intro"><h3>这一轮，检验自己能否快速找准信息。</h3><ul><li>作答时不展示中文与答案，提交后统一解析。</li><li>这里是生活综合快测；分科专项与 A/B 模拟卷请切到「分科备考」。</li><li>题组固定，再次练习会遇到相同题目。</li></ul><button class="primary-btn" type="button" data-study-action="start-quiz">开始 6 题快测 →</button>${last?`<p class="study-small">上次练习：${last.day} · ${last.correct} / 6 题答对</p>`:''}</div><div class="study-resource-line"><span>口语、听力、写作及完整练习</span>${sourceLink('practice')}</div>`;
   }
   function startQuiz(){quiz={index:0,answers:{},expires:Date.now()+600000,finished:false};clearInterval(quizTimer);quizTimer=setInterval(tickQuiz,1000);renderQuizTask();}
   function tickQuiz(){
@@ -245,17 +277,20 @@ export function mountDutch(root, hooks = {}){
     if(!left)finishQuiz();
   }
   function renderQuizTask(){
+    syncFocusChrome();
     const task=QUIZ[quiz.index];
-    el('studyBody').innerHTML=`<div class="study-practice"><div class="study-practice-top"><span>${quiz.index+1} / ${QUIZ.length} · ${SKILLS[task.skill]}</span><span class="study-timer" aria-label="自测剩余时间" id="studyQuizTime"></span></div>${task.text?`<div class="study-message" lang="nl">${esc(task.text)}</div>`:''}<h2 class="study-question" lang="nl">${esc(task.prompt)}</h2><fieldset class="study-options"><legend class="sr-only">选择一个答案</legend>${task.options.map((option,index)=>`<label class="study-option"><input type="radio" name="quizAnswer" value="${index}" ${quiz.answers[task.id]===index?'checked':''}><span lang="nl">${esc(option)}</span></label>`).join('')}</fieldset><div class="study-question-actions">${quiz.index?'<button class="outline-btn" type="button" data-study-action="quiz-back">上一题</button>':''}<button class="primary-btn" type="button" data-study-action="quiz-next" ${Number.isInteger(quiz.answers[task.id])?'':'disabled'}>${quiz.index===QUIZ.length-1?'提交本轮自测':'下一题 →'}</button></div></div>`;tickQuiz();
+    const pct = Math.round(((quiz.index + 1) / QUIZ.length) * 100);
+    const letters = ['A', 'B', 'C'];
+    el('studyBody').innerHTML=`<div class="study-practice"><div class="a2-focus-bar"><button class="text-btn a2-focus-back" type="button" data-study-action="close-quiz">← 退出</button><span class="a2-focus-title">生活快测 · ${SKILLS[task.skill]}</span><span class="study-timer" aria-label="自测剩余时间" id="studyQuizTime"></span></div><div class="a2-focus-meter" aria-hidden="true"><b style="width:${pct}%"></b></div>${task.text?`<div class="study-message" lang="nl">${esc(task.text)}</div>`:''}<h2 class="study-question" lang="nl">${esc(task.prompt)}</h2><fieldset class="study-options"><legend class="sr-only">选择一个答案</legend>${task.options.map((option,index)=>`<label class="study-option"><input type="radio" name="quizAnswer" value="${index}" ${quiz.answers[task.id]===index?'checked':''}><b class="opt-letter" aria-hidden="true">${letters[index] || index + 1}</b><span lang="nl">${esc(option)}</span></label>`).join('')}</fieldset><div class="study-question-actions">${quiz.index?'<button class="outline-btn" type="button" data-study-action="quiz-back">上一题</button>':''}<button class="primary-btn" type="button" data-study-action="quiz-next" ${Number.isInteger(quiz.answers[task.id])?'':'disabled'}>${quiz.index===QUIZ.length-1?'提交本轮自测':'下一题 →'}</button></div></div>`;tickQuiz();
   }
   function finishQuiz(){
     if(!quiz||quiz.finished)return;quiz.finished=true;clearInterval(quizTimer);
     quiz.correct=QUIZ.filter(task=>quiz.answers[task.id]===task.answer).length;
     study.quizHistory=[...study.quizHistory,{day:dayKey(),correct:quiz.correct}].slice(-5);save();hooks.onPractice?.();
-    
     if(view==='quiz')renderQuizResult();
   }
   function renderQuizResult(){
+    syncFocusChrome();
     el('studyBody').innerHTML=`<div class="study-page-heading"><p class="study-eyebrow">本轮快测完成</p><h2>答对了 ${quiz.correct} / ${QUIZ.length} 题。</h2><p>这是本站练习结果。接下来回看依据，或去「分科备考」做各科模拟卷。</p></div><div class="study-quiz-results">${QUIZ.map((task,index)=>`<details><summary><span>${quiz.answers[task.id]===task.answer?'✓':'待复习'} · 第 ${index+1} 题</span><span>${SKILLS[task.skill]}</span></summary><p lang="nl">${esc(task.text)} ${esc(task.prompt)}</p><p>你的答案：<span lang="nl">${esc(task.options[quiz.answers[task.id]]||'未作答')}</span></p><p>参考答案：<span lang="nl">${esc(task.options[task.answer])}</span></p><p>${esc(task.explanation)}</p>${task.source?sourceLink(task.source):''}</details>`).join('')}</div><div class="study-question-actions"><button class="primary-btn" type="button" data-study-action="close-quiz">回到场景练习</button>${sourceLink('practice')}</div>`;
   }
   function targetNotice(){
@@ -263,7 +298,7 @@ export function mountDutch(root, hooks = {}){
     return !target?'口语、写作成绩目前约需 16 周，安排时也请预留考位和补考时间。':target.days<0?'目标日期已过，可以调整日期后重新安排。':target.tight?`距离目标还有 ${target.days} 天，少于当前口语、写作约 16 周的出分时间。请先核对考位和已考科目，再调整安排。`:`距离目标还有 ${target.days} 天。口语、写作目前约需 16 周出分，还需预留预约和可能的补考时间。`;
   }
   function renderExam(){
-    el('studyBody').innerHTML=`<div class="study-page-heading"><h2>先确认要考什么，再安排时间。</h2><p>到 Mijn Inburgering 确认个人科目与等级；以下状态由你记录。</p></div><div class="study-exam-layout"><div><div class="study-exam-list">${EXAMS.map(exam=>{const saved=study.exams[exam.id]||{};return `<article class="study-exam-row"><div><h3>${exam.name}</h3><span>${exam.duration}</span><p>${exam.format}</p></div><div class="study-exam-fields"><label for="exam-${exam.id}">我的状态<select id="exam-${exam.id}" data-exam-status="${exam.id}">${Object.entries(EXAM_STATUSES).map(([id,name])=>`<option value="${id}" ${saved.status===id?'selected':''}>${name}</option>`).join('')}</select></label><label for="exam-date-${exam.id}">考试日期<input id="exam-date-${exam.id}" type="date" data-exam-date="${exam.id}" value="${saved.date||''}"></label></div></article>`;}).join('')}</div><p class="study-small">形式与时长：${sourceLink('exams')} · KNM 为 45 分钟</p></div><aside class="study-exam-aside"><div class="paper-card"><h3>给出分留出缓冲</h3><label for="studyTargetDate">希望取得成绩的日期<input type="date" id="studyTargetDate" value="${study.targetDate}"></label><p id="studyTargetNotice">${esc(targetNotice())}</p>${sourceLink('results')}</div><div class="study-official-links">${sourceLink('account')}${sourceLink('practice')}${sourceLink('ona')}</div></aside></div><details class="study-guide"><summary>A2、B1 和 ONA，怎样确认自己的路线？</summary><p>IND 当前对永居相关融入要求写明 A2；个人如已有 DUO 或市政府指定的融入路线，请先核对自己的规定。居留满五年之外，还需要满足相应居留、收入等条件。</p><p>${sourceLink('integration')}</p><p>ONA 不是所有人都要考。过去 12 个月内，在荷兰受雇至少 6 个月、这些月份每月工作至少 48 小时，可能可以申请工作豁免；需要自行申请，由 DUO 决定。</p><p>${sourceLink('ona')}</p><p>KNM 自 2025 年 7 月起调整过内容，请使用 DUO 当前提供的练习。上方五科是本模块的核心练习，实际需考科目以个人官方记录为准。</p><p>要求核对：${CONTENT_CHECKED}。${sourceLink('practice')}</p></details>`;
+    el('studyBody').innerHTML=`<div class="study-page-heading"><h2>先确认要考什么，再安排时间</h2><p>到 Mijn Inburgering 确认个人科目与等级；以下状态由你记录（年-月-日）。</p></div><div class="study-exam-layout"><div><div class="study-exam-list">${EXAMS.map(exam=>{const saved=study.exams[exam.id]||{};return `<article class="study-exam-row"><div><h3>${exam.name}</h3><span>${exam.duration}</span><p>${exam.format}</p></div><div class="study-exam-fields"><label for="exam-${exam.id}">我的状态<select id="exam-${exam.id}" data-exam-status="${exam.id}">${Object.entries(EXAM_STATUSES).map(([id,name])=>`<option value="${id}" ${saved.status===id?'selected':''}>${name}</option>`).join('')}</select></label><label for="exam-date-${exam.id}">考试日期<input id="exam-date-${exam.id}" type="date" data-exam-date="${exam.id}" value="${saved.date||''}"></label></div></article>`;}).join('')}</div><p class="study-small">形式与时长：${sourceLink('exams')} · KNM 为 45 分钟</p></div><aside class="study-exam-aside"><div class="paper-card"><h3>给出分留出缓冲</h3><label for="studyTargetDate">希望取得成绩的日期<input type="date" id="studyTargetDate" value="${study.targetDate}"></label><p id="studyTargetNotice">${esc(targetNotice())}</p>${sourceLink('results')}</div><div class="study-official-links">${sourceLink('account')}${sourceLink('practice')}${sourceLink('ona')}</div></aside></div><details class="study-guide"><summary>A2、B1 和 ONA，怎样确认自己的路线？</summary><p>IND 当前对永居相关融入要求写明 A2；个人如已有 DUO 或市政府指定的融入路线，请先核对自己的规定。居留满五年之外，还需要满足相应居留、收入等条件。</p><p>${sourceLink('integration')}</p><p>ONA 不是所有人都要考。过去 12 个月内，在荷兰受雇至少 6 个月、这些月份每月工作至少 48 小时，可能可以申请工作豁免；需要自行申请，由 DUO 决定。</p><p>${sourceLink('ona')}</p><p>KNM 自 2025 年 7 月起调整过内容，请使用 DUO 当前提供的练习。上方五科是本模块的核心练习，实际需考科目以个人官方记录为准。</p><p>要求核对：${CONTENT_CHECKED}。${sourceLink('practice')}</p></details>`;
   }
   root.addEventListener('input',event=>{if(event.target.id==='studyResponse'&&session)session.drafts[currentTask().id]=event.target.value;});
   root.addEventListener('change',event=>{
@@ -278,7 +313,14 @@ export function mountDutch(root, hooks = {}){
   root.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button||button.disabled)return;
     if(button.dataset.dutchPillar){setView(button.dataset.dutchPillar==='news'?'news':'a2');return;}
-    if(button.dataset.studyView){setView(button.dataset.studyView);return;}
+    if(button.dataset.studyView){
+      if (button.dataset.studyView === 'prepare' && view === 'prepare' && prep.inSession()) {
+        prep.exitToSubject();
+        return;
+      }
+      setView(button.dataset.studyView);
+      return;
+    }
     if(button.dataset.studyLesson){const lesson=LESSONS.find(lesson=>lesson.id===button.dataset.studyLesson);if(lesson)startSession(lesson.tasks,lesson.id);return;}
     const action=button.dataset.studyAction;
     if(action==='cloud-login'){hooks.requestLogin?.(()=>syncCloud());return;}
@@ -323,15 +365,25 @@ export function mountDutch(root, hooks = {}){
   });
   window.addEventListener('pagehide',releaseRecording);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseMedia();else if(quiz&&!quiz.finished)tickQuiz();});
-  setView('news');syncCloud();
+  setView('news', undefined, { silent: true });syncCloud();
   return {
     pauseMedia,
     syncCloud,
     setCityCount: n => news.setCityCount(n),
-    openView: next => {
-      if (next === 'city') setView('city');
-      else if (next === 'news') setView('news', 'feed');
-      else if (['a2', 'prepare', 'today', 'exam'].includes(next)) setView(next);
+    openView: (next, opts) => {
+      if (next === 'city') setView('city', 'city', opts);
+      else if (next === 'vocab') setView('news', 'vocab', opts);
+      else if (next === 'news') setView('news', 'feed', opts);
+      else if (['a2', 'prepare', 'today', 'exam'].includes(next)) setView(next, undefined, opts);
+    },
+    getSummary: () => {
+      const localPrep = readLocalPrep();
+      const p = prepCounts(localPrep);
+      const newsRead = (localPrep?.newsRead || []).length;
+      const newsWords = (localPrep?.newsWords || []).length;
+      const savedWords = (localPrep?.savedWords || []).length;
+      const sceneDone = (study?.completed || []).length;
+      return { newsRead, newsWords, savedWords, drillsDone: p.drillsDone, drillsTotal: p.drillsTotal, mocksDone: p.mocksDone, mocksTotal: p.mocksTotal, mistakesCount: p.mistakesCount, sceneDone };
     },
   };
 }

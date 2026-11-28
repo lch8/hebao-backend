@@ -8,6 +8,13 @@ const nl = text => `<span lang="nl">${esc(text)}</span>`;
 const clock = seconds => Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 const typeName = (subject,type) => GUIDE[subject]?.types.find(t=>t.id===type)?.label || '';
 
+const ICON_PLAY = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>';
+const ICON_PAUSE = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></svg>';
+const ICON_REPLAY = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+const ICON_SPEAK = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
+const ICON_MIC = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>';
+const ICON_STOP = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>';
+
 const SESSION_DRAFT_KEY = 'hebao_a2_session_v1';
 const VERDICT_META = {
   pass: { cls: 'pass', label: '✓ 达到 A2 要点要求' },
@@ -23,11 +30,11 @@ function renderAiGradeCard(grade, qid = '', canShare = false) {
   ).join('');
   const corrHtml = (grade.corrections || []).length
     ? `<div class="ai-grade-section"><h5>语法与表达修改建议</h5><ul class="ai-corr-list">${grade.corrections.map(c =>
-        `<li><div class="ai-corr-diff">${c.original ? `<del lang="nl">${esc(c.original)}</del><span aria-hidden="true">→</span>` : ''}<ins lang="nl">${esc(c.better)}</ins></div>${c.reason ? `<p>${esc(c.reason)}</p>` : ''}</li>`
+        `<li><div class="ai-corr-stack">${c.original ? `<del lang="nl">${esc(c.original)}</del>` : ''}<ins lang="nl">${esc(c.better)}</ins></div>${c.reason ? `<p>${esc(c.reason)}</p>` : ''}</li>`
       ).join('')}</ul></div>`
     : '';
   const rewriteHtml = grade.rewrite
-    ? `<div class="ai-grade-section"><h5>A2 水平参考改写</h5><p class="a2-model" lang="nl">${esc(grade.rewrite)}</p></div>`
+    ? `<div class="ai-grade-section"><h5>A2 水平参考改写</h5><p class="a2-model a2-rewrite-text" lang="nl">${esc(grade.rewrite)}</p></div>`
     : '';
   return `<div class="ai-grade-card">
     <div class="ai-grade-head"><span class="ai-verdict ${meta.cls}">${meta.label}</span><small>AI 备考辅导参考 · 正式评分以 DUO 为准</small></div>
@@ -40,7 +47,7 @@ function renderAiGradeCard(grade, qid = '', canShare = false) {
 }
 
 export function createExamSession(root, ledger, hooks, storage) {
-  let run=null, timer=null, epoch=0, recording=null, saveDraftTimer=null, playbackRate=1;
+  let run=null, timer=null, epoch=0, recording=null, recTicker=null, saveDraftTimer=null, playbackRate=1;
   const by = id => root.querySelector('#'+id);
   const current = () => run.items[run.index];
   const itemSubject = item => item?._subject || run.subject;
@@ -117,6 +124,8 @@ export function createExamSession(root, ledger, hooks, storage) {
 
   function stopMic() {
     epoch++;
+    clearInterval(recTicker);
+    recTicker = null;
     const button=root.querySelector('[data-a2-act="record"]');
     if(button?.disabled)button.disabled=false;
     if(recording) {
@@ -128,6 +137,7 @@ export function createExamSession(root, ledger, hooks, storage) {
   }
   function pauseMedia() {
     stopMic();
+    window.speechSynthesis?.cancel();
     root.querySelectorAll('audio').forEach(audio=>audio.pause());
   }
   function clear() {
@@ -186,20 +196,46 @@ export function createExamSession(root, ledger, hooks, storage) {
         <button type="button" class="a2-speed-btn ${playbackRate===0.85?'active':''}" data-a2-speed="0.85" aria-pressed="${playbackRate===0.85}">0.85x 慢速</button>
         <button type="button" class="a2-speed-btn ${playbackRate===1?'active':''}" data-a2-speed="1" aria-pressed="${playbackRate===1}">1.0x 原速</button>
       </div></div>
-      <audio id="a2Audio" controls preload="metadata" aria-label="播放本题荷兰语录音" src="${audioSrc}"></audio>
-      <p class="a2-meta" id="a2AudioState" role="status">${response.heard?'已听完，可作答。':'先听完整段录音，再选择答案。'}</p>
+      <div class="a2-audio-player">
+        <button type="button" class="a2-play-btn" id="a2PlayToggle" aria-label="播放录音">${ICON_PLAY}</button>
+        <button type="button" class="a2-replay-btn" id="a2ReplayBack" aria-label="后退 5 秒" title="后退 5 秒">${ICON_REPLAY}<span>5s</span></button>
+        <div class="a2-audio-track">
+          <input type="range" id="a2AudioSeek" min="0" max="100" value="0" step="0.5" aria-label="播放进度" />
+          <div class="a2-audio-times"><span id="a2AudioCur">0:00</span><span id="a2AudioDur">--:--</span></div>
+        </div>
+      </div>
+      <audio id="a2Audio" preload="metadata" aria-label="播放本题荷兰语录音" src="${audioSrc}" hidden></audio>
+      <p class="a2-meta" id="a2AudioState" role="status">${response.heard?'✓ 已听完，可作答。':'先听完整段录音，再选择答案。'}</p>
       ${!mock()?`<details id="a2Transcript" ${response.transcript?'open':''}><summary>借助原文练习</summary><p lang="nl">${esc(item.text)}</p></details>`:''}</div>`;
   }
   function responseFields(item, response) {
     const subj = itemSubject(item);
+    const letters = ['A', 'B', 'C', 'D'];
     if(item.options) {
       const allowed=subj!=='listen'||response.heard||response.transcript;
-      return `<fieldset id="a2Choices" class="study-options" ${!allowed||response.locked?'disabled':''}><legend class="sr-only">选择一个荷语答案</legend>${item.options.map((option,i)=>`<label class="study-option"><input type="radio" name="a2Choice" value="${i}" ${response.choice===i?'checked':''}>${nl(option)}</label>`).join('')}</fieldset>`;
+      const lockedCls = !allowed && !response.locked ? 'is-locked' : '';
+      return `${!allowed && !response.locked ? '<p class="a2-lock-hint">听完录音或展开原文后，下方选项自动解锁</p>' : ''}<fieldset id="a2Choices" class="study-options ${lockedCls}" ${!allowed||response.locked?'disabled':''}><legend class="sr-only">选择一个荷语答案</legend>${item.options.map((option,i)=>{
+        const isChecked = response.choice === i;
+        let stateCls = '';
+        if (!mock() && response.locked) {
+          if (i === item.answer) stateCls = 'is-correct';
+          else if (isChecked && i !== item.answer) stateCls = 'is-wrong';
+        }
+        return `<label class="study-option ${stateCls}"><input type="radio" name="a2Choice" value="${i}" ${isChecked?'checked':''}><b class="opt-letter" aria-hidden="true">${letters[i] || i + 1}</b>${nl(option)}</label>`;
+      }).join('')}</fieldset>`;
     }
     if(subj==='write'){
-      return (item.fields||['你的荷语答复']).map((field,i)=>`<label class="a2-response" for="a2Field${i}"><span${item.fields?' lang="nl"':''}>${esc(field)}</span><textarea id="a2Field${i}" data-a2-field="${i}" rows="${item.fields?2:5}" lang="nl" maxlength="1800" ${response.locked?'readonly':''}>${esc(response.text?.[i]||'')}</textarea></label>`).join('');
+      const aiHint = hooks.gradeWriting && !response.locked
+        ? '<div class="a2-ai-hint-banner"><strong>✦ 支持 AI 批改</strong><span>提交作答后，可免费按 DUO A2 评分要点逐条批改语法并给出参考改写</span></div>'
+        : '';
+      return `${aiHint}${(item.fields||['你的荷语答复']).map((field,i)=>`<label class="a2-response" for="a2Field${i}"><span${item.fields?' lang="nl"':''}>${esc(field)}</span><textarea id="a2Field${i}" data-a2-field="${i}" rows="${item.fields?2:5}" lang="nl" maxlength="1800" placeholder="请用荷兰语作答…" ${response.locked?'readonly':''}>${esc(response.text?.[i]||'')}</textarea></label>`).join('')}`;
     }
-    return `<div class="a2-speaking">${response.locked?'':act('record','录音并回听')}<span id="a2RecordingStatus" role="status">录音仅在当前页面回放，也可以直接开口作答。</span>
+    return `<div class="a2-speaking">
+      <div class="a2-speak-controls">
+        ${response.locked?'':`<button type="button" class="primary-btn a2-mic-btn" data-a2-act="record">${ICON_MIC}<span>录音并回听</span></button>`}
+        <button type="button" class="outline-btn a2-tts-prompt-btn" data-a2-act="speak-prompt">${ICON_SPEAK}<span>听题目朗读</span></button>
+      </div>
+      <span id="a2RecordingStatus" role="status">录音仅在当前页面回放，也可以直接开口作答。</span>
       <audio id="a2MyClip" controls ${response.clip?`src="${esc(response.clip)}"`:'hidden'} aria-label="回听我的作答"></audio>
       <label class="a2-check"><input type="checkbox" id="a2Spoken" ${response.spoken?'checked':''} ${response.locked?'disabled':''}>我已用荷兰语口头作答</label></div>`;
   }
@@ -218,22 +254,88 @@ export function createExamSession(root, ledger, hooks, storage) {
     const answer = formatWrittenAnswer(item, response);
     if (!answer) return '';
     if (response.aiGrade) return renderAiGradeCard(response.aiGrade, item.id, Boolean(hooks.onSharePoster));
-    return `<div class="ai-grade-trigger"><button type="button" class="soft-btn" data-a2-act="ai-grade" data-qid="${esc(item.id)}" ${response.grading?'disabled':''}>${response.grading?'✦ AI 正在按 DUO A2 标准批改…':'✦ AI 按 DUO A2 要点批改'}</button>${response.aiError?`<span class="ai-grade-err">${esc(response.aiError)}</span>`:'<span class="a2-meta">检查 3 条得分要点、词序与语法，并给出 A2 水平改写</span>'}</div>`;
+    return `<div class="ai-grade-trigger"><button type="button" class="primary-btn" data-a2-act="ai-grade" data-qid="${esc(item.id)}" ${response.grading?'disabled':''}>${response.grading?'✦ AI 正在按 DUO A2 标准批改…':'✦ AI 按 DUO A2 要点批改'}</button>${response.aiError?`<span class="ai-grade-err">${esc(response.aiError)}</span>`:'<span class="a2-meta">检查 3 条得分要点、词序与语法，并给出 A2 水平改写</span>'}</div>`;
   }
   function explanation(item,response) {
     if(item.options) {
       return `<p><strong>参考答案</strong> ${nl(item.options[item.answer])}</p><p>${esc(item.why)}</p>
       ${item.source?textLink(item.source,'核对这项社会知识'):''}`;
     }
-    return `${aiGradeBlock(item,response)}<p><strong>参考表达</strong></p><p lang="nl" class="a2-model">${esc(item.model)}</p>${selfChecks(item,response)}`;
+    return `${aiGradeBlock(item,response)}<p class="a2-model-head"><strong>参考表达</strong></p><p lang="nl" class="a2-model">${esc(item.model)}</p>${selfChecks(item,response)}`;
   }
   function refreshControls() {
     if(!run||run.finished||!hooks.isVisible())return;
     const item=current(), r=entry(), subj=itemSubject(item);
     if(by('a2Advance'))by('a2Advance').disabled=!attempted(subj,item,r);
-    if(by('a2Choices'))by('a2Choices').disabled=Boolean(r.locked)||(subj==='listen'&&!r.heard&&!r.transcript);
+    const allowed = subj!=='listen'||r.heard||r.transcript;
+    const choices = by('a2Choices');
+    if(choices){
+      choices.disabled=Boolean(r.locked)||!allowed;
+      choices.classList.toggle('is-locked', !allowed && !r.locked);
+    }
+    const hint = root.querySelector('.a2-lock-hint');
+    if (hint) hint.hidden = allowed || Boolean(r.locked);
   }
-  function render(message='') {
+  function bindAudioPlayer(session, item, r) {
+    const audioEl = by('a2Audio');
+    const playBtn = by('a2PlayToggle');
+    const replayBtn = by('a2ReplayBack');
+    const seekEl = by('a2AudioSeek');
+    const curEl = by('a2AudioCur');
+    const durEl = by('a2AudioDur');
+    if (!audioEl) return;
+    audioEl.playbackRate = playbackRate;
+
+    const syncPlayIcon = () => {
+      if (!playBtn) return;
+      const playing = !audioEl.paused && !audioEl.ended;
+      playBtn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+      playBtn.setAttribute('aria-label', playing ? '暂停录音' : '播放录音');
+      playBtn.classList.toggle('is-playing', playing);
+    };
+    const syncTime = () => {
+      if (!audioEl.isConnected) return;
+      if (curEl) curEl.textContent = clock(Math.floor(audioEl.currentTime || 0));
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        if (durEl) durEl.textContent = clock(Math.ceil(audioEl.duration));
+        if (seekEl) seekEl.value = String((audioEl.currentTime / audioEl.duration) * 100);
+      }
+    };
+    audioEl.addEventListener('loadedmetadata', syncTime);
+    audioEl.addEventListener('timeupdate', syncTime);
+    audioEl.addEventListener('play', syncPlayIcon);
+    audioEl.addEventListener('pause', syncPlayIcon);
+    audioEl.addEventListener('ended', () => {
+      syncPlayIcon();
+      if(run!==session||run.finished||current()!==item||!audioEl.isConnected||tick())return;
+      r.heard=true;saveRunDraft();
+      if(by('a2AudioState'))by('a2AudioState').textContent='✓ 已听完，可作答。';
+      refreshControls();
+    });
+    audioEl.addEventListener('error', () => {
+      if(!audioEl.isConnected)return;
+      if(by('a2AudioState'))by('a2AudioState').textContent=mock()?'录音暂时无法播放，可重试或跳过。':'录音暂时无法播放，可重试或展开原文练习。';
+    });
+    playBtn?.addEventListener('click', () => {
+      if (audioEl.paused) audioEl.play().catch(() => {});
+      else audioEl.pause();
+    });
+    replayBtn?.addEventListener('click', () => {
+      audioEl.currentTime = Math.max(0, (audioEl.currentTime || 0) - 5);
+      syncTime();
+      if (audioEl.paused) audioEl.play().catch(() => {});
+    });
+    seekEl?.addEventListener('input', () => {
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        audioEl.currentTime = (Number(seekEl.value) / 100) * audioEl.duration;
+        syncTime();
+      }
+    });
+    by('a2Transcript')?.addEventListener('toggle', event => {
+      if(event.target.open&&!run?.finished&&run===session&&current()===item&&event.target.isConnected){r.transcript=true;saveRunDraft();refreshControls();}
+    });
+  }
+  function render(message='', scrollToAnswer = false) {
     if(!run)return;
     if(run.finished){renderResult();return;}
     if(tick())return;
@@ -241,35 +343,33 @@ export function createExamSession(root, ledger, hooks, storage) {
     const item=current(),r=entry(),last=run.index===run.items.length-1,subj=itemSubject(item);
     const prompt=subj==='listen'?audio(item,r):`<div class="a2-passage" lang="nl">${esc(item.text)}</div>`;
     const btn=mock()?(last?'交卷并看解析':'下一题'):(r.locked?(last?'查看本轮结果':'下一题'):'核对本题');
-    const source=mock()?(run.fresh?'初见卷':'复做卷'):(isMistakes()?'错题本重练':'专项练习');
+    const source=mock()?(run.fresh?'初见卷':'复做卷'):(isMistakes()?'错题重练':'专项练习');
     const headSubject = isMistakes() && run.scope === 'all' ? `${GUIDE[subj].zh} · 错题本` : `${GUIDE[subj].zh} · ${run.title}`;
-    root.innerHTML=`<div class="a2-content a2-task"><div class="a2-session-head"><span>${esc(headSubject)} · ${source}</span>
-      ${mock()?`<strong id="a2Clock" aria-label="剩余时间">${clock(left())}</strong>`:''}</div>
-      <p class="a2-meta">第 ${run.index+1} / ${run.items.length} 题 · ${esc(typeName(subj,item.type))} · 本站原创</p>${prompt}
+    const pct = Math.round(((run.index + 1) / run.items.length) * 100);
+    const isCorrect = item.options && r.choice === item.answer && !r.transcript;
+    const answerTone = !item.options ? '' : (isCorrect ? 'is-ok' : 'is-miss');
+    root.innerHTML=`<div class="a2-content a2-task">
+      <div class="a2-focus-bar a2-session-head">
+        <button type="button" class="text-btn a2-focus-back" data-a2-act="leave">← 退出</button>
+        <span class="a2-focus-title">${esc(headSubject)}</span>
+        ${mock()?`<strong id="a2Clock" class="a2-focus-clock" aria-label="剩余时间">${clock(left())}</strong>`:`<span class="a2-focus-count">${run.index+1} / ${run.items.length}</span>`}
+      </div>
+      <div class="a2-focus-meter" role="progressbar" aria-label="本轮进度" aria-valuenow="${run.index+1}" aria-valuemin="1" aria-valuemax="${run.items.length}"><b style="width:${pct}%"></b></div>
+      <p class="a2-meta a2-q-subline">第 ${run.index+1} / ${run.items.length} 题 · ${esc(typeName(subj,item.type))} · ${source}</p>
+      ${prompt}
       <h2 lang="nl">${esc(item.prompt)}</h2>${responseFields(item,r)}
-      ${!mock()&&r.locked?`<div class="a2-answer">${item.options?'<h3>'+(r.transcript?'已借助原文练习（仍在错题本保留）':r.choice===item.answer?(isMistakes()?'✓ 答对了，已移出错题本':'答对了'):'再看一眼这条线索（已记入错题本）')+'</h3>':''}${explanation(item,r)}</div>`:''}
+      ${!mock()&&r.locked?`<div class="a2-answer ${answerTone}" id="a2AnswerBox">${item.options?'<h3>'+(r.transcript?'已借助原文练习（保留在错题本）':r.choice===item.answer?(isMistakes()?'✓ 答对了，已移出错题本':'✓ 答对了'):'✗ 答错了 · 已记入错题本')+'</h3>':''}${explanation(item,r)}</div>`:''}
       <div class="a2-actions">${mock()&&run.index?act('prev','上一题'):''}<button class="primary-btn" type="button" id="a2Advance" data-a2-act="next">${btn}</button>
-      ${!r.locked?act('skip',last?'跳过本题并交卷':'跳过本题','text-btn'):''}</div>
+      ${!r.locked?act('skip',last?'跳过并交卷':'跳过本题','text-btn'):''}</div>
       <p id="a2TaskNotice" class="a2-meta" role="status">${esc(message)}</p>
-      <div class="a2-taskfoot">${act('leave',mock()?'返回科目页，计时继续':'返回科目页','text-btn') }${!mock()?act('end-practice',isMistakes()?'结束本轮错题复习':'结束本轮专项','text-btn'):''}${mock()?act('submit-now','提前交卷','text-btn'):''}</div></div>`;
-    if(subj==='listen') {
-      const session=run, audioElement=by('a2Audio');
-      audioElement.playbackRate = playbackRate;
-      audioElement.addEventListener('ended',()=>{
-        if(run!==session||run.finished||current()!==item||!audioElement.isConnected||tick())return;
-        r.heard=true;saveRunDraft();by('a2AudioState').textContent='已听完，可作答。';refreshControls();
-      });
-      audioElement.addEventListener('error',()=>{
-        if(!audioElement.isConnected)return;
-        by('a2AudioState').textContent=mock()?'录音暂时无法播放，可重试或跳过。本题未作听力作答。':'录音暂时无法播放，可重试或展开原文练习。';
-      });
-      by('a2Transcript')?.addEventListener('toggle',event=>{
-        if(event.target.open&&!run?.finished&&run===session&&current()===item&&event.target.isConnected){r.transcript=true;saveRunDraft();refreshControls();}
-      });
-    }
+      <div class="a2-taskfoot">${!mock()?act('end-practice',isMistakes()?'提前结束复习':'提前结算本轮','text-btn'):act('submit-now','提前交卷','text-btn')}</div></div>`;
+    if(subj==='listen') bindAudioPlayer(run, item, r);
     refreshControls();
+    if (scrollToAnswer) {
+      by('a2AnswerBox')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
-  function changeItem(index) {pauseMedia();run.index=index;saveRunDraft();render();root.scrollIntoView({block:'start'});}
+  function changeItem(index) {pauseMedia();run.index=index;saveRunDraft();render();window.scrollTo({top:0,behavior:'auto'});}
   function advance(skip=false) {
     if(!run||run.finished||tick())return;
     const item=current(),r=entry(),subj=itemSubject(item);
@@ -281,7 +381,7 @@ export function createExamSession(root, ledger, hooks, storage) {
         hooks.onLedgerChange?.();
       }
       saveRunDraft();
-      render();
+      render('', true);
       return;
     }
     if(run.index+1<run.items.length)changeItem(run.index+1);
@@ -317,7 +417,7 @@ export function createExamSession(root, ledger, hooks, storage) {
   function resultItem(item,i) {
     const subj=itemSubject(item), r=run.answers[item.id]||{}, output=productive(subj), ok=attempted(subj,item,r);
     let status=ok?'已作答':'未作答';
-    if(!output&&ok)status=r.transcript?'借助原文':r.choice===item.answer?'答对':'答错';
+    if(!output&&ok)status=r.transcript?'借助原文':r.choice===item.answer?'✓ 答对':'✗ 答错';
     const mine=output?(subj==='write'?(r.text||[]).map((v,n)=>(item.fields?item.fields[n]+' · ':'')+v).join('\n'):''):item.options[r.choice];
     return `<details class="a2-review" ${(output&&i===0)||r.aiGrade?'open':''}><summary>${i+1}. ${isMistakes()?esc(GUIDE[subj].zh)+' · ':''}${esc(typeName(subj,item.type))} · ${status}</summary>
       <p lang="nl">${esc(item.text)}</p><p lang="nl"><strong>${esc(item.prompt)}</strong></p>
@@ -330,7 +430,7 @@ export function createExamSession(root, ledger, hooks, storage) {
       const remaining = activeMistakes(data, run.scope === 'all' ? null : run.scope).length;
       return remaining
         ? `<button class="primary-btn" type="button" data-a2-act="retry-mistakes">继续攻克剩余 ${remaining} 道错题 →</button>${act('leave','返回备考主页')}`
-        : `${act('leave','🎉 错题已清空 · 返回备考主页','primary-btn')}`;
+        : `${act('leave','✓ 错题已清空 · 返回备考主页','primary-btn')}`;
     }
     if(!mock()) {
       const nextUnpracticed=GUIDE[subject].types.find(t=>t.id!==run.type&&!data.drills?.[subject+'/'+t.id]);
@@ -361,7 +461,9 @@ export function createExamSession(root, ledger, hooks, storage) {
     const groups=Object.entries(stats.byType);
     const weakest=isMistakes()?null:groups.filter(([,g])=>(output?g.attempted:g.correct)<g.total).sort(([,a],[,b])=>(output?a.attempted:a.correct)/a.total-(output?b.attempted:b.correct)/b.total)[0]?.[0];
     const split=groups.map(([key,g])=>`<li><span>${esc(isMistakes()?key:typeName(subject,key))}</span><strong>${output?g.attempted:g.correct} / ${g.total} ${output?'已作答':'独立答对'}${g.attempted<g.total?' · '+(g.total-g.attempted)+' 未答':''}</strong></li>`).join('');
-    root.innerHTML=`<div class="a2-content a2-task"><p class="a2-meta">${isMistakes()?'统一错题本':GUIDE[subject].zh} · ${esc(run.title)}${mock()?' · '+(run.fresh?'首次作答':'复做') : ''}${run.expired?' · 时间已到':''}</p>
+    root.innerHTML=`<div class="a2-content a2-task">
+      <div class="a2-focus-bar"><button type="button" class="text-btn a2-focus-back" data-a2-act="leave">← 返回科目页</button><span class="a2-focus-title">${isMistakes()?'错题重练':GUIDE[subject].zh} · 结果</span></div>
+      <p class="a2-meta">${isMistakes()?'统一错题本':GUIDE[subject].zh} · ${esc(run.title)}${mock()?' · '+(run.fresh?'首次作答':'复做') : ''}${run.expired?' · 时间已到':''}</p>
       <h2>${output?'完成 '+stats.attempted+' / '+stats.total+' 项表达任务':(isMistakes()?`本轮独立答对 ${stats.correct} / ${stats.total} 道错题`:'独立答对 '+stats.correct+' / '+stats.total+' 题')}</h2>
       <p>${output?'可点每题下方「✦ AI 按 DUO A2 要点批改」获取语法与要点反馈，也可对照范文自查。':(isMistakes()?'独立答对的题目已自动移出错题本；仍答错或借助原文的题目会继续保留。':(stats.total===stats.attempted?'全部题目已作答；答错的题目已自动收入错题本。':(stats.total-stats.attempted)+' 题未作答。')+'展开题目可查看答案依据。')}</p>
       <ul class="a2-breakdown">${split}</ul>
@@ -401,10 +503,26 @@ export function createExamSession(root, ledger, hooks, storage) {
       if (run === captured) {
         r.grading = false;
         if (hooks.isVisible()) {
-          if (run.finished) renderResult(); else render();
+          if (run.finished) renderResult(); else render('', true);
         }
       }
     }
+  }
+  function speakPrompt() {
+    const item = current();
+    if (!item) return;
+    const synth = window.speechSynthesis;
+    const voice = synth?.getVoices().find(v => /^nl(?:[-_]|$)/i.test(v.lang));
+    if (!synth || !window.SpeechSynthesisUtterance || !voice) {
+      if (by('a2RecordingStatus')) by('a2RecordingStatus').textContent = '当前设备未检测到荷兰语语音包，可直接看文字题目作答。';
+      return;
+    }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(`${item.text} ${item.prompt}`);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = 0.9;
+    synth.speak(u);
   }
   async function record() {
     const button=root.querySelector('[data-a2-act="record"]');
@@ -422,7 +540,8 @@ export function createExamSession(root, ledger, hooks, storage) {
       const slot={media,stream:input,limit:null};
       media.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       media.onstop=()=>{
-        clearTimeout(slot.limit);input.getTracks().forEach(track=>track.stop());
+        clearTimeout(slot.limit);clearInterval(recTicker);recTicker=null;
+        input.getTracks().forEach(track=>track.stop());
         if(recording===slot)recording=null;
         if(run===captured&&chunks.length) {
           if(r.clip)URL.revokeObjectURL(r.clip);
@@ -430,13 +549,20 @@ export function createExamSession(root, ledger, hooks, storage) {
           if(!run.finished)r.spoken=true;
           if(button.isConnected){
             const audio=by('a2MyClip'); audio.src=r.clip;audio.hidden=false;
-            by('a2Spoken').checked=r.spoken;by('a2RecordingStatus').textContent='可回听本次录音。';refreshControls();
+            by('a2Spoken').checked=r.spoken;by('a2RecordingStatus').textContent='✓ 录音完成，可点击下方回听。';refreshControls();
           }
         }
-        if(button.isConnected){button.disabled=false;button.textContent='重新录音';}
+        if(button.isConnected){button.disabled=false;button.classList.remove('is-recording');button.innerHTML=`${ICON_MIC}<span>重新录音</span>`;}
       };
+      const startedAt = Date.now();
       media.start();recording=slot;slot.limit=setTimeout(stopMic,90000);
-      button.disabled=false;button.textContent='停止录音';by('a2RecordingStatus').textContent='正在录音…';
+      button.disabled=false;button.classList.add('is-recording');button.innerHTML=`${ICON_STOP}<span>停止录音</span>`;
+      by('a2RecordingStatus').textContent='● 正在录音 0:00 / 1:30…';
+      recTicker = setInterval(() => {
+        if (!by('a2RecordingStatus')) return;
+        const sec = Math.floor((Date.now() - startedAt) / 1000);
+        by('a2RecordingStatus').textContent = `● 正在录音 ${clock(sec)} / 1:30…`;
+      }, 500);
     } catch {
       input?.getTracks().forEach(track=>track.stop());
       if(token===epoch&&button.isConnected){button.disabled=false;by('a2RecordingStatus').textContent='未能使用麦克风。可直接开口作答并勾选完成。';}
@@ -481,6 +607,7 @@ export function createExamSession(root, ledger, hooks, storage) {
     const a=b.dataset.a2Act;
     if(!run.finished&&tick())return;
     if(a==='ai-grade'){runAiGrade(b.dataset.qid);return;}
+    if(a==='speak-prompt'){speakPrompt();return;}
     if(a==='share-ai-grade'&&hooks.onSharePoster){
       const item=run.items.find(q=>q.id===b.dataset.qid);
       const grade=item&&run.answers[item.id]?.aiGrade;
@@ -488,15 +615,15 @@ export function createExamSession(root, ledger, hooks, storage) {
         const meta=VERDICT_META[grade.verdict]||VERDICT_META.almost;
         const metCount=(grade.checks||[]).filter(c=>c.met).length;
         hooks.onSharePoster({
-          badge:'荷包 · 荷兰语 A2 写作 AI 批改打卡',
+          badge:'荷包 · 荷兰语 A2 写作 AI 批改',
           title:`DUO A2 写作 · ${typeName('write',item.type)}`,
           subtitle:grade.summary,
           stat:`${meta.label} · 得分要点命中 ${metCount}/${(grade.checks||[]).length}`,
           highlights:(grade.checks||[]).map(c=>`${c.met?'✓':'✗'} ${c.check}`),
-          footerHint:'扫码免费练 DUO A2 五科模拟卷、写作 AI 批改与每日荷语简报',
+          footerHint:'免费练 DUO A2 五科模拟卷、写作 AI 批改与每日荷语新闻',
           targetPath:'/dutch-a2?view=a2&from=study_card',
           fileName:'荷包-A2写作AI批改打卡.jpg',
-          shareCopy:`🇳🇱 刚在荷包练了荷兰语 A2 写作（${typeName('write',item.type)}），AI 按 DUO 得分要点批改：${meta.label}（命中 ${metCount}/${(grade.checks||[]).length} 条）\n免费备考工具：https://hebaogj.xyz/dutch-a2?view=a2&from=study_card`,
+          shareCopy:`荷兰语 A2 写作（${typeName('write',item.type)}）AI 批改：${meta.label}（命中 ${metCount}/${(grade.checks||[]).length} 条）\nhttps://hebaogj.xyz/dutch-a2?view=a2&from=study_card`,
         });
       }
       return;
@@ -508,13 +635,13 @@ export function createExamSession(root, ledger, hooks, storage) {
       hooks.onSharePoster({
         badge:'荷包 · 荷兰语 A2 备考战报',
         title:`${isMistakes()?'统一错题本':zh} · ${run.title}`,
-        subtitle:`DUO Inburgering A2 自测打卡 · 坚持每天进步一点点`,
+        subtitle:'DUO Inburgering A2 自测打卡 · 坚持每天进步一点点',
         stat:statLine,
         highlights:rows,
-        footerHint:'扫码免费刷 DUO A2 五科专项、模拟卷与每日荷语简报',
+        footerHint:'免费刷 DUO A2 五科专项、模拟卷与每日荷语新闻',
         targetPath:'/dutch-a2?view=a2&from=study_card',
         fileName:`荷包-A2备考战报-${subject}.jpg`,
-        shareCopy:`🇳🇱 荷兰语 A2 备考打卡：${isMistakes()?'错题本重练':`${zh} ${run.title}`} — ${statLine}\n免费 DUO 五科模拟卷 + 写作 AI 批改：https://hebaogj.xyz/dutch-a2?view=a2&from=study_card`,
+        shareCopy:`荷兰语 A2 备考打卡：${isMistakes()?'错题本重练':`${zh} ${run.title}`} — ${statLine}\nhttps://hebaogj.xyz/dutch-a2?view=a2&from=study_card`,
       });
       return;
     }
@@ -524,7 +651,14 @@ export function createExamSession(root, ledger, hooks, storage) {
     if(a==='skip')advance(true);
     if(a==='end-practice'||a==='submit-confirm')finish(false);
     if(a==='submit-now'){
-      by('a2TaskNotice').innerHTML='交卷后可以查看解析。未作答题目会标出。 '+act('submit-confirm','确认现在交卷');
+      const foot = root.querySelector('.a2-taskfoot');
+      if (foot) foot.innerHTML = `<span class="a2-meta">确认提前交卷并查看解析？</span><div class="a2-confirm-pair">${act('submit-cancel','继续作答','text-btn')}${act('submit-confirm','确认交卷','primary-btn')}</div>`;
+      return;
+    }
+    if(a==='submit-cancel'){
+      const foot = root.querySelector('.a2-taskfoot');
+      if (foot) foot.innerHTML = act('submit-now','提前交卷','text-btn');
+      return;
     }
     if(a==='leave'||a==='subject'){const subj=run.subject;if(isMistakes()&&!run.finished)clear();else{pauseMedia();saveRunDraft();}hooks.subjectHome(subj,a==='subject');}
     if(a==='practice-type'&&run.finished)hooks.drill(run.subject,b.dataset.type);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#f8f7f4" />
+  <meta name="theme-color" content="#f7f6f2" />
   <title>荷包 · 每日荷语资讯、A2 备考、在荷找搭子与逛闲置</title>
   <meta name="description" content="面向在荷华人与留学生：每日荷兰本地新闻精读（难词词注/译文翻转）与六城活动、DUO A2 五科模拟卷与 AI 批改、全荷线上线下找搭子与多图在荷闲置。" />
   <link rel="canonical" href="https://hebaogj.xyz/" />
@@ -21,14 +21,11 @@
   <link rel="icon" href="/delft/icon-192.png" sizes="192x192" type="image/png" />
   <link rel="apple-touch-icon" href="/delft/apple-touch-icon.png" />
   <link rel="manifest" href="/delft/manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="/delft/styles.css?v=20261128l" />
-  <link rel="stylesheet" href="/delft/dutch.css?v=20261128l" />
-  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261128l" />
-  <link rel="stylesheet" href="/delft/theme.css?v=20261128l" />
-  <script type="module" src="/delft/app.js?v=20261128l"></script>
+  <link rel="stylesheet" href="/delft/styles.css?v=20261128m" />
+  <link rel="stylesheet" href="/delft/dutch.css?v=20261128m" />
+  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261128m" />
+  <link rel="stylesheet" href="/delft/theme.css?v=20261128m" />
+  <script type="module" src="/delft/app.js?v=20261128m"></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">跳到主要内容</a>
@@ -53,7 +50,7 @@
         <div id="cityInfoSection" class="city-info-section" hidden>
           <div class="event-tools filter-select-row">
             <label class="city-selector"><span class="sr-only">选择城市</span> <select id="cityFeedSelect">
-              <option value="zuid-holland">南荷兰省（Delft·海牙·鹿特丹）</option>
+              <option value="zuid-holland">南荷兰（Delft 等）</option>
               <option value="delft">Delft</option>
               <option value="den-haag">Den Haag</option>
               <option value="rotterdam">Rotterdam</option>
@@ -71,7 +68,7 @@
           </div>
           <div id="cityEvents"></div>
         </div>
-        <button type="button" class="weekend-shortcut news-promo-shortcut buddy-bridge-shortcut" id="dutchBuddyShortcut">
+        <button type="button" class="weekend-shortcut news-promo-shortcut buddy-bridge-shortcut" id="dutchBuddyShortcut" hidden>
           <div class="news-promo-copy">
             <span class="news-promo-eyebrow">找搭子 · 全荷线上与同城组队</span>
             <strong>荷语口语互练、线上自习、游戏开黑或周末线下小局</strong>
@@ -90,20 +87,9 @@
             <p>线上组队 · 线下同城，定时与长期灵活约伴</p>
             <div class="companion-hero-actions">
               <button class="primary-btn" type="button" id="openCreateEvent">发个搭子 <span aria-hidden="true">＋</span></button>
-              <button class="hero-ghost-btn" type="button" id="openCreateOnline">组线上搭子</button>
             </div>
           </div>
           <img class="companion-cover" src="/delft/canal-houses.webp?v=20261128e" alt="" width="991" height="768" loading="lazy" />
-        </div>
-
-        <div class="buddy-quick-strip" role="group" aria-label="热门搭子一键发起">
-          <span class="buddy-quick-label">一键发起</span>
-          <button type="button" class="buddy-quick-pill" data-buddy-template="dutch">荷语口语</button>
-          <button type="button" class="buddy-quick-pill" data-buddy-template="study">线上自习</button>
-          <button type="button" class="buddy-quick-pill" data-buddy-template="game">游戏开黑</button>
-          <button type="button" class="buddy-quick-pill" data-buddy-template="boardgame">周末桌游</button>
-          <button type="button" class="buddy-quick-pill" data-buddy-template="coffee">咖啡约饭</button>
-          <button type="button" class="buddy-quick-pill" data-buddy-template="sport">运动出游</button>
         </div>
 
         <div class="buddy-filter-bar">
@@ -114,7 +100,7 @@
           </div>
           <div class="event-tools buddy-tools filter-select-row">
             <label class="city-selector" id="buddyCityWrap"><span class="sr-only">选择城市范围</span> <select id="citySelect">
-              <option value="zuid-holland">南荷兰省（Delft·海牙·鹿特丹）</option>
+              <option value="zuid-holland">南荷兰（Delft 等）</option>
               <option value="delft">Delft</option>
               <option value="den-haag">Den Haag</option>
               <option value="rotterdam">Rotterdam</option>
@@ -154,9 +140,9 @@
           </div>
           <details class="meetup-note" id="meetupHelp" hidden><summary>报名与联络说明</summary><p>报名后可解锁联络暗号或线上房间入口并在「集合沟通」留言，改期或取消将邮件提醒。</p></details>
         </div>
-        <button type="button" class="weekend-shortcut news-promo-shortcut" id="eventsNewsShortcut">
+        <button type="button" class="weekend-shortcut news-promo-shortcut" id="eventsNewsShortcut" hidden>
           <div class="news-promo-copy">
-            <span class="news-promo-eyebrow">荷兰资讯 · 今日新闻与周末活动</span>
+            <span class="news-promo-eyebrow">荷语资讯 · 今日新闻与周末活动</span>
             <strong id="eventsNewsHeadline">每日 3 条荷兰本地新闻精读，含六城周末活动日历</strong>
           </div>
           <span aria-hidden="true">↗</span>
@@ -167,7 +153,7 @@
     <section id="panel-market" class="panel" aria-labelledby="marketHeading">
       <div class="section-heading market-heading">
         <div>
-          <h1 id="marketHeading">在荷闲置</h1>
+          <h1 id="marketHeading">逛闲置</h1>
         </div>
         <button type="button" class="primary-btn" data-tab="sell" aria-controls="panel-sell">＋ 发布闲置</button>
       </div>
@@ -186,13 +172,15 @@
         </select></label>
         <label class="sort-label"><span class="sr-only">商品排序</span><select id="marketSort"><option value="recent">最近更新</option><option value="price">价格从低到高</option></select></label>
       </div>
-      <div class="category-filters" id="marketCategories" role="group" aria-label="商品分类"></div>
-      <div class="category-filters quick-price-filters" id="marketQuickFilters" role="group" aria-label="价格与收藏筛选">
-        <button class="category-chip active" type="button" data-price-filter="" aria-pressed="true">不限价</button>
-        <button class="category-chip" type="button" data-price-filter="free" aria-pressed="false">免费 €0</button>
-        <button class="category-chip" type="button" data-price-filter="20" aria-pressed="false">≤ €20</button>
-        <button class="category-chip" type="button" data-price-filter="50" aria-pressed="false">≤ €50</button>
-        <button class="category-chip" type="button" data-price-filter="fav" aria-pressed="false">★ 收藏 <span id="favCountBadge" hidden></span></button>
+      <div class="market-chips-stack">
+        <div class="category-filters" id="marketCategories" role="group" aria-label="商品分类"></div>
+        <div class="category-filters quick-price-filters" id="marketQuickFilters" role="group" aria-label="价格与收藏筛选">
+          <button class="category-chip active" type="button" data-price-filter="" aria-pressed="true">不限价</button>
+          <button class="category-chip" type="button" data-price-filter="free" aria-pressed="false">免费 €0</button>
+          <button class="category-chip" type="button" data-price-filter="20" aria-pressed="false">≤ €20</button>
+          <button class="category-chip" type="button" data-price-filter="50" aria-pressed="false">≤ €50</button>
+          <button class="category-chip" type="button" data-price-filter="fav" aria-pressed="false">★ 收藏 <span id="favCountBadge" hidden></span></button>
+        </div>
       </div>
       <div class="result-line"><p id="marketSummary" role="status" aria-live="polite"></p><span>14 天内在售</span></div>
       <div class="cards-grid" id="marketGrid" aria-live="polite">
@@ -204,10 +192,13 @@
     </section>
 
     <section id="panel-sell" class="panel" aria-labelledby="sellHeading">
-      <button type="button" class="text-btn" data-tab="market">← 返回闲置</button>
-      <div class="section-heading sell-heading"><div><h1 id="sellHeading">发布闲置</h1><p class="sell-subtitle">单件直发 · 多件可生成海报</p></div><span class="saved-status" id="draftStatus" role="status" aria-live="polite">草稿自动保存</span></div>
+      <div class="sell-top-bar">
+        <button type="button" class="text-btn sell-back-link" data-tab="market">← 返回闲置</button>
+        <span class="saved-status" id="draftStatus" role="status" aria-live="polite">草稿自动保存</span>
+      </div>
+      <div class="section-heading sell-heading"><div><h1 id="sellHeading">发布闲置</h1><p class="sell-subtitle">单件直发 · 多件自动生成库存海报</p></div></div>
       <div id="wechatDraftBanner" class="wechat-banner" hidden>
-        <span>微信内缓存易丢失，建议先登录云端备份，或在系统浏览器打开。</span>
+        <span>内置浏览器缓存易丢失，建议先登录云端备份，或在系统浏览器打开。</span>
         <button type="button" class="outline-btn" id="wechatCloudSaveBtn">登录备份</button>
       </div>
       <div class="sell-toolbar"><div class="sell-steps" role="group" aria-label="编辑步骤"><button type="button" class="active" id="sellItemsStep" aria-pressed="true"><span>1</span> 添加商品</button><span class="step-line" aria-hidden="true"></span><button type="button" id="sellShareStep" aria-pressed="false"><span>2</span> 填写信息并发布</button></div><button type="button" class="text-btn danger" id="newDraft" hidden>清空草稿</button></div>
@@ -216,10 +207,10 @@
       <div class="layout">
         <div class="main-column">
           <div id="sellItemsPanel">
-            <div class="paper-card upload-card"><button class="upload-zone" type="button" id="choosePhotos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4Z"/><circle cx="12" cy="13" r="4"/></svg><strong id="uploadLabel">添加商品照片</strong><span>每张对应 1 件，最多 12 件（每件可补 3 张细节图）</span></button><input id="photoInput" type="file" accept="image/*" multiple hidden /><input id="extraPhotoInput" type="file" accept="image/*" multiple hidden /><div class="photo-tools" id="photoTools" hidden><span id="photoCount"></span><button id="btnAnalyze" class="text-btn" type="button">✦ AI 补全商品名</button><details class="inline-disclosure"><summary>照片说明</summary><p>照片在本地压缩，点击「发布到集市」才上传；仅点击「AI 补全商品名」时发送至 Gemini 识别。</p></details></div></div>
+            <div class="paper-card upload-card"><button class="upload-zone" type="button" id="choosePhotos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4Z"/><circle cx="12" cy="13" r="4"/></svg><strong id="uploadLabel">添加商品照片</strong><span>每张对应 1 件，最多 12 件（每件可补 3 张细节图）</span></button><input id="photoInput" type="file" accept="image/*" multiple hidden /><input id="extraPhotoInput" type="file" accept="image/*" multiple hidden /><div class="photo-tools" id="photoTools" hidden><span id="photoCount"></span><button id="btnAnalyze" class="text-btn" type="button" hidden>✦ AI 补全商品名</button><details class="inline-disclosure"><summary>照片说明</summary><p>照片在本地压缩，点击「立即发布」才上传；仅点击「AI 补全商品名」时发送至 Gemini 识别。</p></details></div></div>
             <div id="itemEditor" class="item-editor"></div>
             <button type="button" id="addManualItem" class="text-btn manual-add">＋ 不传照片，手动添加</button>
-            <div class="flow-actions"><span>名称必填，价格可留空（待议）</span><button type="button" class="primary-btn" id="sellNext" disabled>下一步 <span aria-hidden="true">→</span></button></div>
+            <div class="flow-actions sell-sticky-bar"><span>名称必填 · 价格可留空（待议）</span><button type="button" class="primary-btn" id="sellNext" disabled>下一步 <span aria-hidden="true">→</span></button></div>
           </div>
           <div id="sellSharePanel" hidden>
             <div class="paper-card share-fields">
@@ -240,9 +231,9 @@
               <details class="extra-note"><summary>补充说明 <span>选填</span></summary><label class="sr-only" for="listingNote">补充说明</label><textarea id="listingNote" maxlength="350" rows="3" placeholder="例如：本周末可取，多件可小刀"></textarea></details>
             </div>
             <div class="paper-card share-actions">
-              <div class="publish-block"><div><h2>发布到荷包集市</h2><p>发布后展示在「逛闲置」，咨询邮件通知。</p></div><button type="button" class="primary-btn" id="btnPublish">发布到集市</button></div>
+              <div class="publish-block"><div><h2>发布到逛闲置</h2><p>发布后展示 14 天，买家咨询即时邮件通知。</p></div><button type="button" class="primary-btn" id="btnPublish">立即发布</button></div>
               <div id="shareResult" class="share-result" hidden></div>
-              <details class="share-block share-disclosure" id="wechatShareDisclosure"><summary>分享到微信群 / 朋友圈 <span class="optional" id="shareDisclosureTag">可选</span></summary><p id="shareDisclosureHint">先发布再生成，海报二维码自动同步在售状态。</p><label class="checkline poster-only-check"><input type="checkbox" id="posterAvailableOnly" /><span id="posterAvailableOnlyLabel">仅包含仍在售商品</span></label><div class="button-stack"><button type="button" class="outline-btn" id="btnPoster">生成微信海报</button><button type="button" class="outline-btn" id="btnCopy">复制群文案</button></div></details>
+              <details class="share-block share-disclosure" id="wechatShareDisclosure"><summary>生成海报与分享文案 <span class="optional" id="shareDisclosureTag">可选</span></summary><p id="shareDisclosureHint">先发布再生成，海报二维码自动同步在售状态。</p><label class="checkline poster-only-check"><input type="checkbox" id="posterAvailableOnly" /><span id="posterAvailableOnlyLabel">仅包含仍在售商品</span></label><div class="button-stack"><button type="button" class="outline-btn" id="btnPoster">生成库存海报</button><button type="button" class="outline-btn" id="btnCopy">复制分享文案</button></div></details>
             </div>
             <button type="button" class="text-btn" id="sellBack">← 返回编辑商品</button>
           </div>
@@ -254,9 +245,10 @@
     <section id="panel-mine" class="panel" aria-labelledby="mineHeading">
       <h1 id="mineHeading" class="sr-only">我的</h1>
       <div id="profileArea" class="profile-area"></div>
+      <div id="myStudySummary" class="mine-study-summary" hidden></div>
       <div class="view-switch" id="mineSwitch" role="group" aria-label="我的内容" hidden>
         <button type="button" class="active" data-mine-view="listings" aria-pressed="true">我的闲置</button>
-        <button type="button" data-mine-view="events" aria-pressed="false">我的邀约</button>
+        <button type="button" data-mine-view="events" aria-pressed="false">我的搭子</button>
         <button type="button" data-mine-view="messages" aria-pressed="false">私信 <span id="inboxCountBadge" hidden></span></button>
         <button type="button" id="mineAdminTab" data-mine-view="admin" aria-pressed="false" hidden>站长后台</button>
       </div>
@@ -284,26 +276,32 @@
     </footer>
   </main>
 
-  <div class="overlay" id="loginModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginHeading"><button type="button" class="modal-x" data-close="loginModal" aria-label="关闭登录窗口">✕</button><h2 id="loginHeading">邮箱验证码登录</h2><p>输入邮箱获取 6 位验证码，免注册直接登录。</p><form id="loginForm"><label>邮箱<input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" /></label><div class="field-grid otp-row"><label>验证码<input id="authCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字" required /></label><button type="button" class="outline-btn" id="sendCode">获取验证码</button></div><p class="auth-status" id="authStatus" role="status"></p><button type="submit" class="primary-btn wide" id="verifyCode">登录并继续</button></form></div></div>
+  <div class="overlay" id="loginModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginHeading"><button type="button" class="modal-x" data-close="loginModal" aria-label="关闭登录窗口">✕</button><h2 id="loginHeading">邮箱验证码登录</h2><p>输入邮箱获取 6 位验证码，免注册直接登录。</p><form id="loginForm"><label>邮箱<input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" /></label><div class="field-grid otp-row"><label>验证码<input id="authCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字" required /></label><button type="button" class="primary-btn" id="sendCode">获取验证码</button></div><p class="auth-status" id="authStatus" role="status"></p><button type="submit" class="outline-btn wide" id="verifyCode">登录并继续</button></form></div></div>
 
   <div class="overlay" id="detailModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="detailHeading"><button type="button" class="modal-x" data-close="detailModal" aria-label="关闭商品详情">✕</button><div id="detailContent"></div><div class="line-actions"><button type="button" class="text-btn" id="copyListingLink">复制链接</button><button type="button" class="text-btn danger" id="reportListingBtn">举报此内容</button></div><div class="inquiry-box"><label for="inquiryText">问问卖家</label><textarea id="inquiryText" maxlength="500" rows="2" placeholder="想要哪一件？什么时候方便自取？"></textarea><button class="primary-btn wide" type="button" id="sendInquiry">发送咨询（邮件通知卖家）</button><div id="inquirySentNote" class="inquiry-sent-note" role="status" hidden></div><p class="fineprint">回复将邮件通知并在「我的 → 私信」查看。请当面验货，切勿提前付定金。</p></div></div></div>
 
   <div class="overlay" id="rsvpModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="rsvpHeading"><button type="button" class="modal-x" data-close="rsvpModal" aria-label="关闭报名窗口">✕</button><h2 id="rsvpHeading">报名参加</h2><p>邮箱不公开；报名后解锁集合联络与活动留言，改期邮件提醒。</p><label>活动昵称<input id="rsvpName" maxlength="35" placeholder="如何称呼你" /></label><button class="primary-btn wide" id="confirmRsvp" type="button">确认报名</button></div></div>
 
-  <div class="overlay" id="createEventBox" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="createEventHeading"><button type="button" id="closeCreateEvent" class="modal-x" aria-label="关闭邀约窗口">✕</button><h2 id="createEventHeading">发个搭子</h2><div class="source-event-note" id="sourceEventNote" hidden></div><form id="createEventForm">
+  <div class="overlay" id="createEventBox" hidden><div class="modal large-modal has-sticky-foot" role="dialog" aria-modal="true" aria-labelledby="createEventHeading"><div class="modal-sticky-head"><h2 id="createEventHeading">发个搭子</h2><button type="button" id="closeCreateEvent" class="modal-x" aria-label="关闭发搭子窗口">✕</button></div><div class="source-event-note" id="sourceEventNote" hidden></div><div class="buddy-quick-strip modal-quick-strip" id="modalBuddyTemplates" role="group" aria-label="快速套用常见模板"><span class="buddy-quick-label">快速模板</span><button type="button" class="buddy-quick-pill" data-buddy-template="dutch">荷语口语</button><button type="button" class="buddy-quick-pill" data-buddy-template="study">线上自习</button><button type="button" class="buddy-quick-pill" data-buddy-template="game">游戏开黑</button><button type="button" class="buddy-quick-pill" data-buddy-template="boardgame">周末桌游</button><button type="button" class="buddy-quick-pill" data-buddy-template="coffee">咖啡约饭</button><button type="button" class="buddy-quick-pill" data-buddy-template="sport">运动出游</button></div><form id="createEventForm">
     <input type="hidden" name="mode" value="offline" />
     <input type="hidden" name="scheduleType" value="fixed" />
     <div class="form-seg-row" id="eventModeSwitchRow">
-      <div class="word-mode-switch form-mode-switch" id="eventModeSwitch" role="group" aria-label="搭子形式">
-        <button type="button" class="active" data-form-mode="offline" aria-pressed="true">线下同城</button>
-        <button type="button" data-form-mode="online" aria-pressed="false">线上组队</button>
+      <div class="form-seg-field">
+        <span class="form-seg-label">搭子形式</span>
+        <div class="word-mode-switch form-mode-switch" id="eventModeSwitch" role="group" aria-label="搭子形式">
+          <button type="button" class="active" data-form-mode="offline" aria-pressed="true">线下同城</button>
+          <button type="button" data-form-mode="online" aria-pressed="false">线上组队</button>
+        </div>
       </div>
-      <div class="word-mode-switch form-mode-switch" id="eventScheduleSwitch" role="group" aria-label="时间方式">
-        <button type="button" class="active" data-form-schedule="fixed" aria-pressed="true">固定时间</button>
-        <button type="button" data-form-schedule="flexible" aria-pressed="false">长期 / 灵活</button>
+      <div class="form-seg-field">
+        <span class="form-seg-label">时间安排</span>
+        <div class="word-mode-switch form-mode-switch" id="eventScheduleSwitch" role="group" aria-label="时间安排">
+          <button type="button" class="active" data-form-schedule="fixed" aria-pressed="true">固定时间</button>
+          <button type="button" data-form-schedule="flexible" aria-pressed="false">长期 / 灵活</button>
+        </div>
       </div>
     </div>
-    <label>标题<input name="title" required maxlength="75" placeholder="例如：周六下午四人桌游 / 荷语 A2 口语互练搭子" /></label>
+    <label>标题<input name="title" required maxlength="75" placeholder="例如：周六下午桌游 / 荷语口语搭子" /></label>
     <div class="field-grid">
       <label>类别<select name="category"><option>荷语学习</option><option>自习求职</option><option>游戏开黑</option><option>桌游</option><option>运动</option><option>咖啡</option><option>约饭</option><option>散步</option><option>结伴出游</option><option>其他</option></select></label>
       <label>人数上限（含你）<input type="number" min="2" max="12" name="capacity" value="4" required /></label>
@@ -343,12 +341,12 @@
     </div>
     <label>补充说明 <span class="optional">选填</span><textarea name="description" rows="3" maxlength="450" placeholder="想练什么 / 玩什么、节奏要求、费用 AA 或备选安排"></textarea></label>
     <label class="checkline" id="eventRulesCheckline"><input name="rules" type="checkbox" required /><span id="eventRulesText">我已满 18 岁，同意在公共场所文明安全组织活动，变动及时更新通知。</span></label>
-    <button class="primary-btn wide" id="submitEventBtn" type="submit">发布搭子</button>
+    <div class="modal-sticky-foot"><button class="primary-btn wide" id="submitEventBtn" type="submit">发布搭子</button></div>
   </form></div></div>
 
-  <div class="overlay" id="eventCoordModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="coordHeading"><button type="button" class="modal-x" data-close="eventCoordModal" aria-label="关闭集合沟通窗口">✕</button><h2 id="coordHeading">集合沟通</h2><div class="coord-meta-row"><span id="coordMeta" class="hint"></span><button type="button" class="text-btn" id="coordCalendarBtn">＋ 加入日历</button></div><div id="coordContactBox" class="contact-unlock-box" hidden></div><div id="coordAttendeesBox" class="coord-attendees" hidden></div><div id="coordHostTools" class="line-actions" hidden></div><div id="coordMessages" class="coord-messages" aria-live="polite"></div><form id="coordReplyForm" class="message-reply"><input id="coordMessageInput" maxlength="400" required placeholder="发送行前留言…" aria-label="活动留言" /><button type="submit" class="primary-btn">发送</button></form><p class="fineprint">修改时间地点或取消将自动邮件通知报名成员。</p></div></div>
+  <div class="overlay" id="eventCoordModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="coordHeading"><button type="button" class="modal-x" data-close="eventCoordModal" aria-label="关闭组队沟通窗口">✕</button><h2 id="coordHeading">组队沟通</h2><div class="coord-meta-row"><span id="coordMeta" class="hint"></span><button type="button" class="text-btn" id="coordCalendarBtn">＋ 加入日历</button></div><div id="coordContactBox" class="contact-unlock-box" hidden></div><div id="coordAttendeesBox" class="coord-attendees" hidden></div><div id="coordHostTools" class="line-actions" hidden></div><div id="coordMessages" class="coord-messages" aria-live="polite"></div><form id="coordReplyForm" class="message-reply"><input id="coordMessageInput" maxlength="400" required placeholder="发送行前留言…" aria-label="活动留言" /><button type="submit" class="primary-btn">发送</button></form><p class="fineprint">修改时间地点或取消将自动邮件通知报名成员。</p></div></div>
 
-  <div class="overlay" id="posterModal" hidden><div class="modal poster-modal" role="dialog" aria-modal="true" aria-labelledby="posterHeading"><button type="button" class="modal-x" data-close="posterModal" aria-label="关闭海报预览">✕</button><h2 id="posterHeading">海报准备好了</h2><p id="posterHint">长按图片保存或转发微信好友。</p><textarea id="eventShareText" rows="4" readonly hidden aria-label="邀请文案"></textarea><img id="posterImage" alt="分享海报" /><div class="poster-actions"><button id="copyPosterCopy" class="primary-btn" type="button" hidden>复制群发文案</button><button id="copyEventShare" class="outline-btn" type="button" hidden>复制邀请文案</button><a id="downloadPoster" class="primary-btn" download="荷包-闲置海报.jpg">下载海报图片</a><button id="sharePoster" class="outline-btn" type="button" hidden>系统分享</button></div></div></div>
+  <div class="overlay" id="posterModal" hidden><div class="modal poster-modal" role="dialog" aria-modal="true" aria-labelledby="posterHeading"><button type="button" class="modal-x" data-close="posterModal" aria-label="关闭海报预览">✕</button><h2 id="posterHeading">海报已生成</h2><p id="posterHint">可保存图片或复制文字发给朋友。</p><textarea id="eventShareText" rows="3" readonly hidden aria-label="邀请文案"></textarea><img id="posterImage" alt="分享海报" /><div class="poster-actions"><button id="copyPosterCopy" class="outline-btn" type="button" hidden>复制文字</button><button id="copyEventShare" class="outline-btn" type="button" hidden>复制邀请文案</button><a id="downloadPoster" class="primary-btn" download="荷包-海报.jpg">保存图片</a><button id="sharePoster" class="outline-btn" type="button" hidden>系统分享</button></div></div></div>
 
   <div class="overlay" id="photoLightboxModal" hidden><div class="modal lightbox-modal" role="dialog" aria-modal="true" aria-label="商品照片大图预览"><button type="button" class="modal-x" data-close="photoLightboxModal" aria-label="关闭大图预览">✕</button><div class="lightbox-stage"><button type="button" class="lightbox-nav prev" id="lightboxPrev" aria-label="上一张照片" hidden>‹</button><img id="lightboxImage" alt="" /><button type="button" class="lightbox-nav next" id="lightboxNext" aria-label="下一张照片" hidden>›</button></div><div class="lightbox-meta"><p id="lightboxCaption" class="hint"></p><span id="lightboxCounter" class="pill gray" hidden></span></div></div></div>
 
@@ -359,7 +357,7 @@
       <button type="button" class="modal-x" data-close="activityShare" aria-label="关闭分享窗口">✕</button>
       <h2 id="activityShareHeading">分享给朋友</h2>
       <p id="activityShareTitle"></p>
-      <label for="activityShareUrl">复制链接发到微信或 WhatsApp</label>
+      <label for="activityShareUrl">复制链接发给朋友</label>
       <input id="activityShareUrl" type="url" readonly />
       <div class="line-actions"><button id="copyActivity" class="primary-btn" type="button">复制链接</button><button id="nativeActivityShare" class="outline-btn" type="button" hidden>系统分享</button></div>
       <p id="activityShareStatus" role="status"></p>
@@ -368,50 +366,50 @@
 
   <div class="overlay" id="reportModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reportHeading"><button type="button" class="modal-x" data-close="reportModal" aria-label="关闭举报窗口">✕</button><h2 id="reportHeading">举报不当内容</h2><p id="reportTargetLabel">提交后将尽快核查。</p><form id="reportForm"><label>举报原因<select id="reportReason" required><option value="疑似诈骗或定金诱导">疑似诈骗或要求提前转账定金</option><option value="虚假或违禁商品">虚假信息或违禁物品</option><option value="骚扰或不当言论">骚扰或不当言论</option><option value="活动信息失实">活动信息失实或诱导营销</option><option value="其他问题">其他问题</option></select></label><label>补充说明 <span class="optional">选填</span><textarea id="reportDetail" rows="3" maxlength="500" placeholder="简述具体情况"></textarea></label><button type="submit" class="primary-btn wide" id="submitReportBtn">提交举报</button></form></div></div>
 
-  <div class="overlay" id="feedbackModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="feedbackHeading"><button type="button" class="modal-x" data-close="feedbackModal" aria-label="关闭反馈窗口">✕</button><h2 id="feedbackHeading">反馈与建议</h2><p>遇到 Bug 或有新功能建议，欢迎留言。</p><form id="feedbackForm"><label>类型<select id="feedbackCategory"><option value="问题反馈">Bug / 问题反馈</option><option value="功能建议">功能建议</option><option value="体验吐槽">体验吐槽</option><option value="其他">其他</option></select></label><label>内容<textarea id="feedbackContent" rows="4" maxlength="800" required placeholder="例如：在 iOS 微信里点某按钮没反应…"></textarea></label><label>联系方式 <span class="optional">选填</span><input id="feedbackContact" maxlength="100" placeholder="邮箱或微信号" /></label><button type="submit" class="primary-btn wide" id="submitFeedbackBtn">发送反馈</button></form></div></div>
+  <div class="overlay" id="feedbackModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="feedbackHeading"><button type="button" class="modal-x" data-close="feedbackModal" aria-label="关闭反馈窗口">✕</button><h2 id="feedbackHeading">反馈与建议</h2><p>遇到 Bug 或有新功能建议，欢迎留言。</p><form id="feedbackForm"><label>类型<select id="feedbackCategory"><option value="问题反馈">Bug / 问题反馈</option><option value="功能建议">功能建议</option><option value="体验吐槽">体验吐槽</option><option value="其他">其他</option></select></label><label>内容<textarea id="feedbackContent" rows="4" maxlength="800" required placeholder="请描述你遇到的问题或改进想法…"></textarea></label><label>联系方式 <span class="optional">选填</span><input id="feedbackContact" maxlength="100" placeholder="邮箱或微信号" /></label><button type="submit" class="primary-btn wide" id="submitFeedbackBtn">发送反馈</button></form></div></div>
 
-  <div class="overlay" id="privacyModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="privacyHeading"><button type="button" class="modal-x" data-close="privacyModal" aria-label="关闭隐私政策">✕</button><h2 id="privacyHeading">隐私政策（欧盟 GDPR 合规声明）</h2><div class="legal-prose">
-    <p>生效与最近更新日期：2026 年 11 月。荷包（hebaogj.xyz）面向荷兰本地用户提供同城活动组局、二手闲置清单工具及荷兰语 A2 备考服务，严格遵循《欧盟通用数据保护条例》（GDPR）。</p>
+  <div class="overlay" id="privacyModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="privacyHeading"><div class="modal-sticky-head"><h2 id="privacyHeading">隐私政策（GDPR 合规声明）</h2><button type="button" class="modal-x" data-close="privacyModal" aria-label="关闭隐私政策">✕</button></div><div class="legal-prose">
+    <p>生效与最近更新日期：2026 年 11 月。荷包（hebaogj.xyz）面向在荷华人与留学生提供每日荷语资讯、A2 备考、线上线下找搭子及逛闲置工具，严格遵循《欧盟通用数据保护条例》（GDPR）。</p>
     <h3>1. 我们收集哪些数据及处理目的</h3>
     <ul>
-      <li><strong>邮箱地址</strong>：仅用于发送一次性登录验证码（OTP）及与你直接相关的交易咨询、活动报名、改期或取消提醒，绝不向其他用户公开或用于营销群发。</li>
-      <li><strong>用户主动发布的内容</strong>：包括闲置商品名称、照片、价格、公共自取地标，以及同城邀约的时间、公共地点、昵称和报名成员可见的联络说明。</li>
-      <li><strong>站内沟通与荷语学习记录</strong>：买卖双方私信、活动内行前留言，以及登录用户自愿同步的荷兰语 A2 练习、错题本、生词本与每日荷语简报精读记录。</li>
+      <li><strong>邮箱地址</strong>：仅用于发送一次性登录验证码（OTP）及与你直接相关的交易咨询、搭子报名、改期或取消提醒，绝不向其他用户公开或用于营销群发。</li>
+      <li><strong>用户主动发布的内容</strong>：包括闲置商品名称、照片、价格、公共自取地标，以及搭子邀约的时间、线上/公共地点、昵称和报名成员可见的联络说明。</li>
+      <li><strong>站内沟通与荷语学习记录</strong>：买卖双方私信、搭子行前留言，以及登录用户自愿同步的荷兰语 A2 练习、错题本、生词本与每日新闻精读记录。</li>
       <li><strong>零隐私侵入统计</strong>：仅按天汇总页面、核心功能点击次数与匿名渠道来源标识（如 <code>?from=</code>），不关联个人身份、不使用第三方广告追踪 Cookie，也不保存明文 IP 地址（防刷限流使用每日轮换的不可逆 SHA-256 摘要）。</li>
     </ul>
     <h3>2. 数据存储与第三方处理方（Data Processors）</h3>
     <ul>
       <li><strong>数据库</strong>：存储于 Turso（libSQL 云数据库），传输全程 TLS 加密。</li>
-      <li><strong>公开商品图片</strong>：仅在你点击「发布到集市」时上传至腾讯云对象存储（COS）；未发布的草稿照片仅保存在你本机浏览器的 IndexedDB 中。</li>
+      <li><strong>公开商品图片</strong>：仅在你点击「立即发布」时上传至腾讯云对象存储（COS）；未发布的草稿照片仅保存在你本机浏览器的 IndexedDB 中。</li>
       <li><strong>邮件发送</strong>：通过 Resend 发送登录验证码与站内互动提醒。</li>
       <li><strong>可选 AI 辅助</strong>：仅当你主动点击「AI 补全商品名」或「AI 按 DUO A2 要点批改」时，对应的压缩照片或荷语作答文本才会发送至 Google Gemini API 处理；手动填写与普通刷题不会调用任何 AI 服务。</li>
     </ul>
     <h3>3. 数据保留周期</h3>
     <ul>
       <li>邮箱登录验证码：10 分钟内有效，验证成功或过期后立即清除。</li>
-      <li>闲置清单展示周期：超过 14 天未确认在售的清单自动从公共集市隐藏，卖家可随时一键重新确认或永久删除。</li>
-      <li>账号与关联数据：在你主动删除单条内容或注销账号前持续保留；注销账号将立即从数据库删除你的账号记录、闲置清单、私信、活动及学习进度。</li>
+      <li>闲置清单展示周期：超过 14 天未确认在售的清单自动从公共列表隐藏，卖家可随时一键重新确认或永久删除。</li>
+      <li>账号与关联数据：在你主动删除单条内容或注销账号前持续保留；注销账号将立即从数据库删除你的账号记录、闲置清单、私信、搭子记录及学习进度。</li>
     </ul>
     <h3>4. 你的 GDPR 权利与行使方式</h3>
-    <p>你享有知情权、访问与数据可携权（可在「我的 → 账号与个人数据管理」一键导出完整 JSON 数据）、更正权以及被遗忘权（可在「我的」页面一键永久注销账号并清除全部个人数据）。如有隐私相关疑问，可通过页面底部的「问题反馈与建议」与我们联系。</p>
+    <p>你享有知情权、访问与数据可携权（可在「我的 → 账号与数据管理（GDPR）」一键导出完整 JSON 数据）、更正权以及被遗忘权（可在「我的」页面一键永久注销账号并清除全部个人数据）。如有隐私相关疑问，可通过页面底部的「反馈与建议」与我们联系。</p>
   </div></div></div>
 
-  <div class="overlay" id="termsModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="termsHeading"><button type="button" class="modal-x" data-close="termsModal" aria-label="关闭使用条款">✕</button><h2 id="termsHeading">使用条款与线下安全须知</h2><div class="legal-prose">
+  <div class="overlay" id="termsModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="termsHeading"><div class="modal-sticky-head"><h2 id="termsHeading">使用条款与安全须知</h2><button type="button" class="modal-x" data-close="termsModal" aria-label="关闭使用条款">✕</button></div><div class="legal-prose">
     <h3>1. 平台定位与免责声明</h3>
-    <p>荷包是面向在荷华人与留学生的免费信息发布、海报生成与学习辅助工具，<strong>不介入任何资金代管、支付担保或物流履约</strong>。</p>
+    <p>荷包是面向在荷华人与留学生的免费信息发布、海报生成与荷语学习工具，<strong>不介入任何资金代管、支付担保或物流履约</strong>。</p>
     <h3>2. 二手闲置交易准则</h3>
     <ul>
-      <li>优先选择校园、火车站、超市门口等明亮公共场所当面验货交接；切勿在未见到实物前通过 Tikkie、银行转账或微信提前支付「定金」「留货费」或点击陌生快递收款链接。</li>
+      <li>优先选择校园、火车站、超市门口等明亮公共场所当面验货交接；切勿在未见到实物前通过 Tikkie、银行转账或即时聊天软件提前支付「定金」「留货费」或点击陌生快递收款链接。</li>
       <li>严禁发布违法违禁品、处方药品、盗版资料或虚假引流内容。</li>
     </ul>
-    <h3>3. 同城邀约与线下安全</h3>
+    <h3>3. 找搭子与线下安全</h3>
     <ul>
-      <li>发起与参与线下同城邀约须年满 18 周岁，集合地点须为公共场所。</li>
-      <li>官方「城市活动」信息整理自场馆与市政公开日历，门票及入场规则以主办方官网为准。</li>
-      <li>发起人如遇天气或个人原因需改期、更换地点或取消活动，应提前在「集合沟通」中更新或点击取消，以便系统邮件通知报名成员。</li>
+      <li>发起与参与线上或线下搭子须年满 18 周岁，线下集合地点须为公共场所。</li>
+      <li>「城市活动」信息整理自场馆与市政公开日历，门票及入场规则以主办方官网为准。</li>
+      <li>发起人如遇天气或个人原因需改期、更换地点或取消，应提前在「组队沟通」中更新或取消，以便系统邮件通知报名成员。</li>
     </ul>
     <h3>4. 违规处理与举报</h3>
-    <p>如发现疑似诈骗、骚扰或虚假信息，请立即点击商品、活动或私信卡片上的「举报」按钮。核实违规的内容与账号将被移除。</p>
+    <p>如发现疑似诈骗、骚扰或虚假信息，请立即点击商品、搭子或私信卡片上的「举报」按钮。核实违规的内容与账号将被移除。</p>
   </div></div></div>
 
   <div id="toast" role="status" aria-live="polite" hidden></div>

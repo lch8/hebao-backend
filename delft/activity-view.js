@@ -32,12 +32,13 @@ function imageUrl(event) {
 export function activityCard(event, {includeCity, href, eager = false}) {
   const local = amsterdamInput(event.startsAt), image = imageUrl(event);
   const month = Number(local.slice(5, 7)), day = local.slice(8, 10);
+  const catTag = event.category ? `<span class="pick-cat-pill">${esc(event.category)}</span>` : '';
   return `<article class="pick-card">
     <time class="pick-date" datetime="${esc(event.startsAt)}" aria-label="${month} 月 ${Number(day)} 日">
       <span>${month} 月</span><strong>${day}</strong>
     </time>
     <div class="pick-body">
-      <div class="pick-meta"><span>${esc(weekdays.format(new Date(event.startsAt)))} ${esc(timeRange(event))}</span><span>${esc(includeCity ? cities[event.city] : event.category)}</span></div>
+      <div class="pick-meta">${catTag}<span>${esc(weekdays.format(new Date(event.startsAt)))} ${esc(timeRange(event))}</span>${includeCity ? `<span>${esc(cities[event.city])}</span>` : ''}</div>
       <h3><a data-activity-link="${esc(event.id)}" href="${esc(href)}">${esc(event.title)}</a></h3>
       <p class="pick-place">${esc(eventPlace(event, includeCity))}</p>
       <p class="pick-fee">${esc(event.fee || event.price)}</p>
@@ -64,7 +65,7 @@ function activityDetails(event, started) {
     <div class="activity-buttons"><a class="primary-btn" href="${esc(event.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看官方详情 ↗</a>
       ${started ? '' : `<button class="outline-btn" type="button" data-city-meetup="${esc(event.id)}">约人一起去</button>`}
       ${started ? '' : `<button class="outline-btn" type="button" data-calendar-activity="${esc(event.id)}">加入日历</button>`}
-      <button class="text-btn" type="button" data-share-activity="${esc(event.id)}">分享给朋友</button>
+      <button class="outline-btn" type="button" data-share-activity="${esc(event.id)}">分享链接</button>
     </div>
     <p class="source-byline">${esc(event.sourceName)} · ${esc(event.checkedOn)} 核对</p>
   </article>`;

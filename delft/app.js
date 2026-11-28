@@ -330,6 +330,7 @@ async function tab(name, { updateUrl = true } = {}) {
     button.setAttribute('aria-pressed', String(selected));
   }
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === `panel-${name}`));
+  document.body.classList.toggle('is-mine-guest', name === 'mine' && !token());
   if (name === 'sell') updateWeChatBanner();
   if (updateUrl) {
     activeActivity = '';
@@ -362,7 +363,21 @@ async function tab(name, { updateUrl = true } = {}) {
             },
             onPractice: () => trackEvent('a2_practice'),
             onNewsRead: () => trackEvent('news_read'),
+            onProgressChange: () => renderMineStudySummary(),
             onCopyText: (text, msg) => copyTextWithFallback(text, msg),
+            onViewChange: (v, newsMode) => {
+              if (state.activeTab !== 'dutch' || activeActivity) return;
+              if (v === 'news' && newsMode === 'city') return;
+              let nextUrl;
+              if (v === 'news') {
+                nextUrl = newsMode === 'vocab' ? new URL('/news?view=vocab', location.origin) : new URL('/', location.origin);
+              } else if (['prepare', 'today', 'exam'].includes(v)) {
+                nextUrl = new URL(`/dutch-a2?view=${v}`, location.origin);
+              }
+              if (nextUrl && nextUrl.href !== location.href) {
+                history.pushState({ dutchView: v }, '', nextUrl);
+              }
+            },
             onNewsModeChange: mode => {
               const showCity = mode === 'city';
               if ($('cityInfoSection')) $('cityInfoSection').hidden = !showCity;
@@ -379,8 +394,13 @@ async function tab(name, { updateUrl = true } = {}) {
                 syncCityFeedControls();
                 renderCityEvents();
                 if (!feedReady) loadCityFeed();
-              } else if (dutchView && mode === 'feed' && state.activeTab === 'dutch' && new URLSearchParams(location.search).get('view') === 'city') {
-                history.replaceState(history.state, '', '/');
+              } else if (dutchView && state.activeTab === 'dutch') {
+                const curView = new URLSearchParams(location.search).get('view');
+                if (mode === 'vocab' && curView !== 'vocab') {
+                  history.pushState({ dutchView: 'vocab' }, '', '/news?view=vocab');
+                } else if (mode === 'feed' && (curView === 'city' || curView === 'vocab')) {
+                  history.replaceState(history.state, '', '/');
+                }
               }
             },
             onSharePoster: async spec => {
@@ -396,7 +416,7 @@ async function tab(name, { updateUrl = true } = {}) {
                   fileName: spec.fileName || '荷包-荷兰语打卡图.jpg',
                   altText: spec.title || '荷兰语学习打卡图',
                   isListingPoster: false,
-                  hintText: '保存打卡图发小红书或微信群，和在荷考友一起坚持打卡。',
+                  hintText: '可保存图片或复制文字，记录你的荷语学习进度。',
                 });
               } catch (error) {
                 toast(error?.message || '打卡图生成失败，请重试');
@@ -483,6 +503,46 @@ document.addEventListener('keydown', e => {
 });
 
 // ---- User sign-in (compatible with existing email OTP and JWT). ----
+function readStudyOverview() {
+  if (dutchView?.getSummary) return dutchView.getSummary();
+  try {
+    const raw = JSON.parse(localStorage.getItem('hebao_a2_prep_v1') || 'null') || {};
+    const newsRead = Array.isArray(raw.newsRead) ? raw.newsRead.length : 0;
+    const newsWords = Array.isArray(raw.newsWords) ? raw.newsWords.length : 0;
+    const savedWords = Array.isArray(raw.savedWords) ? raw.savedWords.length : 0;
+    const drillsDone = raw.drills ? Object.keys(raw.drills).length : 0;
+    const mistakesCount = raw.mistakes ? Object.values(raw.mistakes).filter(m => m && !m.resolved).length : 0;
+    return { newsRead, newsWords, savedWords, drillsDone, drillsTotal: 15, mocksDone: 0, mocksTotal: 10, mistakesCount };
+  } catch {
+    return { newsRead: 0, newsWords: 0, savedWords: 0, drillsDone: 0, drillsTotal: 15, mocksDone: 0, mocksTotal: 10, mistakesCount: 0 };
+  }
+}
+
+function renderMineStudySummary() {
+  const box = $('myStudySummary');
+  if (!box) return;
+  if (!token()) { box.hidden = true; box.innerHTML = ''; return; }
+  const s = readStudyOverview();
+  const vocabTotal = (s.newsWords || 0) + (s.savedWords || 0);
+  box.hidden = false;
+  box.innerHTML = `<div class="mine-study-head">
+      <strong>荷语学习同步</strong>
+      <button type="button" class="text-btn" data-mine-jump="a2">去备考 →</button>
+    </div>
+    <div class="mine-study-stats">
+      <button type="button" class="mine-stat-tile" data-mine-jump="news"><strong>${s.newsRead || 0}</strong><span>已读简报</span></button>
+      <button type="button" class="mine-stat-tile" data-mine-jump="vocab"><strong>${vocabTotal}</strong><span>收藏生词</span></button>
+      <button type="button" class="mine-stat-tile" data-mine-jump="a2"><strong>${s.drillsDone || 0}/${s.drillsTotal || 15}</strong><span>A2 专项</span></button>
+      <button type="button" class="mine-stat-tile ${s.mistakesCount ? 'has-warn' : ''}" data-mine-jump="a2"><strong>${s.mistakesCount || 0}</strong><span>待攻错题</span></button>
+    </div>`;
+}
+
+$('myStudySummary')?.addEventListener('click', e => {
+  const jump = e.target.closest('[data-mine-jump]')?.dataset.mineJump;
+  if (!jump) return;
+  tab('dutch', { updateUrl: false }).then(() => dutchView?.openView?.(jump));
+});
+
 function refreshLoginUI() {
   const signedIn = Boolean(token());
   const email = localStorage.getItem('hebao_email') || '';
@@ -490,10 +550,12 @@ function refreshLoginUI() {
   const triggerBtn = $('loginTrigger');
   triggerBtn.classList.toggle('signed-in', signedIn);
   triggerBtn.textContent = signedIn ? shortLabel : '登录';
+  document.body.classList.toggle('is-mine-guest', state.activeTab === 'mine' && !signedIn);
   const profile = $('profileArea');
   profile.classList.toggle('signed-in', signedIn);
   $('mineSwitch').hidden = !signedIn;
   $('accountDataBox').hidden = !signedIn;
+  renderMineStudySummary();
   updateWeChatBanner();
   if (!signedIn) updateUnreadBadges(0);
   if (signedIn) {
@@ -501,7 +563,7 @@ function refreshLoginUI() {
     const initial = esc((nickname() || email || '荷').trim().charAt(0).toUpperCase());
     profile.innerHTML = `<span class="profile-avatar" aria-hidden="true">${initial}</span><p><strong>${esc(nickname() || '你好')}</strong> ${emailHint}</p><button id="logout" class="text-btn" type="button">退出登录</button>`;
   } else {
-    profile.innerHTML = `<img class="profile-art" src="/delft/mine-hello.webp?v=20261128e" alt="" width="760" height="680" loading="lazy" /><div class="profile-copy"><h2>把自己的事，放在一处</h2><p>邮箱验证码免密登录</p><ul class="profile-perks"><li><strong>闲置管理</strong>改价、标记已售</li><li><strong>买家私信</strong>咨询即时邮件提醒</li><li><strong>邀约报名</strong>解锁集合联络方式</li><li><strong>荷语错题</strong>云端备份不丢失</li></ul><button id="mineLogin" class="primary-btn" type="button">邮箱登录</button></div>`;
+    profile.innerHTML = `<img class="profile-art" src="/delft/mine-hello.webp?v=20261128e" alt="" width="760" height="680" loading="lazy" /><div class="profile-copy"><h2>一个账号，管好在荷日常</h2><p>邮箱验证码免密登录，无需记密码</p><ul class="profile-perks"><li><strong>荷语同步</strong>新闻生词、A2 进度与错题云备份</li><li><strong>找搭子</strong>解锁线上房间 / 同城联络与留言</li><li><strong>闲置管理</strong>实时改价、标已售与生成海报</li><li><strong>私信提醒</strong>买家咨询即时邮件直达</li></ul><button id="mineLogin" class="primary-btn" type="button">邮箱验证码登录</button></div>`;
   }
   const trigger = $('mineLogin');
   if (trigger) trigger.onclick = openLogin;
@@ -525,9 +587,23 @@ function refreshLoginUI() {
   });
 }
 
+function syncLoginButtonPriority(codeReady = false) {
+  const sendBtn = $('sendCode');
+  const verifyBtn = $('verifyCode');
+  if (!sendBtn || !verifyBtn) return;
+  const ready = codeReady || /^\d{6}$/.test(($('authCode')?.value || '').trim());
+  sendBtn.classList.toggle('primary-btn', !ready);
+  sendBtn.classList.toggle('outline-btn', ready);
+  verifyBtn.classList.toggle('primary-btn', ready);
+  verifyBtn.classList.toggle('outline-btn', !ready);
+}
+
+$('authCode')?.addEventListener('input', () => syncLoginButtonPriority());
+
 function openLogin() {
   if (cancelAfterLogin) { const prev = cancelAfterLogin; cancelAfterLogin = null; prev(); }
   resumeAfterLogin = null;
+  syncLoginButtonPriority(false);
   showModal('loginModal');
   $('authEmail').focus();
 }
@@ -550,6 +626,7 @@ $('sendCode').addEventListener('click', async () => {
     if (!r.ok || !data.success) throw new Error(data.error || '发送失败');
     sent = true;
     $('authStatus').textContent = '验证码已发送！若 1 分钟内未收到，请检查垃圾邮件/广告邮件箱。';
+    syncLoginButtonPriority(true);
     $('authCode').focus();
   } catch (error) {
     $('authStatus').textContent = error.message;
@@ -897,10 +974,15 @@ $('addManualItem').addEventListener('click', () => {
   markDraftChanged();
 });
 
+const EMPTY_BOX_SVG = '<svg class="box-fallback-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>';
+const ADD_PHOTO_SVG = '<svg class="box-fallback-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5l1.5-2h6l1.5 2H20v12H4V7Z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+
 function renderItems() {
   const count = state.photos.length;
+  const hasAnyPhoto = state.photos.some(p => Boolean(p.dataUrl || p.photo));
   $('photoCount').textContent = `${count} / 12 件`;
   $('photoTools').hidden = !count;
+  if ($('btnAnalyze')) $('btnAnalyze').hidden = !hasAnyPhoto;
   $('sellNext').disabled = !count;
   $('sellShareStep').disabled = !count;
   $('uploadLabel').textContent = count ? '继续添加照片' : '添加商品照片';
@@ -911,8 +993,8 @@ function renderItems() {
     const totalPhotos = (hasCover ? 1 : 0) + extras.length;
     const anyFailed = item.uploadFailed || extras.some(p => p.uploadFailed);
     return `<div class="item-card" data-id="${esc(item.id)}">
-    ${hasCover ? `<img class="item-thumb" src="${esc(item.dataUrl || item.photo)}" alt="商品 ${i + 1}" />` : '<div class="item-thumb image-fallback" aria-hidden="true">＋</div>'}
-    <div class="item-fields">${anyFailed ? '<span class="upload-failed">有照片未上传成功，下次保存时会自动重试</span>' : ''}<div class="item-main-fields"><label>商品名称<input aria-label="第 ${i + 1} 件商品名称" data-field="name" maxlength="70" placeholder="这是什么？" value="${esc(item.name)}" /></label><label>价格 €<input aria-label="第 ${i + 1} 件商品价格" type="number" min="0" max="10000" step="0.01" data-field="price" value="${esc(item.price)}" placeholder="留空=待议" /></label><button type="button" class="remove-btn" data-remove="${esc(item.id)}" aria-label="删除第 ${i + 1} 件商品" title="删除商品">×</button></div>
+    ${hasCover ? `<img class="item-thumb" src="${esc(item.dataUrl || item.photo)}" alt="商品 ${i + 1}" />` : `<button type="button" class="item-thumb image-fallback item-thumb-add" data-add-extra="${esc(item.id)}" aria-label="给第 ${i + 1} 件商品添加照片">${ADD_PHOTO_SVG}<span>传图</span></button>`}
+    <div class="item-fields">${anyFailed ? '<span class="upload-failed">有照片未上传成功，下次保存时会自动重试</span>' : ''}<div class="item-main-fields"><label>商品名称<input aria-label="第 ${i + 1} 件商品名称" data-field="name" maxlength="70" placeholder="例如：宜家台灯" value="${esc(item.name)}" /></label><label>价格 €<input aria-label="第 ${i + 1} 件商品价格" type="number" min="0" max="10000" step="0.01" data-field="price" value="${esc(item.price)}" placeholder="待议" /></label><button type="button" class="remove-btn" data-remove="${esc(item.id)}" aria-label="删除第 ${i + 1} 件商品" title="删除商品">×</button></div>
     <div class="item-extra-photos">${extras.map((p, idx) => `<div class="extra-thumb-wrap"><button type="button" class="extra-thumb-btn" data-promote-extra="${esc(item.id)}" data-extra-index="${idx}" title="点击设为封面图" aria-label="将第 ${idx + 2} 张图设为封面"><img src="${esc(p.dataUrl || p.photo)}" alt="细节图 ${idx + 1}" /></button><button type="button" class="extra-remove-btn" data-remove-extra="${esc(item.id)}" data-extra-index="${idx}" aria-label="删除细节图 ${idx + 1}" title="删除此图">×</button></div>`).join('')}${totalPhotos < 4 ? `<button type="button" class="add-extra-btn" data-add-extra="${esc(item.id)}">＋ ${hasCover ? `细节图 (${totalPhotos}/4)` : '添加照片'}</button>` : '<span class="hint">已满 4 张</span>'}</div>
     <details class="item-more"><summary>分类与成色<span>${esc(item.category || '其他')}${item.condition ? ' · 已填写成色' : ''}</span>${item.status !== 'available' ? ` <span class="pill gray">${statusNames[item.status] || ''}</span>` : ''}</summary><div class="field-grid"><label>分类<select data-field="category" aria-label="第 ${i + 1} 件商品分类">${itemCategories.map(c => `<option ${c === item.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label>成色或说明<input data-field="condition" aria-label="第 ${i + 1} 件商品成色" maxlength="140" value="${esc(item.condition)}" placeholder="例如：九成新，送车锁" /></label></div></details></div></div>`;
   }).join('');
@@ -922,7 +1004,7 @@ function renderItems() {
 function renderListPreview() {
   const items = state.photos;
   const cityName = cities[$('listingCity')?.value] || 'Delft';
-  $('listPreview').innerHTML = `<div class="preview-cover"><span>${esc($('sellerName').value.trim() || '我的')} · ${esc(cityName)}</span><h3>${esc($('listingTitle').value.trim() || autoTitle() || `${cityName} 闲置`)}</h3><p>${esc($('pickup').value.trim() || '自取区域待填写')}</p></div><div class="preview-items">${items.length ? items.slice(0, 4).map(item => `<div class="preview-item">${item.dataUrl || item.photo ? `<img src="${esc(item.dataUrl || item.photo)}" alt="" />` : '<span class="preview-placeholder" aria-hidden="true">＋</span>'}<span>${esc(item.name || '待填写商品名')}<small>${item.status === 'available' ? '在售' : statusNames[item.status] || '在售'}${(item.extraPhotos?.length || 0) ? ` · ${(item.dataUrl || item.photo ? 1 : 0) + item.extraPhotos.length} 图` : ''}</small></span><strong>${item.price === '' || item.price == null ? '待议' : Number(item.price) === 0 ? '免费' : '€' + esc(Number(item.price))}</strong></div>`).join('') : '<div class="preview-empty"><svg viewBox="0 0 80 80" aria-hidden="true"><path d="m15 22 25-12 25 12v35L40 70 15 57Z M15 22l25 13 25-13 M40 35v35 M28 16l25 13v15"/></svg>添加商品后，这里实时预览你的闲置清单</div>'}${items.length > 4 ? `<p class="hint">还有 ${items.length - 4} 件 · 生成的海报将包含全部商品</p>` : ''}</div><div class="preview-signature"><strong>荷包 · ${esc(cityName)}</strong><span>扫码看实时库存状态</span></div>`;
+  $('listPreview').innerHTML = `<div class="preview-cover"><span>${esc($('sellerName').value.trim() || '我的')} · ${esc(cityName)}</span><h3>${esc($('listingTitle').value.trim() || autoTitle() || `${cityName} 闲置`)}</h3><p>${esc($('pickup').value.trim() || '自取区域待填写')}</p></div><div class="preview-items">${items.length ? items.slice(0, 4).map(item => `<div class="preview-item">${item.dataUrl || item.photo ? `<img src="${esc(item.dataUrl || item.photo)}" alt="" />` : `<span class="preview-placeholder" aria-hidden="true">${EMPTY_BOX_SVG}</span>`}<span>${esc(item.name || '待填写商品名')}<small>${item.status === 'available' ? '在售' : statusNames[item.status] || '在售'}${(item.extraPhotos?.length || 0) ? ` · ${(item.dataUrl || item.photo ? 1 : 0) + item.extraPhotos.length} 图` : ''}</small></span><strong>${item.price === '' || item.price == null ? '待议' : Number(item.price) === 0 ? '免费' : '€' + esc(Number(item.price))}</strong></div>`).join('') : '<div class="preview-empty"><svg viewBox="0 0 80 80" aria-hidden="true"><path d="m15 22 25-12 25 12v35L40 70 15 57Z M15 22l25 13 25-13 M40 35v35 M28 16l25 13v15"/></svg>添加商品后，这里实时预览你的闲置清单</div>'}${items.length > 4 ? `<p class="hint">还有 ${items.length - 4} 件 · 生成的海报将包含全部商品</p>` : ''}</div><div class="preview-signature"><strong>荷包 · ${esc(cityName)}</strong><span>扫码看实时库存状态</span></div>`;
 }
 
 $('itemEditor').addEventListener('input', e => {
@@ -1090,11 +1172,11 @@ async function copyTextWithFallback(value, okMsg) {
 }
 
 $('btnCopy').addEventListener('click', () => {
-  try { copyTextWithFallback(listingCopy(), '已复制微信群文案，打开微信粘贴即可'); }
+  try { copyTextWithFallback(listingCopy(), '已复制分享文案，打开聊天窗口粘贴即可'); }
   catch (error) { toast(error.message); }
 });
 $('copyPosterCopy')?.addEventListener('click', () => {
-  try { copyTextWithFallback(listingCopy(), '已复制配套群发文案，回微信直接粘贴'); }
+  try { copyTextWithFallback(listingCopy(), '已复制配套文案，打开聊天窗口粘贴即可'); }
   catch (error) { toast(error.message); }
 });
 
@@ -1109,7 +1191,7 @@ function presentPosterModal(canvas, { fileName, altText, isListingPoster, hintTe
     $('downloadPoster').hidden = true;
     $('sharePoster').hidden = true;
     $('copyPosterCopy').hidden = !isListingPoster;
-    $('posterHint').textContent = '微信内请直接「长按上方海报图片」保存到手机或转发给朋友' + (isListingPoster ? '，再点下方复制配套群文案。' : '。');
+    $('posterHint').textContent = '长按上方海报图片即可保存或转发给朋友' + (isListingPoster ? '，再点下方复制配套文案。' : '。');
     showModal('posterModal');
     return Promise.resolve();
   }
@@ -1137,7 +1219,7 @@ $('btnPoster').addEventListener('click', async () => {
   const button = $('btnPoster');
   const city = $('listingCity').value || 'delft';
   const cityName = cities[city] || 'Delft';
-  $('posterHeading').textContent = '微信分享海报';
+  $('posterHeading').textContent = '闲置库存海报';
   $('eventShareText').hidden = true;
   $('copyEventShare').hidden = true;
   try {
@@ -1155,7 +1237,7 @@ $('btnPoster').addEventListener('click', async () => {
     };
     const { canvas, missingPhotos, destination } = await createPoster(draft);
     trackEvent('poster_generate');
-    const hint = (missingPhotos ? `${missingPhotos} 张照片暂未载入，可关闭后重试。` : '下载图片发到微信群，手机也可直接长按图片保存。') +
+    const hint = (missingPhotos ? `${missingPhotos} 张照片暂未载入，可关闭后重试。` : '下载图片即可分享，手机也可直接长按图片保存。') +
       (destination.published ? ' 海报二维码已绑定这份清单的实时库存状态。' : ' 提示：先点「发布到集市」再生成海报，二维码才能实时同步已售状态。');
     await presentPosterModal(canvas, {
       fileName: `荷包-${cityName}-闲置海报.jpg`,
@@ -1439,7 +1521,7 @@ const DEMO_LISTINGS = [
     seller: '小林（示范）',
     title: 'Delft 毕业清仓 · 简约书桌与台灯',
     pickup: 'Delft 火车站附近',
-    note: '示范清单：单件与多件均可一键生成微信实时库存清仓海报。',
+    note: '示范清单：单件与多件均可一键生成实时库存清仓海报。',
     updatedAt: new Date().toISOString(),
     items: [
       {
@@ -1482,18 +1564,18 @@ function renderMarket() {
       return;
     }
     if (!hasFilter && state.listings.length === 0) {
-      $('marketSummary').textContent = '示范预览 · 真实闲置陆续上架中';
+      $('marketSummary').textContent = '示例预览 · 真实闲置发布后自动替换';
       root.innerHTML = DEMO_LISTINGS.map(l => {
         const item = l.items[0];
         const cityTag = cities[l.city] || 'Delft';
         return `<article class="listing-card is-demo-card" role="button" tabindex="0" data-listing="${esc(l.id)}" data-product="${esc(item.id)}" aria-label="示范闲置：${esc(item.name)}，${esc(priceLabel(item))}">
-          <div class="listing-media"><img loading="lazy" class="listing-photo" src="${esc(item.photo)}" alt="${esc(item.name)}" /><span class="demo-corner-badge">已预订 · 示范</span></div>
+          <div class="listing-media"><img loading="lazy" class="listing-photo" src="${esc(item.photo)}" alt="${esc(item.name)}" /><span class="demo-corner-badge">示例</span></div>
           <div class="listing-details"><div class="product-price">${esc(priceLabel(item))}</div><h2>${esc(item.name)}</h2><p class="product-condition">${esc(item.condition)}</p><div class="listing-bottom"><span><b class="city-badge">${esc(cityTag)}</b>${esc(l.pickup)}</span><span>${esc(l.seller)}</span></div></div></article>`;
-      }).join('') + `<div class="demo-cta-card"><h3>有用不上的好物？</h3><p>拍照 1 分钟发布，多件可生成微信库存海报。</p><button type="button" class="primary-btn" data-tab="sell">＋ 发布闲置</button></div>`;
+      }).join('');
       return;
     }
     $('marketSummary').textContent = `0 件在售闲置${filterTag}`;
-    root.innerHTML = `<div class="empty-state"><h2>${hasFilter ? '没有找到匹配的在售闲置' : '这一带闲置正在陆续上架'}</h2><p>${hasFilter ? '试试切换「全部城市」、清除价格或分类筛选，或换个关键词。' : '有用不上的东西？拍张照 1 分钟就能发布，搬家清仓还能一键生成微信群海报。'}</p>${hasFilter ? '<button type="button" class="outline-btn" data-clear-market>查看全部在荷闲置</button>' : '<button type="button" class="primary-btn" data-tab="sell">＋ 发布闲置</button>'}</div>`;
+    root.innerHTML = `<div class="empty-state"><h2>${hasFilter ? '没有找到匹配的在售闲置' : '这一带闲置正在陆续上架'}</h2><p>${hasFilter ? '试试切换「全部城市」、清除价格或分类筛选，或换个关键词。' : '有用不上的东西？拍张照 1 分钟就能发布，搬家清仓还能一键生成库存海报。'}</p>${hasFilter ? '<button type="button" class="outline-btn" data-clear-market>查看全部在荷闲置</button>' : '<button type="button" class="primary-btn" data-tab="sell">＋ 发布闲置</button>'}</div>`;
     return;
   }
 
@@ -1543,9 +1625,9 @@ $('detailContent').addEventListener('error', e => {
   const btn = e.target.closest('.detail-photo-zoom');
   if (!btn) return;
   const fallback = document.createElement('div');
-  fallback.className = 'item-thumb image-fallback';
+  fallback.className = btn.classList.contains('detail-hero-photo') ? 'detail-hero-fallback image-fallback' : 'item-thumb image-fallback';
   fallback.setAttribute('aria-hidden', 'true');
-  fallback.textContent = '＋';
+  fallback.innerHTML = EMPTY_BOX_SVG;
   btn.replaceWith(fallback);
 }, true);
 $('marketSort').addEventListener('change', renderMarket);
@@ -1601,18 +1683,55 @@ async function openListing(id, { itemId = null, updateUrl = true } = {}) {
   if (inquiryBox) inquiryBox.hidden = isDemo;
   if (actionRow) actionRow.hidden = isDemo;
   $('copyListingLink').textContent = selected ? '复制此商品链接' : '复制清单链接';
-  $('detailContent').innerHTML = `<h2 id="detailHeading">${esc(listing.title)}</h2><p class="hint">${esc(listing.seller)} · 自取：${esc(cityTag)} · ${esc(listing.pickup)}</p>${listing.note ? `<p class="preserve-lines hint">${esc(listing.note)}</p>` : ''}${isDemo ? '' : `<p class="hint">${listing.stale ? '超过 14 天未确认，请先发消息询问卖家是否仍在售' : '卖家最近确认：' + esc(dateText(listing.updatedAt))}</p>`}
-    ${items.map(item => {
-      const gallery = itemGalleryUrls(item);
-      const cover = gallery[0] || '';
-      const fKey = favoriteKey(listing.id, item.id);
-      const isFav = state.favorites.has(fKey);
-      return `<div class="detail-item ${item.id === itemId ? 'selected' : ''} ${item.status === 'sold' ? 'sold' : ''}">
-        <div class="detail-gallery">${cover ? `<button type="button" class="detail-photo-zoom" data-zoom-item="${esc(item.id)}" data-zoom-index="0" aria-label="点击放大查看「${esc(item.name)}」照片"><img src="${esc(cover)}" alt="${esc(item.name)}" /><span class="zoom-badge" aria-hidden="true">${gallery.length > 1 ? `1/${gallery.length} 放大` : '放大'}</span></button>` : '<div class="item-thumb image-fallback" aria-hidden="true">＋</div>'}${gallery.length > 1 ? `<div class="detail-thumbs">${gallery.map((url, idx) => `<button type="button" class="detail-thumb-btn" data-zoom-item="${esc(item.id)}" data-zoom-index="${idx}" aria-label="查看第 ${idx + 1} 张照片"><img src="${esc(url)}" alt="${esc(item.name)} 照片 ${idx + 1}" /></button>`).join('')}</div>` : ''}</div>
-        <div><h3>${esc(item.name)}</h3><strong class="detail-price">${esc(priceLabel(item))}</strong>${item.condition ? `<p class="preserve-lines">${esc(item.condition)}</p>` : ''}${isDemo ? '' : `<div class="detail-item-actions">${item.status === 'available' ? `<button type="button" class="text-btn" data-inquire="${esc(item.name)}">问问这件商品</button>` : ''}<button type="button" class="text-btn detail-fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}">${isFav ? '★ 已收藏' : '☆ 收藏'}</button></div>`}</div><span class="pill ${item.status === 'sold' || isDemo ? 'gray' : ''}">${isDemo ? '已预订 · 示范' : `${item.id === itemId ? '当前查看 · ' : ''}${statusNames[item.status] || '在售'}`}</span></div>`;
-    }).join('')}
-    ${isDemo ? `<div class="demo-preview-banner"><div><strong>示范清单（不可私信）</strong><p>真实闲置发布后自动替换。</p></div><button type="button" class="primary-btn" data-demo-sell>＋ 发布闲置</button></div>` : ''}`;
-  $('inquiryText').value = !isDemo && selected?.status === 'available' ? `你好，请问「${selected.name}」还在吗？什么时候方便在 ${cityTag} 自取？` : '';
+
+  const metaLine = `${esc(listing.seller)} · 自取：${esc(cityTag)} · ${esc(listing.pickup)}`;
+  const freshLine = isDemo ? '' : (listing.stale ? '超过 14 天未确认，请先发消息询问卖家是否仍在售' : '卖家最近确认：' + esc(dateText(listing.updatedAt)));
+
+  if (items.length === 1) {
+    const item = items[0];
+    const gallery = itemGalleryUrls(item);
+    const cover = gallery[0] || '';
+    const fKey = favoriteKey(listing.id, item.id);
+    const isFav = state.favorites.has(fKey);
+    const showSubTitle = listing.title && listing.title.trim() !== item.name.trim();
+    $('detailContent').innerHTML = `
+      <div class="detail-hero-gallery">
+        <div class="detail-hero-stage">
+          ${cover
+            ? `<button type="button" class="detail-photo-zoom detail-hero-photo" data-zoom-item="${esc(item.id)}" data-zoom-index="0" aria-label="点击放大查看「${esc(item.name)}」照片"><img src="${esc(cover)}" alt="${esc(item.name)}" /><span class="zoom-badge" aria-hidden="true">${gallery.length > 1 ? `1/${gallery.length} 查看大图` : '查看大图'}</span></button>`
+            : `<div class="detail-hero-fallback image-fallback" aria-hidden="true">${EMPTY_BOX_SVG}<span>暂未上传商品照片</span></div>`}
+        </div>
+        ${gallery.length > 1 ? `<div class="detail-hero-thumbs">${gallery.map((url, idx) => `<button type="button" class="detail-thumb-btn" data-zoom-item="${esc(item.id)}" data-zoom-index="${idx}" aria-label="查看第 ${idx + 1} 张照片"><img src="${esc(url)}" alt="${esc(item.name)} 照片 ${idx + 1}" /></button>`).join('')}</div>` : ''}
+      </div>
+      <div class="detail-hero-head">
+        <div class="detail-price-row">
+          <strong class="detail-price detail-hero-price">${esc(priceLabel(item))}</strong>
+          <span class="pill ${item.status === 'sold' || isDemo ? 'gray' : ''}">${isDemo ? '示例' : (statusNames[item.status] || '在售')}</span>
+          ${isDemo ? '' : `<button type="button" class="text-btn detail-fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}">${isFav ? '★ 已收藏' : '☆ 收藏'}</button>`}
+        </div>
+        <h2 id="detailHeading">${esc(item.name)}</h2>
+        ${showSubTitle ? `<p class="hint">清单：${esc(listing.title)}</p>` : ''}
+        <p class="detail-meta-line">${metaLine}</p>
+        ${item.condition ? `<p class="preserve-lines detail-condition-box">${esc(item.condition)}</p>` : ''}
+        ${listing.note ? `<p class="preserve-lines hint">${esc(listing.note)}</p>` : ''}
+        ${freshLine ? `<p class="hint detail-fresh-line">${freshLine}</p>` : ''}
+      </div>
+      ${isDemo ? `<div class="demo-preview-banner"><div><strong>示例清单（不可私信）</strong><p>真实闲置发布后自动替换。</p></div><button type="button" class="primary-btn" data-demo-sell>＋ 发布闲置</button></div>` : ''}`;
+  } else {
+    $('detailContent').innerHTML = `<h2 id="detailHeading">${esc(listing.title)}</h2><p class="hint">${metaLine}</p>${listing.note ? `<p class="preserve-lines hint">${esc(listing.note)}</p>` : ''}${freshLine ? `<p class="hint">${freshLine}</p>` : ''}
+      ${items.map(item => {
+        const gallery = itemGalleryUrls(item);
+        const cover = gallery[0] || '';
+        const fKey = favoriteKey(listing.id, item.id);
+        const isFav = state.favorites.has(fKey);
+        return `<div class="detail-item ${item.id === itemId ? 'selected' : ''} ${item.status === 'sold' ? 'sold' : ''}">
+          <div class="detail-gallery">${cover ? `<button type="button" class="detail-photo-zoom" data-zoom-item="${esc(item.id)}" data-zoom-index="0" aria-label="点击放大查看「${esc(item.name)}」照片"><img src="${esc(cover)}" alt="${esc(item.name)}" /><span class="zoom-badge" aria-hidden="true">${gallery.length > 1 ? `1/${gallery.length} 放大` : '放大'}</span></button>` : `<div class="item-thumb image-fallback" aria-hidden="true">${EMPTY_BOX_SVG}</div>`}${gallery.length > 1 ? `<div class="detail-thumbs">${gallery.map((url, idx) => `<button type="button" class="detail-thumb-btn" data-zoom-item="${esc(item.id)}" data-zoom-index="${idx}" aria-label="查看第 ${idx + 1} 张照片"><img src="${esc(url)}" alt="${esc(item.name)} 照片 ${idx + 1}" /></button>`).join('')}</div>` : ''}</div>
+          <div><h3>${esc(item.name)}</h3><strong class="detail-price">${esc(priceLabel(item))}</strong>${item.condition ? `<p class="preserve-lines">${esc(item.condition)}</p>` : ''}${isDemo ? '' : `<div class="detail-item-actions">${item.status === 'available' ? `<button type="button" class="text-btn" data-inquire="${esc(item.name)}">问问这件</button>` : ''}<button type="button" class="text-btn detail-fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}">${isFav ? '★ 已收藏' : '☆ 收藏'}</button></div>`}</div><span class="pill ${item.status === 'sold' || isDemo ? 'gray' : ''}">${isDemo ? '示例' : `${item.id === itemId ? '当前 · ' : ''}${statusNames[item.status] || '在售'}`}</span></div>`;
+      }).join('')}
+      ${isDemo ? `<div class="demo-preview-banner"><div><strong>示例清单（不可私信）</strong><p>真实闲置发布后自动替换。</p></div><button type="button" class="primary-btn" data-demo-sell>＋ 发布闲置</button></div>` : ''}`;
+  }
+  const askTarget = selected || (items.length === 1 ? items[0] : null);
+  $('inquiryText').value = !isDemo && askTarget?.status === 'available' ? `你好，请问「${askTarget.name}」还在吗？什么时候方便在 ${cityTag} 自取？` : '';
   document.title = `${selected ? selected.name + ' · ' : ''}${listing.title} · 荷包`;
   if (updateUrl && !isDemo) {
     const url = new URL('/market', location.origin);
@@ -1657,7 +1776,7 @@ $('copyListingLink').addEventListener('click', () => {
   if (!state.currentListing) return;
   copyTextWithFallback(
     listingShareLink(state.currentListing.id, undefined, state.currentProduct || ''),
-    '链接已复制（发到微信自带预览卡片）'
+    '链接已复制，可直接分享给朋友'
   );
 });
 $('reportListingBtn').addEventListener('click', () => {
@@ -1792,8 +1911,8 @@ function pickList(events, includeCity) {
   })).join('')}</div>`;
 }
 
-function filterLink(text, updates) {
-  return `<a class="text-btn" data-discovery-link href="${esc(discoveryUrl({ city: cityFeedCity, period: cityFeedPeriod, source: 'city', ...updates }).href)}">${esc(text)} →</a>`;
+function filterLink(text, updates, cls = 'outline-btn') {
+  return `<a class="${cls}" data-discovery-link href="${esc(discoveryUrl({ city: cityFeedCity, period: cityFeedPeriod, source: 'city', ...updates }).href)}">${esc(text)}</a>`;
 }
 
 function renderCityEvents() {
@@ -1969,7 +2088,7 @@ function selectActivityLink() {
 }
 $('copyActivity').addEventListener('click', async () => {
   const ok = await copyTextWithFallback($('activityShareUrl').value, '活动链接已复制');
-  $('activityShareStatus').textContent = ok ? '链接已复制，发到微信自带预览卡片。' : '链接已选中，请长按复制。';
+  $('activityShareStatus').textContent = ok ? '链接已复制，可直接发给朋友。' : '链接已选中，请长按复制。';
   if (!ok) selectActivityLink();
 });
 $('nativeActivityShare').addEventListener('click', async () => {
@@ -2100,6 +2219,35 @@ $('eventTagsPicker')?.addEventListener('click', e => {
   eventDraftTouched = true;
 });
 
+function applyBuddyTemplateToForm(idea, tplKey = '') {
+  const form = $('createEventForm');
+  if (!form || !idea) return;
+  const savedHost = form.elements.host.value || nickname();
+  form.reset();
+  syncEventFormMode(idea.mode || 'offline');
+  syncEventFormSchedule(idea.scheduleType || 'fixed');
+  syncEventFormTags(idea.tags || []);
+  if (idea.title) form.elements.title.value = idea.title;
+  if (idea.category) form.elements.category.value = idea.category;
+  if (idea.place) form.elements.place.value = idea.place;
+  if (idea.scheduleNote) form.elements.scheduleNote.value = idea.scheduleNote;
+  if (idea.capacity) form.elements.capacity.value = String(idea.capacity);
+  form.elements.city.value = Object.hasOwn(cities, selectedCity) ? selectedCity : 'delft';
+  form.elements.host.value = savedHost;
+  $('sourceEventNote').hidden = true;
+  for (const chip of $('createEventBox')?.querySelectorAll('[data-buddy-template]') || []) {
+    chip.classList.toggle('active', Boolean(tplKey && chip.dataset.buddyTemplate === tplKey));
+  }
+}
+
+$('createEventBox')?.addEventListener('click', e => {
+  if (state.editingEventId) return;
+  const tpl = e.target.closest('[data-buddy-template]');
+  if (!tpl || !buddyTemplates[tpl.dataset.buddyTemplate]) return;
+  applyBuddyTemplateToForm(buddyTemplates[tpl.dataset.buddyTemplate], tpl.dataset.buddyTemplate);
+  toast('已套用模板，可按需修改细节');
+});
+
 async function openEventForm(officialEvent = null, idea = null, existingUserEvent = null) {
   const form = $('createEventForm');
   state.editingEventId = existingUserEvent ? existingUserEvent.id : null;
@@ -2107,6 +2255,11 @@ async function openEventForm(officialEvent = null, idea = null, existingUserEven
   $('submitEventBtn').textContent = existingUserEvent ? '保存修改并邮件通知成员' : '发布搭子';
   $('eventRulesCheckline').hidden = Boolean(existingUserEvent);
   if ($('eventModeSwitchRow')) $('eventModeSwitchRow').hidden = Boolean(existingUserEvent);
+  const quickStrip = $('createEventBox')?.querySelector('.modal-quick-strip');
+  if (quickStrip) {
+    quickStrip.hidden = Boolean(existingUserEvent);
+    for (const chip of quickStrip.querySelectorAll('[data-buddy-template]')) chip.classList.remove('active');
+  }
   form.elements.rules.required = !existingUserEvent;
 
   if (existingUserEvent) {
@@ -2339,23 +2492,22 @@ function renderEvents() {
     const modeBadge = isOnline
       ? '<span class="pill mode-online"><i class="live-dot" aria-hidden="true"></i>线上 · 全荷</span>'
       : `<span class="pill mode-offline">线下 · ${esc(cities[ev.city] || 'Delft')}</span>`;
-    const flexBadge = isFlex ? '<span class="pill mode-flex">长期</span>' : '';
     const statusBadge = ev.isDemo
-      ? `<span class="pill gray">已满员 · 示范（${ev.count}/${ev.capacity}）</span>`
-      : `<span class="pill ${ev.count >= ev.capacity ? 'gray' : 'seat-open'}">${ev.count >= ev.capacity ? '已满员' : `差 ${ev.capacity - ev.count} 人（${ev.count}/${ev.capacity}）`}</span>`;
+      ? '<span class="pill gray">示例</span>'
+      : `<span class="pill ${ev.count >= ev.capacity ? 'gray' : 'seat-open'}">${ev.count >= ev.capacity ? '已满员' : `差 ${ev.capacity - ev.count} 人`}</span>`;
     const tagsHtml = Array.isArray(ev.tags) && ev.tags.length
-      ? `<div class="buddy-tags">${ev.tags.slice(0, 3).map(t => `<span class="buddy-tag">${esc(t)}</span>`).join('')}</div>`
+      ? `<div class="buddy-tags">${ev.tags.slice(0, 3).map(t => `<span class="buddy-tag">#${esc(t)}</span>`).join('')}</div>`
       : '';
     const timeDisplay = eventScheduleText(ev, dateText);
     const placeDisplay = eventPlace(ev, isOnline ? false : showCity);
 
-    return `<article class="event-card ${isOnline ? 'is-online' : 'is-offline'} ${ev.isDemo ? 'is-demo-card' : ''}">
+    return `<article class="event-card ${isOnline ? 'is-online' : 'is-offline'} ${ev.isDemo ? 'is-demo-card' : ''}" data-event-card="${esc(ev.id)}">
       <div class="event-top">
-        <div class="event-badges">${modeBadge}<span class="pill">${esc(ev.category)}</span>${flexBadge}</div>
+        <div class="event-badges">${modeBadge}<span class="pill">${esc(ev.category)}</span></div>
         ${statusBadge}
       </div>
       <h2>${esc(ev.title)}</h2>
-      ${seatSlotsHtml(ev.count, ev.capacity)}
+      <div class="seat-slots-row">${seatSlotsHtml(ev.count, ev.capacity)}<span class="seat-count-label">${ev.count}/${ev.capacity} 人</span></div>
       <div class="event-meta">
         <span>${isFlex ? metaIcon.repeat : metaIcon.time}${esc(timeDisplay)}</span>
         <span>${isOnline ? metaIcon.online : metaIcon.place}${esc(placeDisplay)}</span>
@@ -2364,24 +2516,30 @@ function renderEvents() {
       ${tagsHtml}
       ${ev.description ? `<p class="buddy-desc">${esc(ev.description)}</p>` : ''}
       ${ev.isDemo
-        ? `<div class="event-footer">
-            <button type="button" class="text-btn" data-clone-demo-event="${esc(ev.id)}">发个同款搭子 ＋</button>
-            <button type="button" class="outline-btn" disabled>已满员（示范）</button>
+        ? `<div class="event-footer event-footer-demo">
+            <span class="hint">示例版面</span>
+            <button type="button" class="outline-btn" data-clone-demo-event="${esc(ev.id)}">发个同款搭子 ＋</button>
           </div>`
-        : `<div class="event-footer">
-            <div class="line-actions" style="margin:0;gap:12px">
-              <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">生成邀请卡</button>
-              ${ev.joined || ev.hostIsMe ? `<button type="button" class="text-btn" data-coord-event="${esc(ev.id)}">${isOnline ? '组队沟通' : '集合沟通'}${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>` : `<button type="button" class="text-btn" data-report-event="${esc(ev.id)}" data-report-title="${esc(ev.title)}">举报</button>`}
-            </div>
-            <button type="button" class="${ev.joined ? 'outline-btn' : 'primary-btn'}" data-event="${esc(ev.id)}" ${ev.hostIsMe || (!ev.joined && ev.count >= ev.capacity) ? 'disabled' : ''}>${ev.hostIsMe ? '我发起的' : ev.joined ? '取消报名' : ev.count >= ev.capacity ? '已满员' : isOnline ? '加入组队' : '报名参加'}</button>
-          </div>
-          ${ev.hostIsMe ? `<div class="event-footer"><button class="text-btn" type="button" data-attendees="${esc(ev.id)}">成员名单 (${ev.count - 1})</button><button class="text-btn" type="button" data-edit-event="${esc(ev.id)}">修改安排</button><button class="text-btn danger" type="button" data-cancel-event="${esc(ev.id)}">取消邀约</button></div>` : ''}`}
+        : ev.hostIsMe
+          ? `<div class="event-footer">
+              <div class="line-actions" style="margin:0;gap:12px">
+                <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">邀请卡</button>
+              </div>
+              <button type="button" class="primary-btn" data-coord-event="${esc(ev.id)}">管理与沟通${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>
+            </div>`
+          : `<div class="event-footer">
+              <div class="line-actions" style="margin:0;gap:12px">
+                <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">邀请卡</button>
+                ${ev.joined ? `<button type="button" class="text-btn" data-coord-event="${esc(ev.id)}">${isOnline ? '组队沟通' : '集合沟通'}${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>` : `<button type="button" class="text-btn" data-report-event="${esc(ev.id)}" data-report-title="${esc(ev.title)}">举报</button>`}
+              </div>
+              <button type="button" class="${ev.joined ? 'outline-btn' : 'primary-btn'}" data-event="${esc(ev.id)}" ${!ev.joined && ev.count >= ev.capacity ? 'disabled' : ''}>${ev.joined ? '取消报名' : ev.count >= ev.capacity ? '已满员' : isOnline ? '加入组队' : '报名参加'}</button>
+            </div>`}
     </article>`;
   };
 
   if (!events.length) {
     if (state.eventCategory && inScope.length) {
-      $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>当前暂无「${esc(state.eventCategory)}」类搭子</h2><p>还有 ${inScope.length} 个其他类别的搭子正在招人，或者直接发一个。</p></div><div class="invite-options"><button type="button" class="outline-btn" data-clear-event-cat>查看全部类别 (${inScope.length})</button><button type="button" class="primary-btn" id="emptyCreateCatBtn">＋ 发个${esc(state.eventCategory)}搭子</button></div></div>`;
+      $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>当前暂无「${esc(state.eventCategory)}」类搭子</h2><p>还有 ${inScope.length} 个其他类别的搭子正在招人，或者直接发一个。</p></div><div class="invite-options"><button type="button" class="primary-btn" id="emptyCreateCatBtn">＋ 发个${esc(state.eventCategory)}搭子</button><button type="button" class="outline-btn" data-clear-event-cat>查看全部类别 (${inScope.length})</button></div></div>`;
       $('emptyCreateCatBtn')?.addEventListener('click', () => openEventForm(null, {
         mode: state.buddyMode === 'online' || ['荷语学习', '自习求职', '游戏开黑'].includes(state.eventCategory) ? 'online' : 'offline',
         scheduleType: ['荷语学习', '自习求职', '游戏开黑'].includes(state.eventCategory) ? 'flexible' : 'fixed',
@@ -2391,13 +2549,13 @@ function renderEvents() {
     }
     const alternatives = [];
     if (state.buddyMode !== 'all' && filterCommunityBuddies(state.events, { mode: 'all', period: 'all', city: selectedCity, now }).length) {
-      alternatives.push(filterLink('看全部线上+线下搭子', { mode: 'all', period: 'all', source: 'community' }));
+      alternatives.push(filterLink('查看全部搭子', { mode: 'all', period: 'all', source: 'community' }));
     }
     if (cityPeriod !== 'all' && filterCommunityBuddies(state.events, { mode: state.buddyMode, period: 'all', city: selectedCity, now }).length) {
-      alternatives.push(filterLink('看全部日期的搭子', { period: 'all', mode: state.buddyMode, source: 'community' }));
+      alternatives.push(filterLink('查看全部时间', { period: 'all', mode: state.buddyMode, source: 'community' }));
     }
     if (state.buddyMode !== 'online' && selectedCity !== 'all' && filterCommunityBuddies(state.events, { mode: state.buddyMode, period: 'all', city: 'all', now }).length) {
-      alternatives.push(filterLink('看全部荷兰城市', { city: 'all', period: 'all', mode: state.buddyMode, source: 'community' }));
+      alternatives.push(filterLink('查看全部荷兰城市', { city: 'all', period: 'all', mode: state.buddyMode, source: 'community' }));
     }
     if (!alternatives.length && !state.eventCategory) {
       const allDemos = buildDemoEvents();
@@ -2410,8 +2568,11 @@ function renderEvents() {
       return;
     }
     const scopeLabel = state.buddyMode === 'online' ? '全荷线上' : (cityLabels[selectedCity] || '当前范围');
-    const prompts = '<button type="button" class="outline-btn" data-buddy-template="dutch">发荷语口语搭子</button><button type="button" class="outline-btn" data-buddy-template="game">发游戏开黑搭子</button><button type="button" class="text-btn" data-open-city-info>去逛周末城市活动 →</button>';
-    $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>${esc(scopeLabel)} · ${esc(periodNames[cityPeriod] || '近期')}暂无搭子</h2><p>${alternatives.length ? '可切换模式或城市范围查看，也可以 10 秒发起一个。' : '发个线上或同城搭子，或者去「荷语资讯」逛逛周末活动。'}</p></div><div class="invite-options">${alternatives.length ? alternatives.join('') : prompts}</div></div>`;
+    const createCta = state.buddyMode === 'online'
+      ? '<button type="button" class="primary-btn" data-buddy-template="dutch">＋ 发起线上搭子</button>'
+      : '<button type="button" class="primary-btn" data-buddy-template="boardgame">＋ 发起同城搭子</button>';
+    const prompts = `${createCta}<button type="button" class="outline-btn" data-open-city-info>去逛城市活动</button>`;
+    $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>${esc(scopeLabel)} · ${esc(periodNames[cityPeriod] || '近期')}暂无搭子</h2><p>${alternatives.length ? '可切换模式或范围查看，也可以立即发起一个。' : '发个线上或同城搭子，或者去「城市活动」看看近期演出与市集。'}</p></div><div class="invite-options">${alternatives.length ? `${createCta}${alternatives.join('')}` : prompts}</div></div>`;
     return;
   }
 
@@ -2454,8 +2615,9 @@ async function openEventCoord(eventOrId) {
     }
     const attendeesBox = $('coordAttendeesBox');
     if (Array.isArray(coord.attendees)) {
+      const totalJoined = coord.attendees.length + 1;
       attendeesBox.hidden = false;
-      attendeesBox.innerHTML = `<strong>已报名成员（${coord.attendees.length} / ${Math.max(0, ev.capacity - 1)} 位名额）</strong><div class="attendee-pills">${coord.attendees.length ? coord.attendees.map(a => `<span class="pill">${esc(a.nickname)}</span>`).join('') : '<span class="hint">暂时还没有人报名，可生成邀请卡发到群里约伴</span>'}</div>`;
+      attendeesBox.innerHTML = `<strong>当前成员（${totalJoined} / ${ev.capacity} 人，含发起人）</strong><div class="attendee-pills"><span class="pill mode-online">${esc(ev.host)} · 发起人</span>${coord.attendees.length ? coord.attendees.map(a => `<span class="pill">${esc(a.nickname)}</span>`).join('') : '<span class="hint">欢迎分享邀请卡约伴加入</span>'}</div>`;
     } else {
       attendeesBox.hidden = true;
       attendeesBox.innerHTML = '';
@@ -2586,7 +2748,7 @@ $('eventsList').addEventListener('click', async e => {
         fileName: '荷包-找搭子邀请.jpg',
         altText: '搭子邀请海报与报名二维码',
         isListingPoster: false,
-        hintText: '保存海报图片或点「复制邀请文案」，发到微信群即可约伴。',
+        hintText: '保存海报图片或点「复制邀请文案」，即可发给朋友约伴。',
       });
     } catch (error) { toast(error.message); }
     return;
@@ -2938,9 +3100,15 @@ async function loadMine() {
     state.isAdmin = Boolean(mine.value.isAdmin);
     if ($('mineAdminTab')) $('mineAdminTab').hidden = !state.isAdmin;
     updateUnreadBadges(mine.value.unreadCount);
-    const renderMyListing = l => `<div class="my-listing"><h2>${esc(l.title)}</h2><p class="hint">${esc(cities[l.city || 'delft'] || 'Delft')} · ${esc(l.pickup)}</p>
-      ${l.items.map(item => `<div class="my-item"><span class="my-item-name">${esc(item.name)}${itemGalleryUrls(item).length > 1 ? `<small class="my-photo-tag">${itemGalleryUrls(item).length} 图</small>` : ''}</span><div class="my-item-controls"><label class="my-price-wrap" title="修改价格，留空为待议，回车或失焦自动保存"><span>€</span><input class="my-price-input" type="number" min="0" max="10000" step="0.01" value="${item.price == null ? '' : esc(item.price)}" data-price-listing="${esc(l.id)}" data-price-item="${esc(item.id)}" data-orig-price="${item.price == null ? '' : esc(item.price)}" placeholder="待议" aria-label="${esc(item.name)}的价格（欧元）" /></label><select data-listing-id="${esc(l.id)}" data-item-id="${esc(item.id)}" aria-label="${esc(item.name)}的状态">${Object.entries(statusNames).map(([value, label]) => `<option value="${value}" ${item.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>`).join('')}
-      <div class="inventory-meta">${l.stale ? '超过 14 天未确认，已自动从集市隐藏（原分享链接仍可访问）' : '最近确认：' + esc(dateText(l.updatedAt))}</div><div class="inventory-actions"><button class="outline-btn" type="button" data-edit-listing="${esc(l.id)}">编辑 / 生成海报</button><button class="outline-btn" type="button" data-refresh-listing="${esc(l.id)}">确认仍在售</button><a href="/market?item=${encodeURIComponent(l.id)}">分享清单 ↗</a><button class="text-btn danger" type="button" data-delete-listing="${esc(l.id)}">删除</button></div></div>`;
+    const renderMyListing = l => `<div class="my-listing"><h2>${esc(l.title)}</h2><p class="hint">${esc(cities[l.city || 'delft'] || 'Delft')} · ${esc(l.pickup)} · 改价或状态自动实时同步</p>
+      ${l.items.map(item => {
+        const urls = itemGalleryUrls(item);
+        const thumb = urls[0]
+          ? `<img class="my-item-thumb" src="${esc(urls[0])}" alt="" loading="lazy" />`
+          : `<span class="my-item-thumb is-empty" aria-hidden="true">${EMPTY_BOX_SVG}</span>`;
+        return `<div class="my-item"><div class="my-item-lead">${thumb}<span class="my-item-name">${esc(item.name)}${urls.length > 1 ? `<small class="my-photo-tag">${urls.length} 图</small>` : ''}</span></div><div class="my-item-controls"><label class="my-price-wrap" title="修改价格，留空为待议，回车或失焦自动保存"><span>€</span><input class="my-price-input" type="number" min="0" max="10000" step="0.01" value="${item.price == null ? '' : esc(item.price)}" data-price-listing="${esc(l.id)}" data-price-item="${esc(item.id)}" data-orig-price="${item.price == null ? '' : esc(item.price)}" placeholder="待议" aria-label="${esc(item.name)}的价格（欧元）" /></label><select data-listing-id="${esc(l.id)}" data-item-id="${esc(item.id)}" aria-label="${esc(item.name)}的状态">${Object.entries(statusNames).map(([value, label]) => `<option value="${value}" ${item.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>`;
+      }).join('')}
+      <div class="inventory-meta">${l.stale ? '超过 14 天未确认，已自动从集市隐藏（原分享链接仍可访问）' : '最近确认：' + esc(dateText(l.updatedAt))}</div><div class="inventory-actions"><button class="outline-btn" type="button" data-edit-listing="${esc(l.id)}">编辑 / 生成海报</button><button class="outline-btn" type="button" data-refresh-listing="${esc(l.id)}">确认仍在售</button><a class="text-link-pill" href="/market?item=${encodeURIComponent(l.id)}">分享清单 ↗</a><button class="text-btn danger" type="button" data-delete-listing="${esc(l.id)}">删除</button></div></div>`;
     if (state.myListings.length) {
       const activeListings = state.myListings.filter(l => !l.items.length || l.items.some(i => i.status !== 'sold'));
       const soldListings = state.myListings.filter(l => l.items.length > 0 && l.items.every(i => i.status === 'sold'));
@@ -2949,7 +3117,7 @@ async function loadMine() {
         soldListings.length ? `<details class="sold-archive" ${!activeListings.length ? 'open' : ''}><summary>已全部售出归档（${soldListings.length} 份清单）</summary><div class="stack sold-archive-list">${soldListings.map(renderMyListing).join('')}</div></details>` : '',
       ].join('');
     } else {
-      $('myListings').innerHTML = '<div class="empty-state"><h2>还没有发布闲置</h2><p>拍张照 1 分钟就能发布；卖出后在这里改状态，多件还能生成微信群海报。</p><button class="primary-btn" type="button" data-tab="sell">＋ 发布闲置</button></div>';
+      $('myListings').innerHTML = '<div class="empty-state"><h2>还没有发布闲置</h2><p>拍张照 1 分钟就能发布；卖出后在这里改状态，多件还能生成库存海报。</p><button class="primary-btn" type="button" data-tab="sell">＋ 发布闲置</button></div>';
     }
 
     $('myEvents').innerHTML = state.myEvents.length ? state.myEvents.map(event => {
@@ -2968,7 +3136,7 @@ async function loadMine() {
       ${event.cancelled && event.cancelReason ? `<p class="hint">取消说明：${esc(event.cancelReason)}</p>` : ''}
       <div class="inventory-actions" style="margin-top:12px">
         <button type="button" class="outline-btn" data-open-my-coord="${esc(event.id)}">查看联络方式与留言${event.messageCount ? ` (${event.messageCount})` : ''}</button>
-        ${!event.cancelled ? `<a href="/events?event=${encodeURIComponent(event.id)}">搭子详情 ↗</a>` : ''}
+        ${!event.cancelled ? `<a class="text-link-pill" href="/events?event=${encodeURIComponent(event.id)}">搭子详情 ↗</a>` : ''}
       </div>
     </div>`;
     }).join('')
@@ -3352,7 +3520,7 @@ async function applyRoute() {
       renderCityEvents();
     } else if (cleanPath === '/news') {
       dutchView?.openView?.('news');
-    } else if (['news', 'city', 'a2', 'prepare', 'today', 'exam'].includes(reqView)) {
+    } else if (['news', 'city', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {
       dutchView?.openView?.(reqView);
     } else {
       dutchView?.openView?.('news');
@@ -3367,7 +3535,7 @@ async function applyRoute() {
     $('cityEvents').querySelector(`[data-activity-link="${CSS.escape(previousActivity)}"]`)?.focus({ preventScroll: true });
   }
   if (event && !item && !eventsFailed) {
-    const card = $('eventsList').querySelector(`[data-event="${CSS.escape(event)}"]`);
+    const card = $('eventsList').querySelector(`[data-event-card="${CSS.escape(event)}"],[data-event="${CSS.escape(event)}"]`);
     if (card) {
       card.closest('.event-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else {
@@ -3397,7 +3565,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 $('copyEventShare').addEventListener('click', () => {
-  copyTextWithFallback($('eventShareText').value, '配套文案已复制，打开微信或小红书粘贴即可');
+  copyTextWithFallback($('eventShareText').value, '配套文案已复制，可直接粘贴分享');
 });
 
 $('dutchBuddyShortcut')?.addEventListener('click', () => tab('events'));
