@@ -125,12 +125,13 @@ body.is-scrolled .topbar {
   box-shadow: 0 8px 28px -18px rgb(15 31 58 / .22);
   background: rgb(255 255 255 / .96);
 }
-.brand { color: var(--ink); gap: 9px; }
+.brand { color: var(--blue-700); gap: 10px; }
 .brand strong {
   font-family: var(--font-sans);
-  font-weight: 700;
-  font-size: 20px;
-  letter-spacing: -.02em;
+  font-weight: 800;
+  font-size: 21px;
+  letter-spacing: -.015em;
+  color: var(--blue-700);
 }
 .brand-icon {
   font-family: var(--font-sans);
@@ -2353,8 +2354,7 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
     backdrop-filter: none;
   }
   .brand { gap: 7px; }
-  .brand-icon { width: 28px; height: 28px; border-radius: 8px; font-size: 14.5px; }
-  .brand strong { font-size: 17px; }
+  .brand strong { font-size: 18px; }
   .brand-city { display: none; }
   .login-trigger { min-height: 34px; padding: 5px 12px; font-size: 12.5px; border-radius: 9px; }
   .login-trigger.signed-in { display: inline-flex; max-width: 118px; }
@@ -2988,7 +2988,8 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
    DAILY 30s SURVIVAL PHRASE & WORDLE CHALLENGE (INTEGRATED MASTHEAD)
    ===================================================================== */
 .news-masthead.is-pulse-integrated {
-  padding: 12px 16px;
+  padding: 10px 15px;
+  margin-bottom: 2px;
 }
 .masthead-bar-grid {
   display: grid;
@@ -3741,24 +3742,24 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
 .pulse-slam-banner span { font-size: 12px; color: #8c6728; font-weight: 600; }
 
 @media (max-width: 760px) {
-  .news-masthead.is-pulse-integrated { padding: 10px 13px; }
+  .news-masthead.is-pulse-integrated { padding: 9px 12px; margin-bottom: 0; }
   .masthead-bar-grid {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 10px;
+    gap: 7px 10px;
   }
   .masthead-phrase-line {
     grid-column: 1 / -1;
     order: 3;
     border-left: 0;
-    border-top: 1px solid rgb(255 255 255 / .14);
-    padding: 8px 0 0;
-    gap: 9px;
+    border-top: 1px solid rgb(255 255 255 / .13);
+    padding: 7px 0 0;
+    gap: 8px;
   }
-  .masthead-play-btn { width: 32px; height: 32px; }
-  .masthead-phrase-body strong { font-size: 15px; }
-  .masthead-phrase-zh { font-size: 12.5px; }
-  .masthead-pulse-cta { min-height: 32px; padding: 5px 11px; font-size: 12.5px; }
-  .masthead-ghost-btn { min-height: 32px; padding: 4px 8px; font-size: 12px; }
+  .masthead-play-btn { width: 30px; height: 30px; }
+  .masthead-phrase-body strong { font-size: 14.5px; }
+  .masthead-phrase-zh { font-size: 12px; }
+  .masthead-pulse-cta { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+  .masthead-ghost-btn { min-height: 30px; padding: 4px 8px; font-size: 12px; }
 }
 @media (max-width: 640px) {
   .pulse-overlay { align-items: flex-end; padding: 0; }

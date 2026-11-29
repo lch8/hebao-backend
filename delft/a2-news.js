@@ -202,10 +202,10 @@ export function mountDailyNews(root, storage, hooks = {}) {
     storage,
     ledger,
     hooks,
-    onStateChange: () => { if (viewMode === 'feed') render(); },
+    onStateChange: () => render(),
   });
   subscribePulseAudio(() => {
-    if (viewMode === 'feed' && root.querySelector('.news-masthead.is-pulse-integrated')) {
+    if (root.querySelector('.news-masthead.is-pulse-integrated')) {
       render();
     }
   });
@@ -443,19 +443,11 @@ export function mountDailyNews(root, storage, hooks = {}) {
 
     const savedSet = new Set((data.newsWords || []).map(w => w.nl.toLowerCase()));
     const readSet = new Set(data.newsRead || []);
-    const totalCount = edition.items.length;
-    const readInEdition = edition.items.filter(it => readSet.has(it.id)).length;
-    const streak = readStreakDays();
-
-    const masthead = `${renderIntegratedMasthead({
-      newsStreak: streak,
-      storage,
-      ledger,
-      phrasePeekOpen: pulsePeekOpen,
-    })}
-    ${editions.length > 1 ? `<div class="news-day-strip" role="group" aria-label="切换往期简报">${editions.map((ed, idx) =>
-      `<button type="button" class="news-day-pill ${ed.day === edition.day ? 'active' : ''}" data-news-day="${esc(ed.day)}" aria-pressed="${ed.day === edition.day}">${esc(dayLabel(ed.day, idx))}</button>`
-    ).join('')}</div>` : ''}`;
+    const dayStrip = editions.length > 1
+      ? `<div class="news-day-strip" role="group" aria-label="切换往期简报">${editions.map((ed, idx) =>
+          `<button type="button" class="news-day-pill ${ed.day === edition.day ? 'active' : ''}" data-news-day="${esc(ed.day)}" aria-pressed="${ed.day === edition.day}">${esc(dayLabel(ed.day, idx))}</button>`
+        ).join('')}</div>`
+      : '';
 
     const cards = edition.items.map((item, idx) => {
       const cat = categoryMeta(item.category);
@@ -665,7 +657,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
       </button>
     </div>`;
 
-    return `${masthead}
+    return `${dayStrip}
       <div class="news-list">${cards}</div>
       ${exploreStrip}`;
   }
@@ -698,7 +690,14 @@ export function mountDailyNews(root, storage, hooks = {}) {
   function render() {
     const data = ledger.read();
     const vocabCount = (data.newsWords || []).length;
+    const pulseRibbon = renderIntegratedMasthead({
+      newsStreak: readStreakDays(),
+      storage,
+      ledger,
+      phrasePeekOpen: pulsePeekOpen,
+    });
     root.innerHTML = `<div class="a2-content news-shell">
+      ${pulseRibbon}
       <nav class="view-switch news-subtabs" role="tablist" aria-label="资讯内容切换">
         <button type="button" class="${viewMode === 'feed' ? 'active' : ''}" data-news-mode="feed" role="tab" aria-selected="${viewMode === 'feed'}" aria-pressed="${viewMode === 'feed'}">今日新闻</button>
         <button type="button" class="${viewMode === 'city' ? 'active' : ''}" data-news-mode="city" role="tab" aria-selected="${viewMode === 'city'}" aria-pressed="${viewMode === 'city'}">城市活动${cityCount ? ` <span>${cityCount}</span>` : ''}</button>
