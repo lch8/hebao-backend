@@ -21,11 +21,11 @@
   <link rel="icon" href="/delft/icon-192.png" sizes="192x192" type="image/png" />
   <link rel="apple-touch-icon" href="/delft/apple-touch-icon.png" />
   <link rel="manifest" href="/delft/manifest.webmanifest" />
-  <link rel="stylesheet" href="/delft/styles.css?v=20261128o" />
-  <link rel="stylesheet" href="/delft/dutch.css?v=20261128o" />
-  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261128o" />
-  <link rel="stylesheet" href="/delft/theme.css?v=20261128o" />
-  <script type="module" src="/delft/app.js?v=20261128o"></script>
+  <link rel="stylesheet" href="/delft/styles.css?v=20261129a" />
+  <link rel="stylesheet" href="/delft/dutch.css?v=20261129a" />
+  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261129a" />
+  <link rel="stylesheet" href="/delft/theme.css?v=20261129a" />
+  <script type="module" src="/delft/app.js?v=20261129a"></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">跳到主要内容</a>
@@ -250,11 +250,13 @@
         <button type="button" class="active" data-mine-view="listings" aria-pressed="true">我的闲置</button>
         <button type="button" data-mine-view="events" aria-pressed="false">我的搭子</button>
         <button type="button" data-mine-view="messages" aria-pressed="false">私信 <span id="inboxCountBadge" hidden></span></button>
+        <button type="button" data-mine-view="interactions" aria-pressed="false">互动 <span id="interactCountBadge" hidden></span></button>
         <button type="button" id="mineAdminTab" data-mine-view="admin" aria-pressed="false" hidden>站长后台</button>
       </div>
       <div id="myListings" class="stack"></div>
       <div id="myEvents" class="stack" hidden></div>
       <div id="myMessages" class="stack" hidden></div>
+      <div id="myInteractions" class="stack" hidden></div>
       <div id="myAdmin" class="stack" hidden></div>
       <details class="gdpr-box" id="accountDataBox" hidden>
         <summary>账号与数据管理（GDPR）</summary>
@@ -278,7 +280,7 @@
 
   <div class="overlay" id="loginModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginHeading"><button type="button" class="modal-x" data-close="loginModal" aria-label="关闭登录窗口">✕</button><h2 id="loginHeading">邮箱验证码登录</h2><p>输入邮箱获取 6 位验证码，免注册直接登录。</p><form id="loginForm"><label>邮箱<input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" /></label><div class="field-grid otp-row"><label>验证码<input id="authCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字" required /></label><button type="button" class="primary-btn" id="sendCode">获取验证码</button></div><p class="auth-status" id="authStatus" role="status"></p><button type="submit" class="outline-btn wide" id="verifyCode">登录并继续</button></form></div></div>
 
-  <div class="overlay" id="detailModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="detailHeading"><button type="button" class="modal-x" data-close="detailModal" aria-label="关闭商品详情">✕</button><div id="detailContent"></div><div class="line-actions"><button type="button" class="text-btn" id="copyListingLink">复制链接</button><button type="button" class="text-btn danger" id="reportListingBtn">举报此内容</button></div><div class="inquiry-box"><label for="inquiryText">问问卖家</label><textarea id="inquiryText" maxlength="500" rows="2" placeholder="想要哪一件？什么时候方便自取？"></textarea><button class="primary-btn wide" type="button" id="sendInquiry">发送咨询（邮件通知卖家）</button><div id="inquirySentNote" class="inquiry-sent-note" role="status" hidden></div><p class="fineprint">回复将邮件通知并在「我的 → 私信」查看。请当面验货，切勿提前付定金。</p></div></div></div>
+  <div class="overlay" id="detailModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="detailHeading"><button type="button" class="modal-x" data-close="detailModal" aria-label="关闭商品详情">✕</button><div id="detailContent"></div><div class="line-actions"><button type="button" class="text-btn" id="copyListingLink">复制链接</button><button type="button" class="text-btn danger" id="reportListingBtn">举报此内容</button></div><div id="detailQaBox" class="detail-qa-box" hidden></div><div class="inquiry-box"><label for="inquiryText">私信卖家</label><textarea id="inquiryText" maxlength="500" rows="2" placeholder="想要哪一件？什么时候方便自取？"></textarea><button class="primary-btn wide" type="button" id="sendInquiry">发送私信（邮件通知卖家）</button><div id="inquirySentNote" class="inquiry-sent-note" role="status" hidden></div><p class="fineprint">回复将邮件通知并在「我的 → 私信」查看。请当面验货，切勿提前付定金。</p></div></div></div>
 
   <div class="overlay" id="rsvpModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="rsvpHeading"><button type="button" class="modal-x" data-close="rsvpModal" aria-label="关闭报名窗口">✕</button><h2 id="rsvpHeading">报名参加</h2><p>邮箱不公开；报名后解锁集合联络与活动留言，改期邮件提醒。</p><label>活动昵称<input id="rsvpName" maxlength="35" placeholder="如何称呼你" /></label><button class="primary-btn wide" id="confirmRsvp" type="button">确认报名</button></div></div>
 
@@ -367,6 +369,8 @@
   <div class="overlay" id="reportModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reportHeading"><button type="button" class="modal-x" data-close="reportModal" aria-label="关闭举报窗口">✕</button><h2 id="reportHeading">举报不当内容</h2><p id="reportTargetLabel">提交后将尽快核查。</p><form id="reportForm"><label>举报原因<select id="reportReason" required><option value="疑似诈骗或定金诱导">疑似诈骗或要求提前转账定金</option><option value="虚假或违禁商品">虚假信息或违禁物品</option><option value="骚扰或不当言论">骚扰或不当言论</option><option value="活动信息失实">活动信息失实或诱导营销</option><option value="其他问题">其他问题</option></select></label><label>补充说明 <span class="optional">选填</span><textarea id="reportDetail" rows="3" maxlength="500" placeholder="简述具体情况"></textarea></label><button type="submit" class="primary-btn wide" id="submitReportBtn">提交举报</button></form></div></div>
 
   <div class="overlay" id="feedbackModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="feedbackHeading"><button type="button" class="modal-x" data-close="feedbackModal" aria-label="关闭反馈窗口">✕</button><h2 id="feedbackHeading">反馈与建议</h2><p>遇到 Bug 或有新功能建议，欢迎留言。</p><form id="feedbackForm"><label>类型<select id="feedbackCategory"><option value="问题反馈">Bug / 问题反馈</option><option value="功能建议">功能建议</option><option value="体验吐槽">体验吐槽</option><option value="其他">其他</option></select></label><label>内容<textarea id="feedbackContent" rows="4" maxlength="800" required placeholder="请描述你遇到的问题或改进想法…"></textarea></label><label>联系方式 <span class="optional">选填</span><input id="feedbackContact" maxlength="100" placeholder="邮箱或微信号" /></label><button type="submit" class="primary-btn wide" id="submitFeedbackBtn">发送反馈</button></form></div></div>
+
+  <div class="overlay" id="profileModal" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalHeading"><button type="button" class="modal-x" data-close="profileModal" aria-label="关闭名片编辑窗口">✕</button><h2 id="profileModalHeading">编辑社区名片</h2><p>在评论、考友笔记与公开问答中展示你的昵称与所在城市，不公开邮箱。</p><form id="profileForm"><label>社区昵称<input id="profileNickname" maxlength="20" placeholder="例如：代村小荷 / Delft小李" /></label><label>常驻荷兰城市 <span class="optional">选填</span><select id="profileHomeCity"><option value="">暂不展示</option><option value="delft">Delft</option><option value="den-haag">Den Haag</option><option value="rotterdam">Rotterdam</option><option value="amsterdam">Amsterdam</option><option value="utrecht">Utrecht</option><option value="eindhoven">Eindhoven</option><option value="leiden">Leiden</option><option value="groningen">Groningen</option><option value="other">荷兰其他</option></select></label><button type="submit" class="primary-btn wide" id="saveProfileBtn">保存名片</button></form></div></div>
 
   <div class="overlay" id="privacyModal" hidden><div class="modal large-modal" role="dialog" aria-modal="true" aria-labelledby="privacyHeading"><div class="modal-sticky-head"><h2 id="privacyHeading">隐私政策（GDPR 合规声明）</h2><button type="button" class="modal-x" data-close="privacyModal" aria-label="关闭隐私政策">✕</button></div><div class="legal-prose">
     <p>生效与最近更新日期：2026 年 11 月。荷包（hebaogj.xyz）面向在荷华人与留学生提供每日荷语资讯、A2 备考、线上线下找搭子及逛闲置工具，严格遵循《欧盟通用数据保护条例》（GDPR）。</p>

@@ -44,6 +44,8 @@ export async function ensureSchema() {
       )`);
       const userCols = (await sql('PRAGMA table_info(users)')).rows;
       await addColumnIfMissing('users', userCols, 'deal_count', 'INTEGER DEFAULT 0');
+      await addColumnIfMissing('users', userCols, 'nickname', "TEXT NOT NULL DEFAULT ''");
+      await addColumnIfMissing('users', userCols, 'home_city', "TEXT NOT NULL DEFAULT ''");
 
       await sql(`CREATE TABLE IF NOT EXISTS verification_codes (
         email TEXT PRIMARY KEY,
@@ -142,6 +144,38 @@ export async function ensureSchema() {
       await sql(`CREATE TABLE IF NOT EXISTS delft_notify_log (
         dedupe_key TEXT PRIMARY KEY, sent_at TEXT NOT NULL
       )`);
+      await sql(`CREATE TABLE IF NOT EXISTS delft_reactions (
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        actor_key TEXT NOT NULL,
+        user_id TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(target_type, target_id, kind, actor_key)
+      )`);
+      await sql(`CREATE TABLE IF NOT EXISTS delft_comments (
+        id TEXT PRIMARY KEY,
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        author_city TEXT NOT NULL DEFAULT '',
+        reply_to_id TEXT NOT NULL DEFAULT '',
+        reply_to_user_id TEXT NOT NULL DEFAULT '',
+        reply_to_name TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`);
+      await sql(`CREATE TABLE IF NOT EXISTS delft_quiz_stats (
+        quiz_type TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        actor_key TEXT NOT NULL,
+        is_correct INTEGER NOT NULL,
+        choice INTEGER NOT NULL DEFAULT -1,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(quiz_type, item_id, actor_key)
+      )`);
 
       await sql('CREATE INDEX IF NOT EXISTS delft_listings_updated ON delft_listings(updated_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_listings_owner ON delft_listings(owner_id,created_at)');
@@ -149,6 +183,12 @@ export async function ensureSchema() {
       await sql('CREATE INDEX IF NOT EXISTS delft_messages_sender ON delft_messages(sender_id,created_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_event_msgs_idx ON delft_event_messages(event_id,created_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_banned_email_idx ON delft_banned_users(email)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_reactions_target ON delft_reactions(target_type,target_id)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_reactions_user ON delft_reactions(user_id)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_comments_target ON delft_comments(target_type,target_id,created_at)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_comments_user ON delft_comments(user_id,created_at)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_comments_reply ON delft_comments(reply_to_user_id,created_at)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_quiz_stats_item ON delft_quiz_stats(quiz_type,item_id)');
     })();
   }
   try { await schemaPromise; } catch (error) { schemaPromise = null; throw error; }

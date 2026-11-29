@@ -3,6 +3,7 @@ import {mountDailyNews} from './a2-news.js';
 import {PREP_KEY, mergePrep, prepCounts} from './a2-progress.js';
 import {LESSONS,TASKS,QUIZ,SKILLS,SOURCES,CONTENT_CHECKED,EXAMS} from './dutch-content.js';
 import {freshStudy,loadStudy,saveStudy,mergeStudy,recordTask,completeLesson,dueTasks,recommendedLesson,targetWindow,dayKey,EXAM_STATUSES} from './dutch-store.js';
+import {fetchEngagementBatch, getCachedEngagement, toggleReaction} from './engage.js';
 
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sourceLink = key => {const source=SOURCES[key];return source?`<a href="${source.url}" target="_blank" rel="noopener noreferrer">${esc(source.name)} ↗</a>`:'';};
@@ -21,6 +22,11 @@ export function mountDutch(root, hooks = {}){
     onSessionChange: focused => { prepFocused = Boolean(focused); syncFocusChrome(); },
     gradeWriting:payload=>hooks.gradeWriting?.(payload),
     onSharePoster:spec=>hooks.onSharePoster?.(spec),
+    requireAuth: hooks.requireAuth,
+    onReport: hooks.onReport,
+    toast: hooks.toast,
+    onFeedbackQuestion: hooks.onFeedbackQuestion,
+    onOpenStudyBuddy: hooks.onOpenStudyBuddy,
   });
   const news=mountDailyNews(el('a2NewsRoot'),storage,{
     loadEditions:()=>hooks.loadDailyNews?.(),
@@ -28,6 +34,9 @@ export function mountDutch(root, hooks = {}){
     onNewsRead:()=>hooks.onNewsRead?.(),
     onSharePoster:spec=>hooks.onSharePoster?.(spec),
     onCopyText:(text,msg)=>hooks.onCopyText?.(text,msg),
+    requireAuth: hooks.requireAuth,
+    onReport: hooks.onReport,
+    toast: hooks.toast,
     onModeChange:mode=>{
       syncStudyChrome();
       hooks.onNewsModeChange?.(view==='news'?mode:'hidden');
@@ -297,8 +306,32 @@ export function mountDutch(root, hooks = {}){
     const target=targetWindow(study.targetDate);
     return !target?'口语、写作成绩目前约需 16 周，安排时也请预留考位和补考时间。':target.days<0?'目标日期已过，可以调整日期后重新安排。':target.tight?`距离目标还有 ${target.days} 天，少于当前口语、写作约 16 周的出分时间。请先核对考位和已考科目，再调整安排。`:`距离目标还有 ${target.days} 天。口语、写作目前约需 16 周出分，还需预留预约和可能的补考时间。`;
   }
+  function syncExamCohortBadges(){
+    const keys = [];
+    for (const exam of EXAMS) {
+      const ym = String(study.exams[exam.id]?.date || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(ym)) keys.push(`${exam.id}:${ym}`);
+    }
+    if (!keys.length) return;
+    fetchEngagementBatch('exam_month', keys).then(() => {
+      for (const exam of EXAMS) {
+        const ym = String(study.exams[exam.id]?.date || '').slice(0, 7);
+        const badge = root.querySelector(`[data-exam-cohort="${exam.id}"]`);
+        if (!badge) continue;
+        if (!/^\d{4}-\d{2}$/.test(ym)) { badge.hidden = true; continue; }
+        const n = Number(getCachedEngagement('exam_month', `${exam.id}:${ym}`).reactions?.plan || 0);
+        if (n >= 2) {
+          badge.textContent = `${ym.replace('-', '年')}月已有 ${n} 位荷友计划报考此科`;
+          badge.hidden = false;
+        } else {
+          badge.hidden = true;
+        }
+      }
+    });
+  }
   function renderExam(){
-    el('studyBody').innerHTML=`<div class="study-page-heading"><h2>先确认要考什么，再安排时间</h2><p>到 Mijn Inburgering 确认个人科目与等级；以下状态由你记录（年-月-日）。</p></div><div class="study-exam-layout"><div><div class="study-exam-list">${EXAMS.map(exam=>{const saved=study.exams[exam.id]||{};return `<article class="study-exam-row"><div><h3>${exam.name}</h3><span>${exam.duration}</span><p>${exam.format}</p></div><div class="study-exam-fields"><label for="exam-${exam.id}">我的状态<select id="exam-${exam.id}" data-exam-status="${exam.id}">${Object.entries(EXAM_STATUSES).map(([id,name])=>`<option value="${id}" ${saved.status===id?'selected':''}>${name}</option>`).join('')}</select></label><label for="exam-date-${exam.id}">考试日期<input id="exam-date-${exam.id}" type="date" data-exam-date="${exam.id}" value="${saved.date||''}"></label></div></article>`;}).join('')}</div><p class="study-small">形式与时长：${sourceLink('exams')} · KNM 为 45 分钟</p></div><aside class="study-exam-aside"><div class="paper-card"><h3>给出分留出缓冲</h3><label for="studyTargetDate">希望取得成绩的日期<input type="date" id="studyTargetDate" value="${study.targetDate}"></label><p id="studyTargetNotice">${esc(targetNotice())}</p>${sourceLink('results')}</div><div class="study-official-links">${sourceLink('account')}${sourceLink('practice')}${sourceLink('ona')}</div></aside></div><details class="study-guide"><summary>A2、B1 和 ONA，怎样确认自己的路线？</summary><p>IND 当前对永居相关融入要求写明 A2；个人如已有 DUO 或市政府指定的融入路线，请先核对自己的规定。居留满五年之外，还需要满足相应居留、收入等条件。</p><p>${sourceLink('integration')}</p><p>ONA 不是所有人都要考。过去 12 个月内，在荷兰受雇至少 6 个月、这些月份每月工作至少 48 小时，可能可以申请工作豁免；需要自行申请，由 DUO 决定。</p><p>${sourceLink('ona')}</p><p>KNM 自 2025 年 7 月起调整过内容，请使用 DUO 当前提供的练习。上方五科是本模块的核心练习，实际需考科目以个人官方记录为准。</p><p>要求核对：${CONTENT_CHECKED}。${sourceLink('practice')}</p></details>`;
+    el('studyBody').innerHTML=`<div class="study-page-heading"><h2>先确认要考什么，再安排时间</h2><p>到 Mijn Inburgering 确认个人科目与等级；以下状态由你记录（年-月-日）。</p></div><div class="study-exam-layout"><div><div class="study-exam-list">${EXAMS.map(exam=>{const saved=study.exams[exam.id]||{};return `<article class="study-exam-row"><div><h3>${exam.name}</h3><span>${exam.duration}</span><p>${exam.format}</p><small class="exam-cohort-note" data-exam-cohort="${exam.id}" hidden></small></div><div class="study-exam-fields"><label for="exam-${exam.id}">我的状态<select id="exam-${exam.id}" data-exam-status="${exam.id}">${Object.entries(EXAM_STATUSES).map(([id,name])=>`<option value="${id}" ${saved.status===id?'selected':''}>${name}</option>`).join('')}</select></label><label for="exam-date-${exam.id}">考试日期<input id="exam-date-${exam.id}" type="date" data-exam-date="${exam.id}" value="${saved.date||''}"></label></div></article>`;}).join('')}</div><p class="study-small">形式与时长：${sourceLink('exams')} · KNM 为 45 分钟</p></div><aside class="study-exam-aside"><div class="paper-card"><h3>给出分留出缓冲</h3><label for="studyTargetDate">希望取得成绩的日期<input type="date" id="studyTargetDate" value="${study.targetDate}"></label><p id="studyTargetNotice">${esc(targetNotice())}</p>${sourceLink('results')}</div><div class="study-official-links">${sourceLink('account')}${sourceLink('practice')}${sourceLink('ona')}</div></aside></div><details class="study-guide"><summary>A2、B1 和 ONA，怎样确认自己的路线？</summary><p>IND 当前对永居相关融入要求写明 A2；个人如已有 DUO 或市政府指定的融入路线，请先核对自己的规定。居留满五年之外，还需要满足相应居留、收入等条件。</p><p>${sourceLink('integration')}</p><p>ONA 不是所有人都要考。过去 12 个月内，在荷兰受雇至少 6 个月、这些月份每月工作至少 48 小时，可能可以申请工作豁免；需要自行申请，由 DUO 决定。</p><p>${sourceLink('ona')}</p><p>KNM 自 2025 年 7 月起调整过内容，请使用 DUO 当前提供的练习。上方五科是本模块的核心练习，实际需考科目以个人官方记录为准。</p><p>要求核对：${CONTENT_CHECKED}。${sourceLink('practice')}</p></details>`;
+    syncExamCohortBadges();
   }
   root.addEventListener('input',event=>{if(event.target.id==='studyResponse'&&session)session.drafts[currentTask().id]=event.target.value;});
   root.addEventListener('change',event=>{
@@ -307,7 +340,18 @@ export function mountDutch(root, hooks = {}){
     if(input.hasAttribute('data-self-check'))root.querySelector('[data-study-action="self-done"]').disabled=[...root.querySelectorAll('[data-self-check]')].some(box=>!box.checked);
     if(input.name==='quizAnswer'&&quiz&&!quiz.finished){quiz.answers[QUIZ[quiz.index].id]=Number(input.value);root.querySelector('[data-study-action="quiz-next"]').disabled=false;}
     const examId=input.dataset.examStatus||input.dataset.examDate;
-    if(examId){const previous=study.exams[examId]||{status:'',date:''};study.exams[examId]={...previous,...(input.dataset.examStatus?{status:input.value}:{date:input.value})};save();}
+    if(examId){
+      const previous=study.exams[examId]||{status:'',date:''};
+      const prevYm=String(previous.date||'').slice(0,7);
+      study.exams[examId]={...previous,...(input.dataset.examStatus?{status:input.value}:{date:input.value})};
+      save();
+      if(input.dataset.examDate){
+        const nextYm=String(input.value||'').slice(0,7);
+        if(/^\d{4}-\d{2}$/.test(prevYm)&&prevYm!==nextYm) toggleReaction('exam_month',`${examId}:${prevYm}`,'plan',{force:false}).catch(()=>{});
+        if(/^\d{4}-\d{2}$/.test(nextYm)) toggleReaction('exam_month',`${examId}:${nextYm}`,'plan',{force:true}).then(()=>syncExamCohortBadges()).catch(()=>{});
+        else syncExamCohortBadges();
+      }
+    }
     if(input.id==='studyTargetDate'){study.targetDate=input.value;save();el('studyTargetNotice').textContent=targetNotice();}
   });
   root.addEventListener('click',event=>{

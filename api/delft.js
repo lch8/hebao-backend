@@ -20,11 +20,94 @@ const funnelEvents = new Set([
   'page_view', 'auth_request', 'auth_success', 'poster_generate', 'study_poster',
   'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade', 'news_read'
 ]);
-const reportTargets = new Set(['listing', 'event', 'message']);
+const reportTargets = new Set(['listing', 'event', 'message', 'comment']);
 const reportReasons = new Set(['疑似诈骗或定金诱导', '虚假或违禁商品', '骚扰或不当言论', '活动信息失实', '其他问题']);
 const feedbackCategories = new Set(['问题反馈', '功能建议', '体验吐槽', '其他']);
+const engagementTypes = new Set(['news', 'city_event', 'listing', 'event', 'a2_q', 'exam_month']);
+const commentTypes = new Set(['news', 'city_event', 'event_q', 'listing_q', 'a2_note']);
+const commentTypeForEngagement = {
+  news: 'news',
+  city_event: 'city_event',
+  listing: 'listing_q',
+  event: 'event_q',
+  a2_q: 'a2_note',
+};
+const reactionRules = {
+  news: new Set(['like']),
+  comment: new Set(['like']),
+  city_event: new Set(['want']),
+  listing: new Set(['want']),
+  event: new Set(['interest']),
+  exam_month: new Set(['plan']),
+};
+const quizStatTypes = new Set(['news_quiz', 'a2_q']);
+const profileCities = new Set(['', 'delft', 'den-haag', 'rotterdam', 'amsterdam', 'utrecht', 'eindhoven', 'leiden', 'groningen', 'other']);
+const profileCityLabels = { ...cityLabels, leiden: 'Leiden', groningen: 'Groningen', other: '荷兰其他' };
 
 class InputError extends Error {}
+
+const cleanClientId = value => {
+  const s = String(value || '').trim();
+  return /^[a-zA-Z0-9_-]{8,64}$/.test(s) ? s : '';
+};
+const resolveActorKey = (user, clientId) => {
+  if (user) return `u:${user}`;
+  const cid = cleanClientId(clientId);
+  return cid ? `g:${cid}` : '';
+};
+const cleanTargetId = value => {
+  const s = clipped(value, 80);
+  return s && !/[\s,]/.test(s) ? s : '';
+};
+const displayNameForUser = (row, userId) => {
+  const nick = clipped(row?.nickname, 24);
+  if (nick) return nick;
+  const email = String(row?.verified_email || '').trim().toLowerCase();
+  const at = email.indexOf('@');
+  if (at > 0) {
+    const local = email.slice(0, at);
+    return local.length <= 3 ? `${local[0]}**` : `${local.slice(0, 2)}**${local.slice(-1)}`;
+  }
+  return `荷友 #${String(userId || '').slice(0, 4)}`;
+};
+
+async function computeQuizStats(quizType, ids) {
+  const out = {};
+  if (!ids.length) return out;
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = (await sql(
+    `SELECT item_id, is_correct, choice, COUNT(*) AS n
+     FROM delft_quiz_stats
+     WHERE quiz_type=? AND item_id IN (${placeholders})
+     GROUP BY item_id, is_correct, choice`,
+    [quizType, ...ids]
+  )).rows;
+  const byItem = new Map();
+  for (const r of rows) {
+    const id = String(r.item_id);
+    if (!byItem.has(id)) byItem.set(id, { total: 0, correct: 0, wrongChoices: new Map() });
+    const rec = byItem.get(id);
+    const n = Number(r.n || 0);
+    rec.total += n;
+    if (Number(r.is_correct)) rec.correct += n;
+    else if (Number(r.choice) >= 0) {
+      rec.wrongChoices.set(Number(r.choice), (rec.wrongChoices.get(Number(r.choice)) || 0) + n);
+    }
+  }
+  for (const [id, rec] of byItem.entries()) {
+    let topWrongChoice = -1, topWrongCount = 0;
+    for (const [choice, cnt] of rec.wrongChoices.entries()) {
+      if (cnt > topWrongCount) { topWrongChoice = choice; topWrongCount = cnt; }
+    }
+    out[id] = {
+      total: rec.total,
+      correctPct: rec.total ? Math.round((rec.correct / rec.total) * 100) : 0,
+      topWrongChoice,
+      topWrongPct: rec.total && topWrongCount ? Math.round((topWrongCount / rec.total) * 100) : 0,
+    };
+  }
+  return out;
+}
 
 // Photos may live on Tencent COS or in the database fallback (/api/delft-image?id=<uuid>).
 const safeUrl = value => isDbImageUrl(value) ? String(value) : isCosUrl(value) ? new URL(value).href : '';
@@ -125,6 +208,7 @@ const listingView = row => ({
   id: row.id,
   city: validCities.has(row.city) ? row.city : 'delft',
   seller: row.seller_name,
+  sellerDealCount: Number(row.seller_deal_count || 0),
   title: row.title,
   pickup: row.pickup,
   note: row.note,
@@ -190,7 +274,10 @@ export default async function handler(request) {
     if (request.method === 'GET') {
       if (action === 'listing') {
         const id = clipped(url.searchParams.get('id'), 60);
-        const row = (await sql('SELECT * FROM delft_listings WHERE id=?', [id])).rows[0];
+        const row = (await sql(
+          'SELECT l.*, COALESCE(u.deal_count,0) AS seller_deal_count FROM delft_listings l LEFT JOIN users u ON u.id=l.owner_id WHERE l.id=?',
+          [id]
+        )).rows[0];
         return row ? json({ listing: listingView(row) }) : json({ error: '商品页面不存在或已经删除' }, 404);
       }
       if (action === 'listings') {
@@ -203,7 +290,9 @@ export default async function handler(request) {
         }
         const cityFilter = !city || city === 'all' ? '' : city;
         // Match the search and category against the same available item, before LIMIT.
-        const result = await sql(`SELECT l.* FROM delft_listings l WHERE l.updated_at>=?
+        const result = await sql(`SELECT l.*, COALESCE(u.deal_count,0) AS seller_deal_count FROM delft_listings l
+          LEFT JOIN users u ON u.id=l.owner_id
+          WHERE l.updated_at>=?
           AND (?='' OR (?='zuid-holland' AND COALESCE(l.city,'delft') IN ('delft','den-haag','rotterdam')) OR COALESCE(l.city,'delft')=?)
           AND EXISTS (SELECT 1 FROM json_each(l.items_json) item
             WHERE COALESCE(json_extract(item.value,'$.status'),'available')='available'
@@ -240,6 +329,99 @@ export default async function handler(request) {
           FROM delft_events e WHERE e.id=?`, [user || '', user || '', id])).rows[0];
         return row ? json({ event: eventView(row) }) : json({ error: '邀约不存在或已删除' }, 404);
       }
+      if (action === 'engagement') {
+        const type = String(url.searchParams.get('type') || '').trim();
+        if (!engagementTypes.has(type)) return json({ error: '无效互动类型' }, 400);
+        const rawIds = String(url.searchParams.get('ids') || '').split(',').map(cleanTargetId).filter(Boolean);
+        const ids = [...new Set(rawIds)].slice(0, 60);
+        if (!ids.length) return json({ counts: {} });
+        const actorKey = resolveActorKey(user, url.searchParams.get('clientId'));
+        const placeholders = ids.map(() => '?').join(',');
+        const cType = commentTypeForEngagement[type] || '';
+        const [reactRows, mineRows, commentRows] = await Promise.all([
+          sql(
+            `SELECT target_id, kind, COUNT(*) AS n FROM delft_reactions
+             WHERE target_type=? AND target_id IN (${placeholders})
+             GROUP BY target_id, kind`,
+            [type, ...ids]
+          ),
+          actorKey
+            ? sql(
+                `SELECT target_id, kind FROM delft_reactions
+                 WHERE target_type=? AND actor_key=? AND target_id IN (${placeholders})`,
+                [type, actorKey, ...ids]
+              )
+            : Promise.resolve({ rows: [] }),
+          cType
+            ? sql(
+                `SELECT target_id, COUNT(*) AS n FROM delft_comments
+                 WHERE target_type=? AND deleted=0 AND target_id IN (${placeholders})
+                 GROUP BY target_id`,
+                [cType, ...ids]
+              )
+            : Promise.resolve({ rows: [] }),
+        ]);
+        const counts = {};
+        for (const id of ids) counts[id] = { reactions: {}, mine: [], comments: 0 };
+        for (const r of reactRows.rows) {
+          const entry = counts[String(r.target_id)];
+          if (entry) entry.reactions[String(r.kind)] = Number(r.n || 0);
+        }
+        for (const r of mineRows.rows) {
+          const entry = counts[String(r.target_id)];
+          if (entry && !entry.mine.includes(String(r.kind))) entry.mine.push(String(r.kind));
+        }
+        for (const r of commentRows.rows) {
+          const entry = counts[String(r.target_id)];
+          if (entry) entry.comments = Number(r.n || 0);
+        }
+        return json({ counts });
+      }
+      if (action === 'comments') {
+        const type = String(url.searchParams.get('type') || '').trim();
+        const targetId = cleanTargetId(url.searchParams.get('targetId'));
+        if (!commentTypes.has(type) || !targetId) return json({ error: '无效评论参数' }, 400);
+        const actorKey = resolveActorKey(user, url.searchParams.get('clientId'));
+        const [rowsRes, ownerRes, adminFlag] = await Promise.all([
+          sql(
+            `SELECT c.id, c.user_id, c.author_name, c.author_city, c.reply_to_name, c.content, c.created_at,
+              (SELECT COUNT(*) FROM delft_reactions r WHERE r.target_type='comment' AND r.target_id=c.id AND r.kind='like') AS likes,
+              ${actorKey ? `(SELECT COUNT(*) FROM delft_reactions r WHERE r.target_type='comment' AND r.target_id=c.id AND r.kind='like' AND r.actor_key=?)` : '0'} AS liked
+             FROM delft_comments c
+             WHERE c.target_type=? AND c.target_id=? AND c.deleted=0
+             ORDER BY ${type === 'a2_note' ? 'likes DESC, c.created_at DESC' : (type === 'event_q' || type === 'listing_q') ? 'c.created_at ASC' : 'c.created_at DESC'}
+             LIMIT 80`,
+            actorKey ? [actorKey, type, targetId] : [type, targetId]
+          ),
+          type === 'event_q'
+            ? sql('SELECT host_id AS owner_id FROM delft_events WHERE id=?', [targetId])
+            : type === 'listing_q'
+              ? sql('SELECT owner_id FROM delft_listings WHERE id=?', [targetId])
+              : Promise.resolve({ rows: [] }),
+          user ? isAdminUser(user) : Promise.resolve(false),
+        ]);
+        const ownerId = ownerRes.rows[0]?.owner_id || '';
+        const comments = rowsRes.rows.map(c => ({
+          id: c.id,
+          authorName: c.author_name,
+          authorCity: c.author_city ? (profileCityLabels[c.author_city] || c.author_city) : '',
+          isHost: Boolean(ownerId && c.user_id === ownerId),
+          replyToName: c.reply_to_name || '',
+          content: c.content,
+          createdAt: c.created_at,
+          likes: Number(c.likes || 0),
+          liked: Boolean(Number(c.liked || 0)),
+          canDelete: Boolean(user && (c.user_id === user || adminFlag)),
+        }));
+        return json({ comments });
+      }
+      if (action === 'quizStats') {
+        const quizType = String(url.searchParams.get('type') || '').trim();
+        if (!quizStatTypes.has(quizType)) return json({ error: '无效统计类型' }, 400);
+        const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(cleanTargetId).filter(Boolean))].slice(0, 60);
+        const stats = await computeQuizStats(quizType, ids);
+        return json({ stats });
+      }
 
       if (!user) return json({ error: '请先登录' }, 401);
 
@@ -249,7 +431,7 @@ export default async function handler(request) {
       }
       if (action === 'mine') {
         const recentCutoff = new Date(Date.now() - 14 * 86400000).toISOString();
-        const [listings, events, myEvents, unreadRow, adminFlag] = await Promise.all([
+        const [listings, events, myEvents, unreadRow, adminFlag, profileRes, interactRes] = await Promise.all([
           sql('SELECT * FROM delft_listings WHERE owner_id=? ORDER BY created_at DESC LIMIT 100', [user]),
           sql('SELECT id FROM delft_events WHERE host_id=? AND cancelled=0 ORDER BY starts_at DESC LIMIT 50', [user]),
           sql(`SELECT e.*,
@@ -263,11 +445,42 @@ export default async function handler(request) {
             ORDER BY e.starts_at DESC LIMIT 50`, [user, user, user, user, recentCutoff]),
           sql('SELECT COUNT(*) AS n FROM delft_messages WHERE receiver_id=? AND read_at IS NULL', [user]),
           isAdminUser(user),
+          sql('SELECT nickname, home_city, deal_count FROM users WHERE id=?', [user]),
+          sql(`SELECT c.id, c.target_type, c.target_id, c.author_name, c.author_city, c.content, c.created_at, c.reply_to_user_id,
+              l.title AS listing_title, e.title AS event_title
+            FROM delft_comments c
+            LEFT JOIN delft_listings l ON c.target_type='listing_q' AND l.id=c.target_id
+            LEFT JOIN delft_events e ON c.target_type='event_q' AND e.id=c.target_id
+            WHERE c.deleted=0 AND c.user_id != ?
+              AND (
+                c.reply_to_user_id = ?
+                OR (c.target_type='listing_q' AND l.owner_id = ?)
+                OR (c.target_type='event_q' AND e.host_id = ?)
+              )
+            ORDER BY c.created_at DESC LIMIT 25`, [user, user, user, user]),
         ]);
+        const pRow = profileRes.rows[0] || {};
         return json({
+          profile: {
+            nickname: pRow.nickname || '',
+            homeCity: pRow.home_city || '',
+            homeCityLabel: pRow.home_city ? (profileCityLabels[pRow.home_city] || pRow.home_city) : '',
+            dealCount: Number(pRow.deal_count || 0),
+          },
           listings: listings.rows.map(listingView),
           hostedEventIds: events.rows.map(e => e.id),
           myEvents: myEvents.rows.map(eventView),
+          interactions: interactRes.rows.map(r => ({
+            id: r.id,
+            targetType: r.target_type,
+            targetId: r.target_id,
+            targetTitle: r.listing_title || r.event_title || '',
+            isReply: r.reply_to_user_id === user,
+            authorName: r.author_name,
+            authorCity: r.author_city ? (profileCityLabels[r.author_city] || r.author_city) : '',
+            content: r.content,
+            createdAt: r.created_at,
+          })),
           unreadCount: Number(unreadRow.rows[0]?.n || 0),
           isAdmin: adminFlag,
         });
@@ -291,10 +504,12 @@ export default async function handler(request) {
           sql('SELECT day, source, event, hits FROM delft_sources WHERE day>=? ORDER BY day DESC', [sinceDay]),
           sql(`SELECT r.id, r.reporter_id, r.target_type, r.target_id, r.reason, r.detail, r.created_at, COALESCE(r.status,'open') AS status,
             l.title AS listing_title, l.owner_id AS listing_owner,
-            e.title AS event_title, e.host_id AS event_owner
+            e.title AS event_title, e.host_id AS event_owner,
+            c.content AS comment_content, c.user_id AS comment_owner
             FROM delft_reports r
             LEFT JOIN delft_listings l ON r.target_type='listing' AND l.id=r.target_id
             LEFT JOIN delft_events e ON r.target_type='event' AND e.id=r.target_id
+            LEFT JOIN delft_comments c ON r.target_type='comment' AND c.id=r.target_id
             ORDER BY CASE WHEN COALESCE(r.status,'open')='open' THEN 0 ELSE 1 END, r.created_at DESC LIMIT 30`),
           sql('SELECT id, user_id, contact, category, content, page, created_at FROM delft_feedback ORDER BY created_at DESC LIMIT 30'),
           sql('SELECT id, owner_id, seller_name, title, city, updated_at, items_json FROM delft_listings ORDER BY updated_at DESC LIMIT 15'),
@@ -326,8 +541,8 @@ export default async function handler(request) {
             detail: r.detail,
             status: r.status || 'open',
             createdAt: r.created_at,
-            targetTitle: r.listing_title || r.event_title || '',
-            targetOwnerId: r.listing_owner || r.event_owner || '',
+            targetTitle: r.listing_title || r.event_title || (r.comment_content ? `评论：${String(r.comment_content).slice(0, 60)}` : ''),
+            targetOwnerId: r.listing_owner || r.event_owner || r.comment_owner || '',
           })),
           feedback: feedbackRows.rows.map(f => ({
             id: f.id,
@@ -404,12 +619,16 @@ export default async function handler(request) {
           }
           return `买家 #${String(otherId || '').slice(0, 4)}`;
         };
-        const results = await sql(`SELECT m.id, m.listing_id, m.sender_id, m.receiver_id, m.content, m.created_at, m.read_at,
-          l.title AS listing_title, l.owner_id, l.seller_name, u.verified_email AS other_email
-          FROM delft_messages m
-          JOIN delft_listings l ON l.id=m.listing_id
-          LEFT JOIN users u ON u.id=(CASE WHEN m.sender_id=? THEN m.receiver_id ELSE m.sender_id END)
-          WHERE m.sender_id=? OR m.receiver_id=? ORDER BY m.created_at DESC LIMIT 100`, [user, user, user]);
+        const [results, dealsRes] = await Promise.all([
+          sql(`SELECT m.id, m.listing_id, m.sender_id, m.receiver_id, m.content, m.created_at, m.read_at,
+            l.title AS listing_title, l.owner_id, l.seller_name, u.verified_email AS other_email
+            FROM delft_messages m
+            JOIN delft_listings l ON l.id=m.listing_id
+            LEFT JOIN users u ON u.id=(CASE WHEN m.sender_id=? THEN m.receiver_id ELSE m.sender_id END)
+            WHERE m.sender_id=? OR m.receiver_id=? ORDER BY m.created_at DESC LIMIT 100`, [user, user, user]),
+          sql("SELECT target_id FROM delft_reactions WHERE target_type='listing_deal' AND kind='confirm' AND actor_key=?", [`u:${user}`]),
+        ]);
+        const confirmedListings = new Set(dealsRes.rows.map(r => String(r.target_id)));
         const messages = results.rows.map(m => {
           const otherId = m.sender_id === user ? m.receiver_id : m.sender_id;
           const otherLabel = otherId === m.owner_id
@@ -419,6 +638,8 @@ export default async function handler(request) {
             id: m.id,
             listingId: m.listing_id,
             listingTitle: m.listing_title,
+            ownerIsMe: m.owner_id === user,
+            dealConfirmed: confirmedListings.has(String(m.listing_id)),
             fromMe: m.sender_id === user,
             otherId,
             otherLabel,
@@ -447,14 +668,16 @@ export default async function handler(request) {
         catch { return json({ draft: null }); }
       }
       if (action === 'exportMyData') {
-        const [profile, listings, hostedEvents, rsvps, messages, eventMessages, study] = await Promise.all([
-          sql('SELECT id, verified_email, deal_count FROM users WHERE id=?', [user]),
+        const [profile, listings, hostedEvents, rsvps, messages, eventMessages, study, comments, reactions] = await Promise.all([
+          sql('SELECT id, verified_email, nickname, home_city, deal_count FROM users WHERE id=?', [user]),
           sql('SELECT * FROM delft_listings WHERE owner_id=? ORDER BY created_at DESC', [user]),
           sql('SELECT * FROM delft_events WHERE host_id=? ORDER BY created_at DESC', [user]),
           sql('SELECT * FROM delft_rsvps WHERE user_id=? ORDER BY created_at DESC', [user]),
           sql('SELECT * FROM delft_messages WHERE sender_id=? OR receiver_id=? ORDER BY created_at DESC', [user, user]),
           sql('SELECT * FROM delft_event_messages WHERE user_id=? ORDER BY created_at DESC', [user]),
           sql('SELECT study_json, prep_json, updated_at FROM delft_study_progress WHERE user_id=?', [user]),
+          sql('SELECT id, target_type, target_id, reply_to_name, content, created_at FROM delft_comments WHERE user_id=? AND deleted=0 ORDER BY created_at DESC', [user]),
+          sql('SELECT target_type, target_id, kind, created_at FROM delft_reactions WHERE user_id=? ORDER BY created_at DESC', [user]),
         ]);
         return json({
           exportedAt: new Date().toISOString(),
@@ -464,6 +687,8 @@ export default async function handler(request) {
           rsvps: rsvps.rows,
           messages: messages.rows,
           eventMessages: eventMessages.rows,
+          comments: comments.rows,
+          reactions: reactions.rows,
           studyProgress: study.rows[0] || null,
         });
       }
@@ -473,13 +698,74 @@ export default async function handler(request) {
     if (request.method !== 'POST') return json({ error: '不支持的方法' }, 405);
 
     // Public POST endpoints (rate-limited, accessible before sign-in)
-    if (action === 'track' || action === 'submitFeedback' || action === 'reportContent') {
+    if (action === 'track' || action === 'submitFeedback' || action === 'reportContent' || action === 'toggleReaction' || action === 'recordQuizStat') {
       let publicBody;
       try { publicBody = await request.json(); } catch { return json({ error: '请求内容不是有效 JSON' }, 400); }
       if (!publicBody || typeof publicBody !== 'object' || Array.isArray(publicBody)) {
         return json({ error: '请求内容格式有误' }, 400);
       }
       const nowIso = new Date().toISOString();
+      if (action === 'toggleReaction') {
+        const targetType = String(publicBody.targetType || '').trim();
+        const targetId = cleanTargetId(publicBody.targetId);
+        const kind = String(publicBody.kind || '').trim();
+        const allowed = reactionRules[targetType];
+        if (!allowed || !allowed.has(kind) || !targetId) {
+          return json({ error: '无效的互动目标或类型' }, 400);
+        }
+        const actorKey = resolveActorKey(user, publicBody.clientId);
+        if (!actorKey) return json({ error: '缺少访客标识，请刷新重试' }, 400);
+        if (!(await checkPublicQuota(request, 'react', 240))) {
+          return json({ error: '操作过于频繁，请稍后再试' }, 429);
+        }
+        const forceOn = publicBody.force === true;
+        const forceOff = publicBody.force === false;
+        const existed = (await sql(
+          'SELECT 1 FROM delft_reactions WHERE target_type=? AND target_id=? AND kind=? AND actor_key=?',
+          [targetType, targetId, kind, actorKey]
+        )).rows.length > 0;
+        let active = existed;
+        if (existed && !forceOn) {
+          await sql(
+            'DELETE FROM delft_reactions WHERE target_type=? AND target_id=? AND kind=? AND actor_key=?',
+            [targetType, targetId, kind, actorKey]
+          );
+          active = false;
+        } else if (!existed && !forceOff) {
+          await sql(
+            'INSERT OR IGNORE INTO delft_reactions(target_type,target_id,kind,actor_key,user_id,created_at) VALUES(?,?,?,?,?,?)',
+            [targetType, targetId, kind, actorKey, user || '', nowIso]
+          );
+          active = true;
+        }
+        const row = (await sql(
+          'SELECT COUNT(*) AS n FROM delft_reactions WHERE target_type=? AND target_id=? AND kind=?',
+          [targetType, targetId, kind]
+        )).rows[0];
+        return json({ ok: true, active, count: Number(row?.n || 0) });
+      }
+      if (action === 'recordQuizStat') {
+        const quizType = String(publicBody.quizType || '').trim();
+        const itemId = cleanTargetId(publicBody.itemId);
+        const isCorrect = publicBody.isCorrect ? 1 : 0;
+        const rawChoice = Number(publicBody.choice);
+        const choice = Number.isInteger(rawChoice) && rawChoice >= 0 && rawChoice <= 10 ? rawChoice : -1;
+        if (!quizStatTypes.has(quizType) || !itemId) return json({ error: '无效答题参数' }, 400);
+        const actorKey = resolveActorKey(user, publicBody.clientId);
+        if (!actorKey) return json({ error: '缺少访客标识' }, 400);
+        if (!(await checkPublicQuota(request, 'quiz_stat', 300))) {
+          const stats = await computeQuizStats(quizType, [itemId]);
+          return json({ ok: true, stat: stats[itemId] || null });
+        }
+        await sql(
+          `INSERT INTO delft_quiz_stats(quiz_type,item_id,actor_key,is_correct,choice,updated_at)
+           VALUES(?,?,?,?,?,?)
+           ON CONFLICT(quiz_type,item_id,actor_key) DO UPDATE SET is_correct=excluded.is_correct, choice=excluded.choice, updated_at=excluded.updated_at`,
+          [quizType, itemId, actorKey, isCorrect, choice, nowIso]
+        );
+        const stats = await computeQuizStats(quizType, [itemId]);
+        return json({ ok: true, stat: stats[itemId] || null });
+      }
       if (action === 'track') {
         const ev = String(publicBody.event || '').trim();
         if (!funnelEvents.has(ev)) return json({ error: '未知统计事件' }, 400);
@@ -600,6 +886,13 @@ export default async function handler(request) {
         await sql("UPDATE delft_reports SET status='resolved' WHERE id=?", [reportId]);
         return json({ ok: true });
       }
+      if (op === 'deleteComment') {
+        const commentId = clipped(body.commentId, 80);
+        if (!commentId) return json({ error: '缺少 commentId' }, 400);
+        await sql('UPDATE delft_comments SET deleted=1 WHERE id=?', [commentId]);
+        await sql("UPDATE delft_reports SET status='resolved' WHERE target_type='comment' AND target_id=?", [commentId]);
+        return json({ ok: true });
+      }
       if (op === 'banUser') {
         const targetUserId = clipped(body.userId, 90);
         const reason = clipped(body.reason, 200) || '违反社区安全规则';
@@ -610,6 +903,7 @@ export default async function handler(request) {
           'INSERT INTO delft_banned_users(user_id,email,reason,created_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email, reason=excluded.reason',
           [targetUserId, email, reason, now]
         );
+        await sql('UPDATE delft_comments SET deleted=1 WHERE user_id=?', [targetUserId]);
         const ownedPhotos = (await sql('SELECT items_json FROM delft_listings WHERE owner_id=?', [targetUserId])).rows.map(r => r.items_json);
         await sql('DELETE FROM delft_messages WHERE listing_id IN (SELECT id FROM delft_listings WHERE owner_id=?)', [targetUserId]);
         await sql('DELETE FROM delft_listings WHERE owner_id=?', [targetUserId]);
@@ -1015,6 +1309,165 @@ export default async function handler(request) {
       await sql('DELETE FROM delft_cloud_drafts WHERE user_id=?', [user]);
       return json({ ok: true });
     }
+    if (action === 'updateProfile') {
+      const nick = clipped(body.nickname, 20);
+      const homeCity = String(body.homeCity || '').trim();
+      if (!profileCities.has(homeCity)) return json({ error: '请选择有效的常驻城市' }, 400);
+      await sql('UPDATE users SET nickname=?, home_city=? WHERE id=?', [nick, homeCity, user]);
+      const row = (await sql('SELECT nickname, home_city, deal_count FROM users WHERE id=?', [user])).rows[0] || {};
+      return json({
+        ok: true,
+        profile: {
+          nickname: row.nickname || '',
+          homeCity: row.home_city || '',
+          homeCityLabel: row.home_city ? (profileCityLabels[row.home_city] || row.home_city) : '',
+          dealCount: Number(row.deal_count || 0),
+        },
+      });
+    }
+    if (action === 'postComment') {
+      const targetType = String(body.targetType || '').trim();
+      const targetId = cleanTargetId(body.targetId);
+      const content = clipped(body.content, 300);
+      const replyToId = cleanTargetId(body.replyToId);
+      const targetLabel = clipped(body.targetLabel, 80);
+      if (!commentTypes.has(targetType) || !targetId) return json({ error: '无效的评论目标' }, 400);
+      if (!content || content.length < 2) return json({ error: '请至少输入 2 个字' }, 400);
+      const dailyCount = (await sql(
+        'SELECT COUNT(*) AS n FROM delft_comments WHERE user_id=? AND created_at>?',
+        [user, new Date(Date.now() - 86400000).toISOString()]
+      )).rows[0];
+      if (Number(dailyCount?.n) >= 40) return json({ error: '今日发言次数已达上限，明天再来聊聊吧' }, 429);
+
+      const uRow = (await sql('SELECT verified_email, nickname, home_city FROM users WHERE id=?', [user])).rows[0] || {};
+      const authorName = displayNameForUser(uRow, user);
+      const authorCity = profileCities.has(uRow.home_city) ? uRow.home_city : '';
+
+      let replyUserId = '';
+      let replyName = '';
+      if (replyToId) {
+        const parent = (await sql(
+          'SELECT user_id, author_name FROM delft_comments WHERE id=? AND target_type=? AND target_id=? AND deleted=0',
+          [replyToId, targetType, targetId]
+        )).rows[0];
+        if (parent) {
+          replyUserId = parent.user_id || '';
+          replyName = parent.author_name || '';
+        }
+      }
+
+      let ownerId = '';
+      let ownerTitle = targetLabel;
+      if (targetType === 'event_q') {
+        const ev = (await sql('SELECT host_id, title, cancelled FROM delft_events WHERE id=?', [targetId])).rows[0];
+        if (!ev) return json({ error: '搭子邀约不存在' }, 404);
+        if (Number(ev.cancelled)) return json({ error: '该邀约已取消' }, 400);
+        ownerId = ev.host_id;
+        ownerTitle = ev.title || ownerTitle;
+      } else if (targetType === 'listing_q') {
+        const l = (await sql('SELECT owner_id, title FROM delft_listings WHERE id=?', [targetId])).rows[0];
+        if (!l) return json({ error: '商品信息不存在' }, 404);
+        ownerId = l.owner_id;
+        ownerTitle = l.title || ownerTitle;
+      }
+
+      const id = crypto.randomUUID();
+      await sql(
+        `INSERT INTO delft_comments(id,target_type,target_id,user_id,author_name,author_city,reply_to_id,reply_to_user_id,reply_to_name,content,created_at,deleted)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,0)`,
+        [id, targetType, targetId, user, authorName, authorCity, replyToId, replyUserId, replyName, content, now]
+      );
+
+      // Polite deduped email alerts on direct replies or host/seller public Q&A
+      const ctaByType = {
+        news: '/news',
+        city_event: `/news?activity=${encodeURIComponent(targetId)}`,
+        event_q: `/events?event=${encodeURIComponent(targetId)}`,
+        listing_q: `/market?item=${encodeURIComponent(targetId)}`,
+        a2_note: '/dutch-a2',
+      };
+      const notified = new Set([user]);
+      if (replyUserId && !notified.has(replyUserId)) {
+        notified.add(replyUserId);
+        await sendTransactionalEmail({
+          toUserId: replyUserId,
+          dedupeKey: `cm-reply:${targetType}:${targetId}:${replyUserId}`,
+          cooldownMs: 600000,
+          subject: `【荷包回复】${authorName} 回复了你的留言`,
+          heading: `${authorName} 回复了你${ownerTitle ? `（${ownerTitle}）` : ''}`,
+          lines: [`「${content}」`],
+          ctaLabel: '前往查看回复',
+          ctaPath: ctaByType[targetType] || '/mine',
+        });
+      }
+      if (ownerId && !notified.has(ownerId)) {
+        notified.add(ownerId);
+        const kindLabel = targetType === 'event_q' ? '搭子公开提问' : '闲置公开问答';
+        await sendTransactionalEmail({
+          toUserId: ownerId,
+          dedupeKey: `cm-owner:${targetType}:${targetId}:${ownerId}`,
+          cooldownMs: 300000,
+          subject: `【${kindLabel}】${authorName} 在「${ownerTitle}」留言了`,
+          heading: `${authorName} 在你的「${ownerTitle}」下问了一句`,
+          lines: [`「${content}」`, '回复后所有浏览者都能看到，可减少重复私信。'],
+          ctaLabel: '去回复这条提问',
+          ctaPath: ctaByType[targetType] || '/mine',
+        });
+      }
+
+      return json({
+        ok: true,
+        comment: {
+          id,
+          authorName,
+          authorCity: authorCity ? (profileCityLabels[authorCity] || authorCity) : '',
+          isHost: Boolean(ownerId && ownerId === user),
+          replyToName: replyName,
+          content,
+          createdAt: now,
+          likes: 0,
+          liked: false,
+          canDelete: true,
+        },
+      }, 201);
+    }
+    if (action === 'deleteComment') {
+      const commentId = cleanTargetId(body.commentId);
+      if (!commentId) return json({ error: '缺少评论编号' }, 400);
+      const row = (await sql('SELECT user_id FROM delft_comments WHERE id=? AND deleted=0', [commentId])).rows[0];
+      if (!row) return json({ error: '评论不存在或已删除' }, 404);
+      if (row.user_id !== user && !(await isAdminUser(user))) {
+        return json({ error: '只能删除自己的评论' }, 403);
+      }
+      await sql('UPDATE delft_comments SET deleted=1 WHERE id=?', [commentId]);
+      return json({ ok: true });
+    }
+    if (action === 'confirmDeal') {
+      const listingId = clipped(body.listingId, 60);
+      if (!listingId) return json({ error: '缺少商品清单编号' }, 400);
+      const listing = (await sql('SELECT owner_id, title FROM delft_listings WHERE id=?', [listingId])).rows[0];
+      if (!listing) return json({ error: '商品清单不存在' }, 404);
+      if (listing.owner_id === user) return json({ error: '不能给自己确认成交' }, 400);
+      const exchanged = (await sql(
+        'SELECT 1 FROM delft_messages WHERE listing_id=? AND (sender_id=? OR receiver_id=?) LIMIT 1',
+        [listingId, user, user]
+      )).rows.length > 0;
+      if (!exchanged) return json({ error: '仅咨询过的买家可确认顺利面交' }, 403);
+      const actorKey = `u:${user}`;
+      const existed = (await sql(
+        "SELECT 1 FROM delft_reactions WHERE target_type='listing_deal' AND target_id=? AND kind='confirm' AND actor_key=?",
+        [listingId, actorKey]
+      )).rows.length > 0;
+      if (!existed) {
+        await sql(
+          "INSERT OR IGNORE INTO delft_reactions(target_type,target_id,kind,actor_key,user_id,created_at) VALUES('listing_deal',?,'confirm',?,?,?)",
+          [listingId, actorKey, user, now]
+        );
+        await sql('UPDATE users SET deal_count = COALESCE(deal_count, 0) + 1 WHERE id=?', [listing.owner_id]);
+      }
+      const sellerRow = (await sql('SELECT deal_count FROM users WHERE id=?', [listing.owner_id])).rows[0];
+      return json({ ok: true, dealCount: Number(sellerRow?.deal_count || 0) });
+    }
     if (action === 'deleteAccount') {
       if (body.confirm !== 'DELETE') {
         return json({ error: '请输入 DELETE 确认注销账号并删除全部数据' }, 400);
@@ -1042,6 +1495,9 @@ export default async function handler(request) {
       await sql('DELETE FROM delft_event_messages WHERE event_id IN (SELECT id FROM delft_events WHERE host_id=?) OR user_id=?', [user, user]);
       await sql('DELETE FROM delft_rsvps WHERE event_id IN (SELECT id FROM delft_events WHERE host_id=?) OR user_id=?', [user, user]);
       await sql('DELETE FROM delft_events WHERE host_id=?', [user]);
+      await sql('DELETE FROM delft_comments WHERE user_id=?', [user]);
+      await sql('DELETE FROM delft_reactions WHERE user_id=? OR actor_key=?', [user, `u:${user}`]);
+      await sql('DELETE FROM delft_quiz_stats WHERE actor_key=?', [`u:${user}`]);
       await sql('DELETE FROM delft_study_progress WHERE user_id=?', [user]);
       await sql('DELETE FROM delft_cloud_drafts WHERE user_id=?', [user]);
       await sql('DELETE FROM users WHERE id=?', [user]);

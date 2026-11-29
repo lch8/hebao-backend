@@ -40,6 +40,7 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'NS Reizigersinformatie',
     sourceUrl: 'https://www.ns.nl/abonnementen',
+    discussPromptZh: '你办过 NS Dal Voordeel 吗？分享下平峰通勤省钱心得',
   },
   {
     id: 'starter-huurtoeslag',
@@ -65,6 +66,7 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'Rijksoverheid · Huurtoeslag',
     sourceUrl: 'https://www.rijksoverheid.nl/onderwerpen/huurtoeslag',
+    discussPromptZh: '申请房补时踩过哪些坑？或者有核对收入的小技巧吗？',
   },
   {
     id: 'starter-knmi-weer',
@@ -90,6 +92,7 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'KNMI Weerwaarschuwingen',
     sourceUrl: 'https://www.knmi.nl/nederland-nu/weer/waarschuwingen',
+    discussPromptZh: '大风大雨天骑车有什么必备装备或防风心得？',
   },
   {
     id: 'starter-huisarts-zorg',
@@ -115,6 +118,7 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'Rijksoverheid · Zorgverzekering',
     sourceUrl: 'https://www.rijksoverheid.nl/onderwerpen/zorgverzekering',
+    discussPromptZh: '你在荷兰注册家庭医生顺利吗？聊聊看诊体验',
   },
   {
     id: 'starter-ovpay-fiets',
@@ -140,6 +144,7 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'OVpay · Reizen met je betaalpas',
     sourceUrl: 'https://www.ovpay.nl/',
+    discussPromptZh: '你平时用手机刷 OVpay 还是实体 OV 卡？租过 OV-fiets 吗？',
   },
   {
     id: 'starter-afval-statiegeld',
@@ -165,6 +170,7 @@ export const STARTER_NEWS_ITEMS = [
     },
     sourceName: 'Milieu Centraal · Statiegeld',
     sourceUrl: 'https://www.milieucentraal.nl/minder-afval/afval-scheiden/',
+    discussPromptZh: '你攒满空瓶罐去超市退押金，最多一次退过多少钱？',
   },
 ];
 
@@ -287,6 +293,7 @@ function sanitizeNewsItems(rawList, candidates, day) {
         }
       : null;
 
+    const discussPromptZh = String(entry.discussPromptZh || '').trim().slice(0, 60);
     if (!titleNl || !titleZh || bodyNl.length < 40 || !bodyZh || vocab.length < 2 || !question) continue;
     usedCandidates.add(idx);
     out.push({
@@ -302,6 +309,7 @@ function sanitizeNewsItems(rawList, candidates, day) {
       question,
       sourceName: cand.sourceName,
       sourceUrl: cand.link,
+      ...(discussPromptZh ? { discussPromptZh } : {}),
       ...(cand.publishedAt ? { publishedAt: cand.publishedAt } : {}),
     });
     if (out.length >= DAILY_NEWS_COUNT) break;
@@ -433,7 +441,8 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
         "options": ["选项A（荷语）", "选项B（荷语）", "选项C（荷语）"],
         "answer": 0,
         "whyZh": "1句中文答案解析"
-      }
+      },
+      "discussPromptZh": "1句贴近在荷生活的轻松互动问题（28字以内，供评论区引导）"
     }
   ]
 }

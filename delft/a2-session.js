@@ -1,6 +1,10 @@
 import {escapeHtml as esc} from './activity-view.js';
 import {A2_GUIDE as GUIDE} from './a2-guide.js';
 import {BANK, MOCK_FORMS, MOCK_MINUTES, activeMistakes, attempted, productive, readiness, summarize} from './a2-progress.js';
+import {
+  ICON_CHAT, fetchEngagementBatch, getCachedEngagement,
+  recordQuizStat, getCachedQuizStat, formatQuizStatHint, mountCommentThread,
+} from './engage.js';
 
 const act = (key,text,style='outline-btn') => `<button type="button" class="${style}" data-a2-act="${key}">${esc(text)}</button>`;
 const textLink = (url,label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
@@ -48,6 +52,7 @@ function renderAiGradeCard(grade, qid = '', canShare = false) {
 
 export function createExamSession(root, ledger, hooks, storage) {
   let run=null, timer=null, epoch=0, recording=null, recTicker=null, saveDraftTimer=null, playbackRate=1;
+  const openNotes = new Set();
   const by = id => root.querySelector('#'+id);
   const current = () => run.items[run.index];
   const itemSubject = item => item?._subject || run.subject;
@@ -256,12 +261,53 @@ export function createExamSession(root, ledger, hooks, storage) {
     if (response.aiGrade) return renderAiGradeCard(response.aiGrade, item.id, Boolean(hooks.onSharePoster));
     return `<div class="ai-grade-trigger"><button type="button" class="primary-btn" data-a2-act="ai-grade" data-qid="${esc(item.id)}" ${response.grading?'disabled':''}>${response.grading?'✦ AI 正在按 DUO A2 标准批改…':'✦ AI 按 DUO A2 要点批改'}</button>${response.aiError?`<span class="ai-grade-err">${esc(response.aiError)}</span>`:'<span class="a2-meta">检查 3 条得分要点、词序与语法，并给出 A2 水平改写</span>'}</div>`;
   }
+  function mountQuestionNotes(item) {
+    const slot = root.querySelector(`[data-a2-notes-slot="${CSS.escape(item.id)}"]`);
+    if (!slot) return;
+    mountCommentThread(slot, {
+      targetType: 'a2_note',
+      targetId: item.id,
+      engagementType: 'a2_q',
+      targetLabel: `A2 题目 ${item.id}`,
+      emptyText: '还没有考友笔记，分享你的记忆口诀或踩坑提醒吧',
+      placeholder: '写一句记忆口诀或解题心得…',
+      submitLabel: '分享笔记',
+      variant: 'compact',
+      requireAuth: hooks.requireAuth,
+      onReport: hooks.onReport,
+      toast: hooks.toast,
+      onCountChange: count => {
+        const btn = root.querySelector(`[data-a2-act="toggle-notes"][data-qid="${CSS.escape(item.id)}"]`);
+        if (btn) btn.innerHTML = `${ICON_CHAT}<span>考友笔记${count > 0 ? ` (${count})` : ''}</span>`;
+      },
+    });
+  }
+  function answerUtilityBar(item) {
+    const noteCount = Number(getCachedEngagement('a2_q', item.id).comments || 0);
+    const notesOpen = openNotes.has(item.id);
+    return `<div class="a2-answer-tools">
+      <button type="button" class="text-btn a2-notes-toggle ${notesOpen ? 'active' : ''}" data-a2-act="toggle-notes" data-qid="${esc(item.id)}" aria-expanded="${notesOpen}">${ICON_CHAT}<span>考友笔记${noteCount > 0 ? ` (${noteCount})` : ''}</span></button>
+      <button type="button" class="text-btn a2-q-feedback" data-a2-act="q-feedback" data-qid="${esc(item.id)}">反馈题目问题</button>
+    </div>
+    ${notesOpen ? `<div class="a2-notes-slot" data-a2-notes-slot="${esc(item.id)}"></div>` : ''}`;
+  }
   function explanation(item,response) {
+    const subj = itemSubject(item);
     if(item.options) {
+      const statHint = formatQuizStatHint(getCachedQuizStat('a2_q', item.id), {
+        userChoice: response.choice,
+        userCorrect: response.choice === item.answer && !response.transcript,
+        noun: '考友',
+      });
       return `<p><strong>参考答案</strong> ${nl(item.options[item.answer])}</p><p>${esc(item.why)}</p>
-      ${item.source?textLink(item.source,'核对这项社会知识'):''}`;
+      ${statHint ? `<p class="a2-q-stat" id="a2QStat">${esc(statHint)}</p>` : '<p class="a2-q-stat" id="a2QStat" hidden></p>'}
+      ${item.source?textLink(item.source,'核对这项社会知识'):''}
+      ${answerUtilityBar(item)}`;
     }
-    return `${aiGradeBlock(item,response)}<p class="a2-model-head"><strong>参考表达</strong></p><p lang="nl" class="a2-model">${esc(item.model)}</p>${selfChecks(item,response)}`;
+    const buddyNudge = (subj === 'speak' || subj === 'write') && hooks.onOpenStudyBuddy
+      ? `<div class="a2-buddy-nudge"><div><strong>找同月考友 15 分钟线上对练？</strong><span>模拟口语问答或互相看作文，比一个人刷更有动力</span></div><button type="button" class="outline-btn" data-a2-act="study-buddy" data-subj="${esc(subj)}">约 A2 备考搭子 →</button></div>`
+      : '';
+    return `${aiGradeBlock(item,response)}<p class="a2-model-head"><strong>参考表达</strong></p><p lang="nl" class="a2-model">${esc(item.model)}</p>${selfChecks(item,response)}${buddyNudge}${answerUtilityBar(item)}`;
   }
   function refreshControls() {
     if(!run||run.finished||!hooks.isVisible())return;
@@ -365,6 +411,14 @@ export function createExamSession(root, ledger, hooks, storage) {
       <div class="a2-taskfoot">${!mock()?act('end-practice',isMistakes()?'提前结束复习':'提前结算本轮','text-btn'):act('submit-now','提前交卷','text-btn')}</div></div>`;
     if(subj==='listen') bindAudioPlayer(run, item, r);
     refreshControls();
+    if (!mock() && r.locked) {
+      if (openNotes.has(item.id)) mountQuestionNotes(item);
+      fetchEngagementBatch('a2_q', [item.id]).then(() => {
+        const count = Number(getCachedEngagement('a2_q', item.id).comments || 0);
+        const btn = root.querySelector(`[data-a2-act="toggle-notes"][data-qid="${CSS.escape(item.id)}"]`);
+        if (btn && count > 0) btn.innerHTML = `${ICON_CHAT}<span>考友笔记 (${count})</span>`;
+      });
+    }
     if (scrollToAnswer) {
       by('a2AnswerBox')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -382,6 +436,14 @@ export function createExamSession(root, ledger, hooks, storage) {
       }
       saveRunDraft();
       render('', true);
+      if (item.options) {
+        const ok = r.choice === item.answer && !r.transcript;
+        recordQuizStat('a2_q', item.id, ok, r.choice).then(stat => {
+          const text = formatQuizStatHint(stat, { userChoice: r.choice, userCorrect: ok, noun: '考友' });
+          const el = by('a2QStat');
+          if (el && text) { el.textContent = text; el.hidden = false; }
+        });
+      }
       return;
     }
     if(run.index+1<run.items.length)changeItem(run.index+1);
@@ -608,6 +670,30 @@ export function createExamSession(root, ledger, hooks, storage) {
     if(!run.finished&&tick())return;
     if(a==='ai-grade'){runAiGrade(b.dataset.qid);return;}
     if(a==='speak-prompt'){speakPrompt();return;}
+    if(a==='toggle-notes'){
+      const qid = b.dataset.qid;
+      if (!qid) return;
+      if (openNotes.has(qid)) openNotes.delete(qid);
+      else openNotes.add(qid);
+      render();
+      if (openNotes.has(qid)) {
+        root.querySelector(`[data-a2-notes-slot="${CSS.escape(qid)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      return;
+    }
+    if(a==='q-feedback'){
+      const item = run.items.find(q => q.id === b.dataset.qid) || current();
+      hooks.onFeedbackQuestion?.({
+        id: item?.id || b.dataset.qid || '',
+        prompt: item?.prompt || '',
+        subject: GUIDE[itemSubject(item)]?.zh || run.subject,
+      });
+      return;
+    }
+    if(a==='study-buddy'){
+      hooks.onOpenStudyBuddy?.(b.dataset.subj || run.subject);
+      return;
+    }
     if(a==='share-ai-grade'&&hooks.onSharePoster){
       const item=run.items.find(q=>q.id===b.dataset.qid);
       const grade=item&&run.answers[item.id]?.aiGrade;

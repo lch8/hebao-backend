@@ -633,3 +633,110 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
   delete process.env.GEMINI_API_KEY;
   mock.mockExternal(null);
 });
+
+test('universal engagement supports guest likes, profile-tagged comments/replies, A2 notes ranking, and quiz stats',async()=>{
+  // Ensure test users exist in users table
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified) VALUES('eng_u1','u1@tudelft.nl',1)").run();
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified) VALUES('eng_u2','u2@uva.nl',1)").run();
+
+  // Guest can toggle news like and city_event want without login
+  const gLike=await ask('toggleReaction','POST',{targetType:'news',targetId:'starter-ns-spits',kind:'like',clientId:'guest_client_001'});
+  assert.equal(gLike.status,200);
+  assert.equal(gLike.data.active,true);
+  assert.equal(gLike.data.count,1);
+
+  const gWant=await ask('toggleReaction','POST',{targetType:'city_event',targetId:'delft-market-1',kind:'want',clientId:'guest_client_001'});
+  assert.equal(gWant.status,200);
+  assert.equal(gWant.data.count,1);
+
+  // Batch engagement lookup reflects guest's own active reaction
+  const batch=await ask('engagement','GET',undefined,undefined,{type:'news',ids:'starter-ns-spits,starter-huurtoeslag',clientId:'guest_client_001'});
+  assert.equal(batch.status,200);
+  assert.equal(batch.data.counts['starter-ns-spits'].reactions.like,1);
+  assert.deepEqual(batch.data.counts['starter-ns-spits'].mine,['like']);
+
+  // Profile nickname & city update applies to posted comments
+  const prof=await ask('updateProfile','POST',{nickname:'代村小荷',homeCity:'delft'},'eng_u1');
+  assert.equal(prof.status,200);
+  assert.equal(prof.data.profile.nickname,'代村小荷');
+  assert.equal(prof.data.profile.homeCityLabel,'Delft');
+
+  // Guests cannot post comments; logged-in users can comment and reply
+  const guestComment=await ask('postComment','POST',{targetType:'news',targetId:'starter-ns-spits',content:'测试匿名评论'});
+  assert.equal(guestComment.status,401);
+
+  const c1=await ask('postComment','POST',{targetType:'news',targetId:'starter-ns-spits',content:'Dal Voordeel 周末超划算！'},'eng_u1');
+  assert.equal(c1.status,201);
+  assert.equal(c1.data.comment.authorName,'代村小荷');
+  assert.equal(c1.data.comment.authorCity,'Delft');
+
+  const c2=await ask('postComment','POST',{targetType:'news',targetId:'starter-ns-spits',content:'同感，坐一次阿姆斯特丹就回本了',replyToId:c1.data.comment.id},'eng_u2');
+  assert.equal(c2.status,201);
+  assert.equal(c2.data.comment.replyToName,'代村小荷');
+
+  // Mine interactions surfaces reply for eng_u1
+  const mine1=await ask('mine','GET',undefined,'eng_u1');
+  assert.equal(mine1.status,200);
+  assert.equal(mine1.data.profile.nickname,'代村小荷');
+  assert.ok(mine1.data.interactions.some(x=>x.id===c2.data.comment.id&&x.isReply===true));
+
+  // A2 notes sort by likes DESC
+  const n1=await ask('postComment','POST',{targetType:'a2_note',targetId:'knm-p-1',content:'笔记一：记住关键词'},'eng_u1');
+  const n2=await ask('postComment','POST',{targetType:'a2_note',targetId:'knm-p-1',content:'笔记二：更好记的口诀'},'eng_u2');
+  await ask('toggleReaction','POST',{targetType:'comment',targetId:n2.data.comment.id,kind:'like',clientId:'guest_client_001'});
+  const notes=(await ask('comments','GET',undefined,undefined,{type:'a2_note',targetId:'knm-p-1',clientId:'guest_client_001'})).data.comments;
+  assert.equal(notes[0].id,n2.data.comment.id);
+  assert.equal(notes[0].likes,1);
+  assert.equal(notes[0].liked,true);
+
+  // Quiz stats aggregate anonymously
+  await ask('recordQuizStat','POST',{quizType:'a2_q',itemId:'read-p-1',isCorrect:true,choice:0,clientId:'guest_stat_001'});
+  await ask('recordQuizStat','POST',{quizType:'a2_q',itemId:'read-p-1',isCorrect:true,choice:0,clientId:'guest_stat_002'});
+  const s3=await ask('recordQuizStat','POST',{quizType:'a2_q',itemId:'read-p-1',isCorrect:false,choice:2,clientId:'guest_stat_003'});
+  assert.equal(s3.status,200);
+  assert.equal(s3.data.stat.total,3);
+  assert.equal(s3.data.stat.correctPct,67);
+  assert.equal(s3.data.stat.topWrongChoice,2);
+
+  // Author can delete own comment; others cannot
+  assert.equal((await ask('deleteComment','POST',{commentId:c1.data.comment.id},'eng_u2')).status,403);
+  assert.equal((await ask('deleteComment','POST',{commentId:c1.data.comment.id},'eng_u1')).status,200);
+});
+
+test('public Q&A, buyer deal confirmation trust count, and comment moderation work end-to-end',async()=>{
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified) VALUES('seller_eng','seller_eng@tudelft.nl',1)").run();
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified) VALUES('buyer_eng','buyer_eng@tudelft.nl',1)").run();
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified) VALUES('other_eng','other_eng@tudelft.nl',1)").run();
+
+  const created=await ask('createListing','POST',draft({seller:'靠谱卖家',city:'delft'}),'seller_eng');
+  const lid=created.data.id;
+
+  // Public Q&A on listing marks seller replies with isHost: true
+  const q1=await ask('postComment','POST',{targetType:'listing_q',targetId:lid,content:'周末火车站可以面交吗？'},'buyer_eng');
+  assert.equal(q1.status,201);
+  assert.equal(q1.data.comment.isHost,false);
+  const a1=await ask('postComment','POST',{targetType:'listing_q',targetId:lid,content:'可以的，周六下午有空',replyToId:q1.data.comment.id},'seller_eng');
+  assert.equal(a1.status,201);
+  assert.equal(a1.data.comment.isHost,true);
+
+  // Buyer who has not messaged yet cannot confirm deal; after DM can confirm once
+  assert.equal((await ask('confirmDeal','POST',{listingId:lid},'other_eng')).status,403);
+  assert.equal((await ask('sendMessage','POST',{listingId:lid,content:'我想买这张书桌'},'buyer_eng')).status,200);
+  const conf=await ask('confirmDeal','POST',{listingId:lid},'buyer_eng');
+  assert.equal(conf.status,200);
+  assert.equal(conf.data.dealCount,1);
+  // Second confirmation is idempotent (no double counting)
+  const conf2=await ask('confirmDeal','POST',{listingId:lid},'buyer_eng');
+  assert.equal(conf2.data.dealCount,1);
+
+  const detail=(await ask('listing','GET',undefined,undefined,{id:lid})).data.listing;
+  assert.equal(detail.sellerDealCount,1);
+
+  // Report comment + GDPR export includes comments
+  const rep=await ask('reportContent','POST',{targetType:'comment',targetId:q1.data.comment.id,reason:'骚扰或不当言论',detail:'测试举报'},'other_eng');
+  assert.equal(rep.status,200);
+
+  const exp=(await ask('exportMyData','GET',undefined,'buyer_eng')).data;
+  assert.ok(Array.isArray(exp.comments) && exp.comments.some(c=>c.id===q1.data.comment.id));
+});
+

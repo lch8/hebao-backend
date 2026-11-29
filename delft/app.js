@@ -13,10 +13,22 @@ import {
   activityLink, eventShareLink, listingShareLink, pageFromLocation, legalModalFromLocation,
   tabPath, SITE_TABS
 } from './site-config.js';
+import {
+  ICON_CHAT, ICON_SPARK,
+  fetchEngagementBatch, getCachedEngagement, toggleReaction,
+  formatRelativeTime, mountCommentThread,
+} from './engage.js';
 
 const $ = id => document.getElementById(id);
 const isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
 const FAVS_KEY = 'hebao_market_favs_v1';
+const HOME_CITY_KEY = 'hebao_home_city';
+const profileCityNames = {
+  ...cities,
+  leiden: 'Leiden',
+  groningen: 'Groningen',
+  other: '荷兰其他',
+};
 
 function loadFavorites() {
   try {
@@ -36,7 +48,9 @@ const itemGalleryUrls = item => {
 };
 
 const state = {
-  photos: [], listings: [], myListings: [], events: [], myEvents: [],
+  photos: [], listings: [], myListings: [], events: [], myEvents: [], interactions: [],
+  profile: { nickname: '', homeCity: localStorage.getItem(HOME_CITY_KEY) || '', dealCount: 0 },
+  openBuddyQa: new Set(),
   currentListing: null, currentProduct: null, currentEvent: null, coordEvent: null,
   editingEventId: null, reportTarget: null,
   publishedId: null, editingId: null, editVersion: null,
@@ -351,6 +365,29 @@ async function tab(name, { updateUrl = true } = {}) {
           dutchView = mountDutch($('dutchApp'), {
             isSignedIn: () => Boolean(token()),
             requestLogin: resume => requireAuth(resume),
+            requireAuth: resume => requireAuth(resume),
+            onReport: target => openReportModal(target),
+            toast: msg => toast(msg),
+            onFeedbackQuestion: q => {
+              $('feedbackCategory').value = '问题反馈';
+              $('feedbackContent').value = `[A2题库 ${q.id}${q.subject ? ` · ${q.subject}` : ''}] 题干：${String(q.prompt || '').slice(0, 60)}\n问题描述：`;
+              $('feedbackContact').value = localStorage.getItem('hebao_email') || '';
+              showModal('feedbackModal');
+              $('feedbackContent').focus();
+            },
+            onOpenStudyBuddy: subj => {
+              const label = subj === 'write' ? '写作互评' : '口语对练';
+              tab('events').then(() => openEventForm(null, {
+                mode: 'online',
+                scheduleType: 'flexible',
+                category: '荷语学习',
+                title: `DUO A2 ${label} 15 分钟线上互练搭子`,
+                scheduleNote: '晚间 20:00 后或周末（可商量）',
+                place: '微信语音 / Zoom',
+                capacity: 2,
+                tags: ['荷语A2', '长期搭子', '新手友好'],
+              }));
+            },
             loadCloudProgress: async () => (await api('studyProgress')).progress,
             saveCloudProgress: async payload => api('saveStudyProgress', 'POST', payload),
             loadDailyNews: async () => {
@@ -560,13 +597,30 @@ function refreshLoginUI() {
   if (!signedIn) updateUnreadBadges(0);
   if (signedIn) {
     const emailHint = email ? `（${esc(email)}）` : '';
-    const initial = esc((nickname() || email || '荷').trim().charAt(0).toUpperCase());
-    profile.innerHTML = `<span class="profile-avatar" aria-hidden="true">${initial}</span><p><strong>${esc(nickname() || '你好')}</strong> ${emailHint}</p><button id="logout" class="text-btn" type="button">退出登录</button>`;
+    const displayNick = state.profile.nickname || nickname() || '你好';
+    const cityLabel = state.profile.homeCity ? (profileCityNames[state.profile.homeCity] || state.profile.homeCity) : '';
+    const dealBadge = state.profile.dealCount > 0 ? `<span class="pill news-read-pill">✓ 已成交 ${state.profile.dealCount} 单</span>` : '';
+    const initial = esc((displayNick || email || '荷').trim().charAt(0).toUpperCase());
+    profile.innerHTML = `<span class="profile-avatar" aria-hidden="true">${initial}</span>
+      <div class="profile-meta">
+        <p><strong>${esc(displayNick)}</strong>${cityLabel ? ` <span class="pill gray">${esc(cityLabel)}</span>` : ''} ${dealBadge}</p>
+        ${emailHint ? `<small class="hint">${emailHint.slice(1, -1)}</small>` : ''}
+      </div>
+      <div class="profile-actions">
+        <button id="editProfileBtn" class="outline-btn" type="button">编辑名片</button>
+        <button id="logout" class="text-btn" type="button">退出登录</button>
+      </div>`;
   } else {
     profile.innerHTML = `<img class="profile-art" src="/delft/mine-hello.webp?v=20261128e" alt="" width="760" height="680" loading="lazy" /><div class="profile-copy"><h2>一个账号，管好在荷日常</h2><p>邮箱验证码免密登录，无需记密码</p><ul class="profile-perks"><li><strong>荷语同步</strong>新闻生词、A2 进度与错题云备份</li><li><strong>找搭子</strong>解锁线上房间 / 同城联络与留言</li><li><strong>闲置管理</strong>实时改价、标已售与生成海报</li><li><strong>私信提醒</strong>买家咨询即时邮件直达</li></ul><button id="mineLogin" class="primary-btn" type="button">邮箱验证码登录</button></div>`;
   }
   const trigger = $('mineLogin');
   if (trigger) trigger.onclick = openLogin;
+  $('editProfileBtn')?.addEventListener('click', () => {
+    $('profileNickname').value = state.profile.nickname || nickname() || '';
+    $('profileHomeCity').value = state.profile.homeCity || '';
+    showModal('profileModal');
+    $('profileNickname').focus();
+  });
   $('logout')?.addEventListener('click', async () => {
     if (state.saving) { toast('正在保存商品，请稍后退出'); return; }
     if (state.photos.length && state.dirty) {
@@ -578,7 +632,8 @@ function refreshLoginUI() {
       });
       if (!ok) return;
     }
-    ['hebao_token', 'hebao_logged_in', 'hebao_email'].forEach(k => localStorage.removeItem(k));
+    ['hebao_token', 'hebao_logged_in', 'hebao_email', HOME_CITY_KEY].forEach(k => localStorage.removeItem(k));
+    state.profile = { nickname: '', homeCity: '', dealCount: 0 };
     resetDraft();
     refreshLoginUI();
     dutchView?.syncCloud?.();
@@ -586,6 +641,34 @@ function refreshLoginUI() {
     toast('已退出登录');
   });
 }
+
+$('profileForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!requireAuth()) return;
+  const btn = $('saveProfileBtn');
+  setBusy(btn, true, '保存中…');
+  try {
+    const nick = $('profileNickname').value.trim();
+    const homeCity = $('profileHomeCity').value;
+    const res = await api('updateProfile', 'POST', { nickname: nick, homeCity });
+    if (res.profile) {
+      state.profile = {
+        nickname: res.profile.nickname || '',
+        homeCity: res.profile.homeCity || '',
+        dealCount: Number(res.profile.dealCount || 0),
+      };
+      if (state.profile.nickname) localStorage.setItem('delft_nickname', state.profile.nickname);
+      localStorage.setItem(HOME_CITY_KEY, state.profile.homeCity);
+    }
+    hideModal('profileModal');
+    refreshLoginUI();
+    toast('社区名片已更新');
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    setBusy(btn, false);
+  }
+});
 
 function syncLoginButtonPriority(codeReady = false) {
   const sendBtn = $('sendCode');
@@ -1476,6 +1559,11 @@ async function loadListings() {
     if (request !== marketRequest) return;
     state.listings = result.listings || [];
     renderMarket();
+    if (state.listings.length) {
+      fetchEngagementBatch('listing', state.listings.map(l => l.id)).then(() => {
+        if (request === marketRequest) renderMarket();
+      });
+    }
   } catch {
     if (request === marketRequest) {
       $('marketSummary').textContent = '商品加载失败';
@@ -1586,9 +1674,12 @@ function renderMarket() {
     const cover = gallery[0] || '';
     const fKey = favoriteKey(l.id, item.id);
     const isFav = state.favorites.has(fKey);
+    const eng = l.isDemo ? null : getCachedEngagement('listing', l.id);
+    const wantCount = eng ? Number(eng.reactions?.want || 0) : 0;
+    const dealBadge = !l.isDemo && l.sellerDealCount > 0 ? `<b class="deal-trust-tag" title="买家确认顺利面交次数">✓${l.sellerDealCount}单</b>` : '';
     return `<article class="listing-card" role="button" tabindex="0" data-listing="${esc(l.id)}" data-product="${esc(item.id)}" aria-label="${esc(item.name)}，${esc(priceLabel(item))}，${esc(cityTag)} ${esc(l.pickup)}">
-      <div class="listing-media">${cover ? `<img loading="lazy" class="listing-photo" src="${esc(cover)}" alt="${esc(item.name)}" />` : '<div class="listing-photo image-fallback" aria-hidden="true"><svg viewBox="0 0 80 80"><path d="m15 22 25-12 25 12v35L40 70 15 57Z M15 22l25 13 25-13 M40 35v35 M28 16l25 13v15"/></svg></div>'}${gallery.length > 1 ? `<span class="photo-count-badge" aria-label="共 ${gallery.length} 张照片">${gallery.length} 图</span>` : ''}<button type="button" class="fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}" aria-label="${isFav ? '取消收藏' : '收藏'} ${esc(item.name)}" title="${isFav ? '已收藏' : '收藏'}">${isFav ? '★' : '☆'}</button></div>
-      <div class="listing-details"><div class="product-price ${price === null ? 'negotiable' : ''}">${esc(priceLabel(item))}</div><h2>${esc(item.name)}</h2><p class="product-condition">${esc(item.condition || item.category || '其他')}</p><div class="listing-bottom"><span>${showCityTag ? `<b class="city-badge">${esc(cityTag)}</b>` : ''}${esc(l.pickup)}</span><span>${esc(l.seller)}</span></div></div></article>`;
+      <div class="listing-media">${cover ? `<img loading="lazy" class="listing-photo" src="${esc(cover)}" alt="${esc(item.name)}" />` : '<div class="listing-photo image-fallback" aria-hidden="true"><svg viewBox="0 0 80 80"><path d="m15 22 25-12 25 12v35L40 70 15 57Z M15 22l25 13 25-13 M40 35v35 M28 16l25 13v15"/></svg></div>'}${gallery.length > 1 ? `<span class="photo-count-badge" aria-label="共 ${gallery.length} 张照片">${gallery.length} 图</span>` : ''}${wantCount > 0 ? `<span class="want-count-badge">${wantCount} 人想要</span>` : ''}<button type="button" class="fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}" aria-label="${isFav ? '取消收藏' : '收藏'} ${esc(item.name)}" title="${isFav ? '已收藏' : '收藏'}">${isFav ? '★' : '☆'}</button></div>
+      <div class="listing-details"><div class="product-price ${price === null ? 'negotiable' : ''}">${esc(priceLabel(item))}</div><h2>${esc(item.name)}</h2><p class="product-condition">${esc(item.condition || item.category || '其他')}</p><div class="listing-bottom"><span>${showCityTag ? `<b class="city-badge">${esc(cityTag)}</b>` : ''}${esc(l.pickup)}</span><span>${esc(l.seller)}${dealBadge}</span></div></div></article>`;
   }).join('');
 }
 
@@ -1596,7 +1687,13 @@ $('marketGrid').addEventListener('click', e => {
   const favBtn = e.target.closest('[data-toggle-fav]');
   if (favBtn) {
     e.stopPropagation();
-    const added = toggleFavorite(favBtn.dataset.toggleFav);
+    const fKey = favBtn.dataset.toggleFav;
+    const added = toggleFavorite(fKey);
+    const lid = String(fKey || '').split(':')[0];
+    if (lid && !lid.startsWith('demo-')) {
+      const anyFav = [...state.favorites].some(k => k.startsWith(`${lid}:`));
+      toggleReaction('listing', lid, 'want', { force: anyFav }).then(() => renderMarket()).catch(() => {});
+    }
     toast(added ? '已加入「★ 我的收藏」' : '已取消收藏');
     renderMarket();
     return;
@@ -1684,7 +1781,10 @@ async function openListing(id, { itemId = null, updateUrl = true } = {}) {
   if (actionRow) actionRow.hidden = isDemo;
   $('copyListingLink').textContent = selected ? '复制此商品链接' : '复制清单链接';
 
-  const metaLine = `${esc(listing.seller)} · 自取：${esc(cityTag)} · ${esc(listing.pickup)}`;
+  const sellerDealBadge = !isDemo && listing.sellerDealCount > 0 ? ` <span class="pill news-read-pill">✓ 已成交 ${listing.sellerDealCount} 单</span>` : '';
+  const engListing = isDemo ? null : getCachedEngagement('listing', listing.id);
+  const wantCount = engListing ? Number(engListing.reactions?.want || 0) : 0;
+  const metaLine = `${esc(listing.seller)}${sellerDealBadge} · 自取：${esc(cityTag)} · ${esc(listing.pickup)}`;
   const freshLine = isDemo ? '' : (listing.stale ? '超过 14 天未确认，请先发消息询问卖家是否仍在售' : '卖家最近确认：' + esc(dateText(listing.updatedAt)));
 
   if (items.length === 1) {
@@ -1707,6 +1807,7 @@ async function openListing(id, { itemId = null, updateUrl = true } = {}) {
         <div class="detail-price-row">
           <strong class="detail-price detail-hero-price">${esc(priceLabel(item))}</strong>
           <span class="pill ${item.status === 'sold' || isDemo ? 'gray' : ''}">${isDemo ? '示例' : (statusNames[item.status] || '在售')}</span>
+          ${wantCount > 0 ? `<span class="pill gray" id="detailWantPill">${wantCount} 人想要</span>` : '<span class="pill gray" id="detailWantPill" hidden></span>'}
           ${isDemo ? '' : `<button type="button" class="text-btn detail-fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}">${isFav ? '★ 已收藏' : '☆ 收藏'}</button>`}
         </div>
         <h2 id="detailHeading">${esc(item.name)}</h2>
@@ -1718,7 +1819,7 @@ async function openListing(id, { itemId = null, updateUrl = true } = {}) {
       </div>
       ${isDemo ? `<div class="demo-preview-banner"><div><strong>示例清单（不可私信）</strong><p>真实闲置发布后自动替换。</p></div><button type="button" class="primary-btn" data-demo-sell>＋ 发布闲置</button></div>` : ''}`;
   } else {
-    $('detailContent').innerHTML = `<h2 id="detailHeading">${esc(listing.title)}</h2><p class="hint">${metaLine}</p>${listing.note ? `<p class="preserve-lines hint">${esc(listing.note)}</p>` : ''}${freshLine ? `<p class="hint">${freshLine}</p>` : ''}
+    $('detailContent').innerHTML = `<h2 id="detailHeading">${esc(listing.title)}</h2><p class="hint">${metaLine}${wantCount > 0 ? ` · <span id="detailWantPill">${wantCount} 人想要</span>` : '<span id="detailWantPill" hidden></span>'}</p>${listing.note ? `<p class="preserve-lines hint">${esc(listing.note)}</p>` : ''}${freshLine ? `<p class="hint">${freshLine}</p>` : ''}
       ${items.map(item => {
         const gallery = itemGalleryUrls(item);
         const cover = gallery[0] || '';
@@ -1729,6 +1830,37 @@ async function openListing(id, { itemId = null, updateUrl = true } = {}) {
           <div><h3>${esc(item.name)}</h3><strong class="detail-price">${esc(priceLabel(item))}</strong>${item.condition ? `<p class="preserve-lines">${esc(item.condition)}</p>` : ''}${isDemo ? '' : `<div class="detail-item-actions">${item.status === 'available' ? `<button type="button" class="text-btn" data-inquire="${esc(item.name)}">问问这件</button>` : ''}<button type="button" class="text-btn detail-fav-btn ${isFav ? 'active' : ''}" data-toggle-fav="${esc(fKey)}" aria-pressed="${isFav}">${isFav ? '★ 已收藏' : '☆ 收藏'}</button></div>`}</div><span class="pill ${item.status === 'sold' || isDemo ? 'gray' : ''}">${isDemo ? '示例' : `${item.id === itemId ? '当前 · ' : ''}${statusNames[item.status] || '在售'}`}</span></div>`;
       }).join('')}
       ${isDemo ? `<div class="demo-preview-banner"><div><strong>示例清单（不可私信）</strong><p>真实闲置发布后自动替换。</p></div><button type="button" class="primary-btn" data-demo-sell>＋ 发布闲置</button></div>` : ''}`;
+  }
+  const qaBox = $('detailQaBox');
+  if (qaBox) {
+    qaBox.hidden = isDemo;
+    if (isDemo) {
+      qaBox.innerHTML = '';
+    } else {
+      mountCommentThread(qaBox, {
+        targetType: 'listing_q',
+        targetId: listing.id,
+        engagementType: 'listing',
+        targetLabel: listing.title,
+        title: '公开问卖家',
+        hostBadge: '卖家',
+        emptyText: '有尺寸、成色、自取地点等通用问题？公开问一句，方便大家参考',
+        placeholder: '公开问卖家一句（回答全员可见）…',
+        submitLabel: '提问',
+        variant: 'section',
+        requireAuth,
+        onReport: openReportModal,
+        toast,
+      });
+      fetchEngagementBatch('listing', [listing.id]).then(() => {
+        const n = Number(getCachedEngagement('listing', listing.id).reactions?.want || 0);
+        const pill = $('detailWantPill');
+        if (pill) {
+          pill.hidden = n <= 0;
+          pill.textContent = n > 0 ? `${n} 人想要` : '';
+        }
+      });
+    }
   }
   const askTarget = selected || (items.length === 1 ? items[0] : null);
   $('inquiryText').value = !isDemo && askTarget?.status === 'available' ? `你好，请问「${askTarget.name}」还在吗？什么时候方便在 ${cityTag} 自取？` : '';
@@ -1750,10 +1882,23 @@ $('detailContent').addEventListener('click', e => {
   }
   const favBtn = e.target.closest('[data-toggle-fav]');
   if (favBtn) {
-    const added = toggleFavorite(favBtn.dataset.toggleFav);
+    const fKey = favBtn.dataset.toggleFav;
+    const added = toggleFavorite(fKey);
     favBtn.classList.toggle('active', added);
     favBtn.setAttribute('aria-pressed', String(added));
     favBtn.textContent = added ? '★ 已收藏' : '☆ 收藏';
+    const lid = String(fKey || '').split(':')[0];
+    if (lid && !lid.startsWith('demo-')) {
+      const anyFav = [...state.favorites].some(k => k.startsWith(`${lid}:`));
+      toggleReaction('listing', lid, 'want', { force: anyFav }).then(res => {
+        const pill = $('detailWantPill');
+        if (pill) {
+          pill.hidden = res.count <= 0;
+          pill.textContent = res.count > 0 ? `${res.count} 人想要` : '';
+        }
+        if (state.listings.length) renderMarket();
+      }).catch(() => {});
+    }
     toast(added ? '已加入「★ 我的收藏」' : '已取消收藏');
     if (state.listings.length) renderMarket();
     return;
@@ -1905,10 +2050,40 @@ function changeDiscovery(updates) {
   renderEvents();
 }
 
+function syncCityWantDom(eventId) {
+  const eng = getCachedEngagement('city_event', eventId);
+  const wantCount = Number(eng.reactions?.want || 0);
+  const wanted = eng.mine.has('want');
+  document.querySelectorAll(`[data-want-activity="${CSS.escape(eventId)}"]`).forEach(btn => {
+    btn.classList.toggle('active', wanted);
+    btn.setAttribute('aria-pressed', String(wanted));
+    const inDetail = Boolean(btn.closest('.activity-buttons'));
+    const label = inDetail
+      ? (wantCount > 0 ? `${wanted ? '已标记想去' : '想去'} (${wantCount})` : (wanted ? '已标记想去' : '想去'))
+      : (wantCount > 0 ? `想去 ${wantCount}` : '想去');
+    btn.innerHTML = `${ICON_SPARK}<span>${label}</span>`;
+  });
+  if (activeActivity === eventId) {
+    const nudge = $('activityWantNudge');
+    if (nudge) {
+      nudge.hidden = wantCount <= 0;
+      const cnt = nudge.querySelector('[data-nudge-count]');
+      if (cnt) cnt.textContent = String(wantCount);
+    }
+  }
+}
+
 function pickList(events, includeCity) {
-  return `<div class="pick-list">${events.map((event, index) => activityCard(event, {
-    includeCity, eager: index === 0, href: discoveryUrl({ city: cityFeedCity, period: cityFeedPeriod, source: 'city', activity: event.id }).href,
-  })).join('')}</div>`;
+  return `<div class="pick-list">${events.map((event, index) => {
+    const eng = getCachedEngagement('city_event', event.id);
+    return activityCard(event, {
+      includeCity,
+      eager: index === 0,
+      href: discoveryUrl({ city: cityFeedCity, period: cityFeedPeriod, source: 'city', activity: event.id }).href,
+      wantCount: Number(eng.reactions?.want || 0),
+      wanted: eng.mine.has('want'),
+    });
+  }).join('')}</div>`;
 }
 
 function filterLink(text, updates, cls = 'outline-btn') {
@@ -1924,9 +2099,36 @@ function renderCityEvents() {
   if (activeActivity) {
     const event = feedEvents.find(ev => ev.id === activeActivity);
     const returnUrl = discoveryUrl({ city: event?.city || cityFeedCity, period: cityFeedPeriod, source: 'city' });
-    const content = activityDetailContent(event, { ready: feedReady, failed: feedFailed, now });
+    const eng = event ? getCachedEngagement('city_event', event.id) : null;
+    const content = activityDetailContent(event, {
+      ready: feedReady,
+      failed: feedFailed,
+      now,
+      wantCount: eng ? Number(eng.reactions?.want || 0) : 0,
+      wanted: eng ? eng.mine.has('want') : false,
+    });
     if (state.activeTab === 'dutch') document.title = feedReady && event ? `${event.title} · 荷包` : siteTitle;
     if (detail) detail.innerHTML = `<a class="back-to-picks" data-activity-back href="${esc(returnUrl.href)}">← 返回城市活动</a>${content}`;
+    if (event) {
+      fetchEngagementBatch('city_event', [event.id]).then(() => syncCityWantDom(event.id));
+      const slot = $('activityCommentsSlot');
+      if (slot) {
+        mountCommentThread(slot, {
+          targetType: 'city_event',
+          targetId: event.id,
+          engagementType: 'city_event',
+          targetLabel: event.title,
+          title: '活动贴士与拼伴留言',
+          emptyText: '去过这场活动或想找人拼车同行？留一句实用贴士吧',
+          placeholder: '分享入场贴士、路线或问有没有人一起去…',
+          submitLabel: '留言',
+          variant: 'section',
+          requireAuth,
+          onReport: openReportModal,
+          toast,
+        });
+      }
+    }
     return;
   }
   if (state.activeTab === 'dutch') document.title = siteTitle;
@@ -1944,20 +2146,26 @@ function renderCityEvents() {
   const dates = cityFeedPeriod === 'weekend' ? `<span class="list-dates">${esc(weekendLabel(now))}</span>` : '';
   const status = feedFailed ? '<p class="feed-status" role="status">更新暂不可用，当前显示上次载入的活动。 <button type="button" class="text-btn" data-retry-feed>重试</button></p>' : '';
 
+  const visibleIds = (local.length ? local : nearby).map(ev => ev.id);
   if (local.length) {
     $('cityEvents').innerHTML = status + pickList(local, multiCity);
-    return;
+  } else {
+    const links = [];
+    if (cityFeedPeriod !== 'all' && upcomingCityEvents(feedEvents, 'all', now, cityFeedCity).length) {
+      links.push(filterLink(multiCity ? '看全部日期' : `看 ${cityName} 近期活动`, { period: 'all' }));
+    }
+    if (cityFeedCity !== 'all' && inPeriod.length) links.push(filterLink('看全部荷兰城市', { city: 'all' }));
+    if (cityFeedCity === 'delft' && !links.length) links.push(`<a class="text-btn" href="${esc(CITY_AGENDA_URL)}" target="_blank" rel="noopener noreferrer">Delft 官方日历 ↗</a>`);
+    if (!links.length) links.push('<button type="button" class="text-btn" data-create-event="coffee">自己发个邀约</button>');
+    const empty = `<div class="pick-empty"><div class="picks-heading"><h2>${esc(cityName)} ${scope}暂无精选场次</h2>${dates}</div><div class="empty-actions">${links.join('')}</div></div>`;
+    const suggestions = nearby.length ? `<section class="nearby-picks"><div class="picks-heading"><h2>周边城市推荐</h2><span class="list-dates">${nearby.length} 场</span></div>${pickList(nearby, true)}</section>` : '';
+    $('cityEvents').innerHTML = status + empty + suggestions;
   }
-  const links = [];
-  if (cityFeedPeriod !== 'all' && upcomingCityEvents(feedEvents, 'all', now, cityFeedCity).length) {
-    links.push(filterLink(multiCity ? '看全部日期' : `看 ${cityName} 近期活动`, { period: 'all' }));
+  if (visibleIds.length) {
+    fetchEngagementBatch('city_event', visibleIds).then(() => {
+      for (const id of visibleIds) syncCityWantDom(id);
+    });
   }
-  if (cityFeedCity !== 'all' && inPeriod.length) links.push(filterLink('看全部荷兰城市', { city: 'all' }));
-  if (cityFeedCity === 'delft' && !links.length) links.push(`<a class="text-btn" href="${esc(CITY_AGENDA_URL)}" target="_blank" rel="noopener noreferrer">Delft 官方日历 ↗</a>`);
-  if (!links.length) links.push('<button type="button" class="text-btn" data-create-event="coffee">自己发个邀约</button>');
-  const empty = `<div class="pick-empty"><div class="picks-heading"><h2>${esc(cityName)} ${scope}暂无精选场次</h2>${dates}</div><div class="empty-actions">${links.join('')}</div></div>`;
-  const suggestions = nearby.length ? `<section class="nearby-picks"><div class="picks-heading"><h2>周边城市推荐</h2><span class="list-dates">${nearby.length} 场</span></div>${pickList(nearby, true)}</section>` : '';
-  $('cityEvents').innerHTML = status + empty + suggestions;
 }
 
 $('buddyModeSwitch')?.addEventListener('click', e => {
@@ -2016,6 +2224,19 @@ $('panel-dutch').addEventListener('error', e => {
   if (e.target.matches('img')) e.target.closest('[data-activity-photo]')?.remove();
 }, true);
 $('panel-dutch').addEventListener('click', e => {
+  const wantBtn = e.target.closest('[data-want-activity]');
+  if (wantBtn) {
+    const id = wantBtn.dataset.wantActivity;
+    toggleReaction('city_event', id, 'want').then(res => {
+      syncCityWantDom(id);
+      toast(res.active ? `已标记想去（${res.count} 人想去），可顺手点「约人一起去」组个小局` : '已取消想去标记');
+    }).catch(err => {
+      syncCityWantDom(id);
+      toast(err.message || '操作失败');
+    });
+    syncCityWantDom(id);
+    return;
+  }
   const link = e.target.closest('a');
   if (link && (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
   if (link?.matches('[data-activity-link]')) {
@@ -2350,6 +2571,13 @@ async function loadEvents() {
     eventsFailed = false;
     eventsReady = true;
     renderEvents();
+    if (state.events.length) {
+      fetchEngagementBatch('event', state.events.map(ev => ev.id)).then(() => {
+        if (request === eventsRequest) {
+          for (const ev of state.events) syncBuddySocialDom(ev.id);
+        }
+      });
+    }
   } catch {
     if (request === eventsRequest) { eventsFailed = true; renderEvents(); }
   } finally {
@@ -2501,6 +2729,17 @@ function renderEvents() {
     const timeDisplay = eventScheduleText(ev, dateText);
     const placeDisplay = eventPlace(ev, isOnline ? false : showCity);
 
+    const eng = ev.isDemo ? null : getCachedEngagement('event', ev.id);
+    const qaCount = eng ? Number(eng.comments || 0) : 0;
+    const interestCount = eng ? Number(eng.reactions?.interest || 0) : 0;
+    const interested = eng ? eng.mine.has('interest') : false;
+    const qaOpen = !ev.isDemo && state.openBuddyQa.has(ev.id);
+    const isFull = !ev.joined && ev.count >= ev.capacity;
+    const qaBtn = `<button type="button" class="text-btn buddy-qa-btn ${qaOpen ? 'active' : ''}" data-toggle-buddy-qa="${esc(ev.id)}" aria-expanded="${qaOpen}">${ICON_CHAT}<span>问一句${qaCount > 0 ? ` (${qaCount})` : ''}</span></button>`;
+    const interestBtn = !ev.hostIsMe && !ev.joined
+      ? `<button type="button" class="text-btn buddy-interest-btn ${interested ? 'active' : ''}" data-interest-event="${esc(ev.id)}" aria-pressed="${interested}">${ICON_SPARK}<span>${isFull ? '蹲同类' : '感兴趣'}${interestCount > 0 ? ` ${interestCount}` : ''}</span></button>`
+      : '';
+
     return `<article class="event-card ${isOnline ? 'is-online' : 'is-offline'} ${ev.isDemo ? 'is-demo-card' : ''}" data-event-card="${esc(ev.id)}">
       <div class="event-top">
         <div class="event-badges">${modeBadge}<span class="pill">${esc(ev.category)}</span></div>
@@ -2523,17 +2762,21 @@ function renderEvents() {
         : ev.hostIsMe
           ? `<div class="event-footer">
               <div class="line-actions" style="margin:0;gap:12px">
+                ${qaBtn}
                 <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">邀请卡</button>
               </div>
               <button type="button" class="primary-btn" data-coord-event="${esc(ev.id)}">管理与沟通${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>
             </div>`
           : `<div class="event-footer">
-              <div class="line-actions" style="margin:0;gap:12px">
+              <div class="line-actions" style="margin:0;gap:10px">
+                ${qaBtn}
+                ${interestBtn}
                 <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">邀请卡</button>
                 ${ev.joined ? `<button type="button" class="text-btn" data-coord-event="${esc(ev.id)}">${isOnline ? '组队沟通' : '集合沟通'}${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>` : `<button type="button" class="text-btn" data-report-event="${esc(ev.id)}" data-report-title="${esc(ev.title)}">举报</button>`}
               </div>
-              <button type="button" class="${ev.joined ? 'outline-btn' : 'primary-btn'}" data-event="${esc(ev.id)}" ${!ev.joined && ev.count >= ev.capacity ? 'disabled' : ''}>${ev.joined ? '取消报名' : ev.count >= ev.capacity ? '已满员' : isOnline ? '加入组队' : '报名参加'}</button>
+              <button type="button" class="${ev.joined ? 'outline-btn' : 'primary-btn'}" data-event="${esc(ev.id)}" ${isFull ? 'disabled' : ''}>${ev.joined ? '取消报名' : isFull ? '已满员' : isOnline ? '加入组队' : '报名参加'}</button>
             </div>`}
+      ${qaOpen ? `<div class="buddy-qa-slot" data-buddy-qa-slot="${esc(ev.id)}"></div>` : ''}
     </article>`;
   };
 
@@ -2578,6 +2821,47 @@ function renderEvents() {
 
   $('meetupHelp').hidden = false;
   $('eventsList').innerHTML = events.map(renderCard).join('');
+  mountOpenBuddyQaSlots();
+}
+
+function syncBuddySocialDom(eventId) {
+  const eng = getCachedEngagement('event', eventId);
+  const qaCount = Number(eng.comments || 0);
+  const interestCount = Number(eng.reactions?.interest || 0);
+  const interested = eng.mine.has('interest');
+  const ev = state.events.find(x => x.id === eventId);
+  const isFull = ev && !ev.joined && ev.count >= ev.capacity;
+  document.querySelectorAll(`[data-toggle-buddy-qa="${CSS.escape(eventId)}"]`).forEach(btn => {
+    btn.innerHTML = `${ICON_CHAT}<span>问一句${qaCount > 0 ? ` (${qaCount})` : ''}</span>`;
+  });
+  document.querySelectorAll(`[data-interest-event="${CSS.escape(eventId)}"]`).forEach(btn => {
+    btn.classList.toggle('active', interested);
+    btn.setAttribute('aria-pressed', String(interested));
+    btn.innerHTML = `${ICON_SPARK}<span>${isFull ? '蹲同类' : '感兴趣'}${interestCount > 0 ? ` ${interestCount}` : ''}</span>`;
+  });
+}
+
+function mountOpenBuddyQaSlots() {
+  $('eventsList')?.querySelectorAll('[data-buddy-qa-slot]').forEach(slot => {
+    const id = slot.dataset.buddyQaSlot;
+    const ev = state.events.find(x => x.id === id);
+    if (!ev) return;
+    mountCommentThread(slot, {
+      targetType: 'event_q',
+      targetId: id,
+      engagementType: 'event',
+      targetLabel: ev.title,
+      hostBadge: '发起人',
+      emptyText: '报名前想先确认节奏、水平或时间？公开问发起人一句吧',
+      placeholder: '公开问发起人一句（报名前可见）…',
+      submitLabel: '提问',
+      variant: 'compact',
+      requireAuth,
+      onReport: openReportModal,
+      toast,
+      onCountChange: () => syncBuddySocialDom(id),
+    });
+  });
 }
 
 function beginRsvp(id) {
@@ -2713,6 +2997,30 @@ async function promptCancelEvent(eventId) {
 }
 
 $('eventsList').addEventListener('click', async e => {
+  const qaToggle = e.target.closest('[data-toggle-buddy-qa]');
+  if (qaToggle) {
+    const id = qaToggle.dataset.toggleBuddyQa;
+    if (state.openBuddyQa.has(id)) state.openBuddyQa.delete(id);
+    else state.openBuddyQa.add(id);
+    renderEvents();
+    if (state.openBuddyQa.has(id)) {
+      $('eventsList').querySelector(`[data-buddy-qa-slot="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    return;
+  }
+  const intBtn = e.target.closest('[data-interest-event]');
+  if (intBtn) {
+    const id = intBtn.dataset.interestEvent;
+    toggleReaction('event', id, 'interest').then(res => {
+      syncBuddySocialDom(id);
+      toast(res.active ? '已标记感兴趣，让发起人看到你的热情' : '已取消标记');
+    }).catch(err => {
+      syncBuddySocialDom(id);
+      toast(err.message || '操作失败');
+    });
+    syncBuddySocialDom(id);
+    return;
+  }
   const cloneDemo = e.target.closest('[data-clone-demo-event]');
   if (cloneDemo) {
     const demo = buildDemoEvents().find(x => x.id === cloneDemo.dataset.cloneDemoEvent);
@@ -2899,7 +3207,7 @@ $('createEventForm').addEventListener('submit', async e => {
 let mineView = 'listings';
 function renderMineView() {
   if (mineView === 'admin' && !state.isAdmin) mineView = 'listings';
-  for (const [view, id] of [['listings', 'myListings'], ['events', 'myEvents'], ['messages', 'myMessages'], ['admin', 'myAdmin']]) {
+  for (const [view, id] of [['listings', 'myListings'], ['events', 'myEvents'], ['messages', 'myMessages'], ['interactions', 'myInteractions'], ['admin', 'myAdmin']]) {
     if ($(id)) $(id).hidden = view !== mineView;
   }
   $('mineSwitch').querySelectorAll('button').forEach(button => {
@@ -3005,6 +3313,7 @@ async function loadAdminOverview() {
           <div class="admin-row-actions">
             ${r.targetType === 'listing' ? `<a class="text-btn" href="/market?item=${encodeURIComponent(r.targetId)}" target="_blank" rel="noopener">查看 ↗</a><button type="button" class="outline-btn danger" data-admin-op="deleteListing" data-target-id="${esc(r.targetId)}">下架闲置</button>` : ''}
             ${r.targetType === 'event' ? `<button type="button" class="outline-btn danger" data-admin-op="cancelEvent" data-target-id="${esc(r.targetId)}">取消活动</button>` : ''}
+            ${r.targetType === 'comment' ? `<button type="button" class="outline-btn danger" data-admin-op="deleteComment" data-target-id="${esc(r.targetId)}">删除评论</button>` : ''}
             ${r.targetOwnerId ? `<button type="button" class="text-btn danger" data-admin-op="banUser" data-target-id="${esc(r.targetOwnerId)}">封禁发布者</button>` : ''}
             ${r.status !== 'resolved' ? `<button type="button" class="text-btn" data-admin-op="resolveReport" data-target-id="${esc(r.id)}">标记已处理</button>` : ''}
           </div>
@@ -3053,6 +3362,11 @@ $('myAdmin')?.addEventListener('click', async e => {
     catch (error) { toast(error.message); }
     return;
   }
+  if (op === 'deleteComment') {
+    try { await api('adminModerate', 'POST', { op: 'deleteComment', commentId: targetId }); toast('已删除违规评论'); loadAdminOverview(); }
+    catch (error) { toast(error.message); }
+    return;
+  }
   if (op === 'deleteListing') {
     const ok = await askDialog({ title: '下架该闲置清单？', message: '将立即删除该清单、关联私信与图片，并关闭相关举报。', confirmText: '确认下架', danger: true });
     if (!ok) return;
@@ -3085,9 +3399,11 @@ async function loadMine() {
   refreshLoginUI();
   if (!token()) {
     state.myListings = [];
+    state.interactions = [];
     state.isAdmin = false;
     if ($('mineAdminTab')) $('mineAdminTab').hidden = true;
-    for (const id of ['myListings', 'myEvents', 'myMessages', 'myAdmin']) { if ($(id)) $(id).innerHTML = ''; }
+    if ($('interactCountBadge')) $('interactCountBadge').hidden = true;
+    for (const id of ['myListings', 'myEvents', 'myMessages', 'myInteractions', 'myAdmin']) { if ($(id)) $(id).innerHTML = ''; }
     return;
   }
   const session = token();
@@ -3095,10 +3411,26 @@ async function loadMine() {
   if (session !== token()) { loadMine(); return; }
 
   if (mine.status === 'fulfilled') {
+    if (mine.value.profile) {
+      state.profile = {
+        nickname: mine.value.profile.nickname || '',
+        homeCity: mine.value.profile.homeCity || '',
+        dealCount: Number(mine.value.profile.dealCount || 0),
+      };
+      if (state.profile.nickname) localStorage.setItem('delft_nickname', state.profile.nickname);
+      localStorage.setItem(HOME_CITY_KEY, state.profile.homeCity);
+      refreshLoginUI();
+    }
     state.myListings = mine.value.listings || [];
     state.myEvents = mine.value.myEvents || [];
+    state.interactions = mine.value.interactions || [];
     state.isAdmin = Boolean(mine.value.isAdmin);
     if ($('mineAdminTab')) $('mineAdminTab').hidden = !state.isAdmin;
+    const iBadge = $('interactCountBadge');
+    if (iBadge) {
+      iBadge.hidden = !state.interactions.length;
+      iBadge.textContent = String(state.interactions.length);
+    }
     updateUnreadBadges(mine.value.unreadCount);
     const renderMyListing = l => `<div class="my-listing"><h2>${esc(l.title)}</h2><p class="hint">${esc(cities[l.city || 'delft'] || 'Delft')} · ${esc(l.pickup)} · 改价或状态自动实时同步</p>
       ${l.items.map(item => {
@@ -3141,9 +3473,35 @@ async function loadMine() {
     </div>`;
     }).join('')
       : '<div class="empty-state"><h2>还没有参加邀约</h2><p>加入或发起线上组队、同城小局后，联络方式与组队留言会显示在这里。</p><button type="button" class="outline-btn" data-tab="events">去找搭子</button></div>';
+
+    const typeLabels = {
+      news: '荷语新闻回复',
+      city_event: '城市活动留言',
+      event_q: '搭子公开提问',
+      listing_q: '闲置公开问答',
+      a2_note: 'A2 笔记回复',
+    };
+    if ($('myInteractions')) {
+      $('myInteractions').innerHTML = state.interactions.length ? state.interactions.map(item => `<div class="my-event interact-card">
+        <div class="event-top">
+          <div class="event-badges">
+            <span class="pill">${esc(typeLabels[item.targetType] || '互动提醒')}</span>
+            <span class="hint">${esc(item.authorName)}${item.authorCity ? ` · ${esc(item.authorCity)}` : ''}</span>
+          </div>
+          <span class="hint">${esc(formatRelativeTime(item.createdAt))}</span>
+        </div>
+        ${item.targetTitle ? `<p class="hint" style="margin:2px 0 4px">关于：${esc(item.targetTitle)}</p>` : ''}
+        <p class="interact-content">「${esc(item.content)}」</p>
+        <div class="inventory-actions" style="margin-top:10px">
+          <button type="button" class="outline-btn" data-jump-interact="${esc(item.targetType)}" data-jump-id="${esc(item.targetId)}">前往查看并回复 →</button>
+        </div>
+      </div>`).join('')
+        : '<div class="empty-state"><h2>还没有新互动</h2><p>当有荷友回复你的新闻评论、考友笔记，或在你的搭子/闲置下公开提问时，会在这里汇总提醒。</p><button type="button" class="outline-btn" data-tab="dutch">去逛今日荷报</button></div>';
+    }
   } else {
     $('myListings').innerHTML = mineError;
     $('myEvents').innerHTML = mineError;
+    if ($('myInteractions')) $('myInteractions').innerHTML = mineError;
   }
 
   if (inbox.status === 'fulfilled') {
@@ -3159,8 +3517,13 @@ async function loadMine() {
       const peer = latest.otherLabel || '对方';
       const hasUnread = thread.some(m => m.unread);
       const ordered = [...thread].reverse();
+      const dealControl = !latest.ownerIsMe
+        ? (latest.dealConfirmed
+            ? '<span class="pill news-read-pill">✓ 已确认面交</span>'
+            : `<button type="button" class="text-btn deal-confirm-btn" data-confirm-deal="${esc(latest.listingId)}">✓ 确认顺利面交</button>`)
+        : '';
       return `<div class="thread" data-thread-listing="${esc(latest.listingId)}" data-thread-user="${esc(latest.otherId)}">
-        <div class="event-top"><div class="thread-title-group"><h2><button type="button" class="thread-listing-btn" data-open-thread-listing="${esc(latest.listingId)}">${esc(latest.listingTitle)} ↗</button>${hasUnread ? '<span class="pill unread-pill">新消息</span>' : ''}</h2><span class="pill gray">${esc(peer)}</span></div><button type="button" class="text-btn danger" data-report-thread="${esc(latest.id)}" data-report-title="${esc(latest.listingTitle)}">举报</button></div>
+        <div class="event-top"><div class="thread-title-group"><h2><button type="button" class="thread-listing-btn" data-open-thread-listing="${esc(latest.listingId)}">${esc(latest.listingTitle)} ↗</button>${hasUnread ? '<span class="pill unread-pill">新消息</span>' : ''}</h2><span class="pill gray">${esc(peer)}</span>${dealControl}</div><button type="button" class="text-btn danger" data-report-thread="${esc(latest.id)}" data-report-title="${esc(latest.listingTitle)}">举报</button></div>
         ${ordered.map(m => `<div class="message-bubble ${m.fromMe ? 'mine' : ''}"><strong>${m.fromMe ? '我' : esc(m.otherLabel || peer)}</strong> · ${esc(dateText(m.createdAt))}<div class="preserve-lines">${esc(m.content)}</div></div>`).join('')}
         <form class="message-reply"><input name="message" maxlength="500" required aria-label="回复 ${esc(peer)}" placeholder="回复 ${esc(peer)}（系统会发邮件提醒）…" /><button type="submit" class="outline-btn">发送</button></form></div>`;
     }).join('')
@@ -3294,14 +3657,58 @@ $('myListings').addEventListener('change', async e => {
   }
 });
 
-$('myMessages').addEventListener('click', e => {
+$('myMessages').addEventListener('click', async e => {
   const openBtn = e.target.closest('[data-open-thread-listing]');
   if (openBtn) {
     openListing(openBtn.dataset.openThreadListing, { updateUrl: false });
     return;
   }
+  const confirmBtn = e.target.closest('[data-confirm-deal]');
+  if (confirmBtn) {
+    const lid = confirmBtn.dataset.confirmDeal;
+    const ok = await askDialog({
+      title: '确认已顺利面交？',
+      message: '确认后将为该卖家增加 1 次「已顺利成交」信任记录，帮助其他荷友放心交易。',
+      confirmText: '确认顺利面交 👍',
+    });
+    if (!ok) return;
+    try {
+      await api('confirmDeal', 'POST', { listingId: lid });
+      toast('已确认顺利面交，感谢为社区沉淀信任！');
+      loadMine();
+    } catch (error) {
+      toast(error.message);
+    }
+    return;
+  }
   const rep = e.target.closest('[data-report-thread]');
   if (rep) openReportModal({ targetType: 'message', targetId: rep.dataset.reportThread, label: `私信对话「${rep.dataset.reportTitle || ''}」` });
+});
+
+$('myInteractions')?.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-jump-interact]');
+  if (!btn) return;
+  const type = btn.dataset.jumpInteract;
+  const id = btn.dataset.jumpId;
+  if (type === 'listing_q') {
+    openListing(id, { updateUrl: false });
+  } else if (type === 'event_q') {
+    state.openBuddyQa.add(id);
+    await tab('events');
+    renderEvents();
+    document.querySelector(`[data-event-card="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else if (type === 'city_event') {
+    activeActivity = id;
+    await tab('dutch', { updateUrl: false });
+    dutchView?.openView?.('city');
+    renderCityEvents();
+  } else if (type === 'a2_note') {
+    await tab('dutch', { updateUrl: false });
+    dutchView?.openView?.('a2');
+  } else {
+    await tab('dutch');
+    dutchView?.openView?.('news');
+  }
 });
 
 $('myMessages').addEventListener('submit', async e => {

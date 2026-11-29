@@ -49,6 +49,11 @@ export function mountExamPrep(root, storage, callbacks = {}) {
     mistakes:(scope='all') => startMistakes(scope),
     gradeWriting: callbacks.gradeWriting,
     onSharePoster: callbacks.onSharePoster,
+    requireAuth: callbacks.requireAuth,
+    onReport: callbacks.onReport,
+    toast: callbacks.toast,
+    onFeedbackQuestion: callbacks.onFeedbackQuestion,
+    onOpenStudyBuddy: callbacks.onOpenStudyBuddy,
     onLedgerChange:() => callbacks.onChange?.(),
     onFinish:() => { callbacks.onChange?.(); callbacks.onPractice?.(); }
   }, storage);
