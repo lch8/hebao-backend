@@ -382,11 +382,11 @@ function collectFreshCandidates(settled, { now, recentUrls, maxHours = 24 }) {
 
   // Round-robin across feeds so no single feed crowds out Economie / NU.nl / Tech / Rijksoverheid.
   const interleaved = [];
-  for (let round = 0; round < 6 && interleaved.length < 28; round++) {
+  for (let round = 0; round < 6 && interleaved.length < 16; round++) {
     for (const bucket of buckets) {
       if (bucket[round]) {
         interleaved.push(bucket[round]);
-        if (interleaved.length >= 28) break;
+        if (interleaved.length >= 16) break;
       }
     }
   }
@@ -394,6 +394,7 @@ function collectFreshCandidates(settled, { now, recentUrls, maxHours = 24 }) {
 }
 
 export async function generateDailyNews({ force = false, fetchFn = fetch, now = new Date() } = {}) {
+  const startedAt = Date.now();
   const day = amsterdamDayKey(now);
   if (!force) {
     const existing = (await sql('SELECT items_json FROM delft_daily_news WHERE day=?', [day])).rows[0];
@@ -411,7 +412,7 @@ export async function generateDailyNews({ force = false, fetchFn = fetch, now = 
       RSS_FEEDS.map(async feed => {
         const resp = await fetchFn(feed.url, {
           headers: { 'User-Agent': 'HebaoDailyDutchBot/1.0 (+https://hebaogj.xyz)' },
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(3500),
         });
         if (!resp.ok) throw new Error(`${feed.name} HTTP ${resp.status}`);
         return parseRssXml(await resp.text(), feed.name);
@@ -433,7 +434,7 @@ export async function generateDailyNews({ force = false, fetchFn = fetch, now = 
 下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请优先挑选今天发生、**有具体事件或实用生活影响**的 ${targetCount} 条（贴近在荷生活、交通、住房、政策、经济、科技教育或社会热点；避开暴力凶案、纯球赛比分、明星八卦，也**主动跳过含义模糊、缺乏具体事实的简短官样通知**），用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
 
 【候选列表】
-${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + amsterdamTimeStamp(c.publishedMs) : ''}) ${c.title}\n摘要: ${c.description}`).join('\n\n')}
+${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + amsterdamTimeStamp(c.publishedMs) : ''}) ${c.title}\n摘要: ${String(c.description || '').slice(0, 220)}`).join('\n\n')}
 
 请严格按以下 JSON Schema 输出，不要包含额外文字：
 {
@@ -473,13 +474,13 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
 4. bodyZh 必须完整、忠实地翻译 bodyNl 每一句，供用户一键翻转阅读；
 5. question 必须严格有 3 个不同选项，answer 为 0/1/2。`;
 
-  const callGemini = async (model, extraConfig = {}) => {
+  const callGemini = async (model, timeoutMs, extraConfig = {}) => {
     const resp = await fetchFn(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(24000),
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 4096, ...extraConfig },
@@ -497,10 +498,17 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
   };
 
   let items;
+  const elapsed = () => Date.now() - startedAt;
+  const primaryBudget = Math.max(6000, Math.min(10500, 15000 - elapsed()));
   try {
-    items = await callGemini('gemini-2.5-flash', { thinkingConfig: { thinkingBudget: 0 } });
-  } catch {
-    items = await callGemini('gemini-2.5-flash-lite');
+    items = await callGemini('gemini-2.5-flash', primaryBudget, { thinkingConfig: { thinkingBudget: 0 } });
+  } catch (primaryErr) {
+    const fallbackBudget = Math.max(4500, 22000 - elapsed());
+    try {
+      items = await callGemini('gemini-2.5-flash-lite', fallbackBudget);
+    } catch (fallbackErr) {
+      throw new Error(fallbackErr?.message || primaryErr?.message || '简报生成超时，请稍后重试');
+    }
   }
 
   const nowIso = now.toISOString();

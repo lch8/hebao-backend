@@ -143,7 +143,7 @@ const api = async (action, method = 'GET', body, authorized = true, params = {})
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const data = await response.json().catch(() => ({ error: '服务器返回异常' }));
+  const data = await response.json().catch(() => ({ error: `服务器返回异常 (${response.status})` }));
   if (response.status === 401 && authorized) {
     ['hebao_token', 'hebao_logged_in', 'hebao_email'].forEach(key => localStorage.removeItem(key));
     refreshLoginUI();

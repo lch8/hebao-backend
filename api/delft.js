@@ -928,8 +928,12 @@ export default async function handler(request) {
         return json({ ok: true });
       }
       if (op === 'refreshDailyNews') {
-        const res = await generateDailyNews({ force: Boolean(body.force) });
-        return json({ ok: true, day: res.day, count: res.count, skipped: Boolean(res.skipped) });
+        try {
+          const res = await generateDailyNews({ force: Boolean(body.force) });
+          return json({ ok: true, day: res.day, count: res.count, skipped: Boolean(res.skipped) });
+        } catch (err) {
+          return json({ error: err?.message || '今日简报刷新失败，请稍后重试' }, 502);
+        }
       }
       return json({ error: '未知审核操作' }, 400);
     }
