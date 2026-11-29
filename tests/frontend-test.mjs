@@ -515,3 +515,60 @@ test('upgraded buddy plaza supports online/offline modes, flexible schedules, an
   assert.match(onlineOg.title, /【线上】荷语 A2 口语互练/);
   assert.match(onlineOg.description, /灵活约伴 · 每周二晚 20:00/);
 });
+
+test('fused Buddy + Mutual Aid plaza filters buddy/help/direction accurately and generates tailored OG meta', async () => {
+  const html = readFileSync(new URL('../delft/index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="openCreateHelp"/);
+  assert.match(html, /id="eventKindSwitch"/);
+  assert.match(html, /id="eventDirectionSwitch"/);
+  assert.match(html, /data-buddy-mode="buddy"/);
+  assert.match(html, /data-buddy-mode="help"/);
+  assert.match(html, /data-buddy-template="carpool"/);
+  assert.match(html, /data-buddy-template="borrow"/);
+  assert.match(html, /data-buddy-template="pet"/);
+
+  const now = new Date('2026-11-28T10:00:00Z');
+  const pool = [
+    { id: 'b-online', kind: 'buddy', mode: 'online', city: 'online', scheduleType: 'flexible', scheduleNote: '周二晚', category: '荷语学习', startsAt: '2026-12-20T10:00:00Z', place: 'Zoom' },
+    { id: 'b-delft', kind: 'buddy', mode: 'offline', city: 'delft', scheduleType: 'fixed', scheduleNote: '', category: '桌游', startsAt: '2026-11-29T14:00:00Z', place: 'Delft Station' },
+    { id: 'h-ask', kind: 'help', direction: 'ask', reward: '请喝咖啡奶茶', mode: 'offline', city: 'delft', scheduleType: 'flexible', scheduleNote: '本周借一天', category: '借物工具', startsAt: '2026-12-15T10:00:00Z', place: 'TU Delft' },
+    { id: 'h-offer', kind: 'help', direction: 'offer', reward: 'AA 油费', mode: 'offline', city: 'delft', scheduleType: 'fixed', scheduleNote: '', category: '拼车顺风', startsAt: '2026-11-30T07:30:00Z', place: 'Delft → Schiphol' },
+    { id: 'h-ams', kind: 'help', direction: 'offer', reward: '互换照看', mode: 'offline', city: 'amsterdam', scheduleType: 'flexible', scheduleNote: '圣诞假期', category: '宠物互助', startsAt: '2026-12-20T10:00:00Z', place: 'Amsterdam' },
+  ];
+
+  // 'all' mode in South Holland mixes buddy + help (excluding Amsterdam), sorted chronologically
+  assert.deepEqual(
+    filterCommunityBuddies(pool, { mode: 'all', period: 'fortnight', city: 'zuid-holland', now }).map(e => e.id),
+    ['b-delft', 'h-offer', 'h-ask', 'b-online']
+  );
+  // 'buddy' mode excludes help
+  assert.deepEqual(
+    filterCommunityBuddies(pool, { mode: 'buddy', period: 'all', city: 'zuid-holland', now }).map(e => e.id),
+    ['b-delft', 'b-online']
+  );
+  // 'help' mode isolates mutual aid and supports direction filter
+  assert.deepEqual(
+    filterCommunityBuddies(pool, { mode: 'help', period: 'all', city: 'zuid-holland', now }).map(e => e.id),
+    ['h-offer', 'h-ask']
+  );
+  assert.deepEqual(
+    filterCommunityBuddies(pool, { mode: 'help', direction: 'ask', period: 'all', city: 'zuid-holland', now }).map(e => e.id),
+    ['h-ask']
+  );
+  assert.deepEqual(
+    filterCommunityBuddies(pool, { mode: 'help', direction: 'offer', period: 'all', city: 'all', now }).map(e => e.id),
+    ['h-offer', 'h-ams']
+  );
+  // Mutual-aid flexible schedule text uses '时间灵活' instead of '灵活约伴'
+  assert.equal(eventScheduleText(pool[2]), '时间灵活 · 本周借一天');
+
+  const helpOg = await resolveShareMeta({
+    pathname: '/events',
+    searchParams: new URLSearchParams('event=h-ask'),
+    origin: 'https://hebaogj.xyz',
+    getEvent: async () => ({ ...pool[2], title: '求借电钻装书架', host: '小陈', count: 1, capacity: 2, cancelled: false }),
+  });
+  assert.match(helpOg.title, /【求助·借物工具】求借电钻装书架/);
+  assert.match(helpOg.title, /Delft 同城互助/);
+  assert.match(helpOg.description, /请喝咖啡奶茶/);
+});

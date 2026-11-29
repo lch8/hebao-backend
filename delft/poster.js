@@ -174,8 +174,10 @@ export async function createEventPoster(event) {
   const hostLabel = new URL(resolveSiteOrigin()).hostname;
   const isOnline = event.mode === 'online' || event.city === 'online';
   const isFlex = event.scheduleType === 'flexible';
+  const isHelp = event.kind === 'help' || ['拼车顺风', '宠物互助', '借物工具', '拼单搭手'].includes(event.category);
+  const isOffer = isHelp && event.direction === 'offer';
   const dateLine = isFlex
-    ? `灵活约伴 · ${event.scheduleNote || '时间可商量'}`
+    ? `${isHelp ? '时间灵活' : '灵活约伴'} · ${event.scheduleNote || '时间可商量'}`
     : `${new Intl.DateTimeFormat('zh-CN', { timeZone: 'Europe/Amsterdam', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(event.startsAt))}（荷兰时间）`;
   const placeLine = eventPlace(event);
 
@@ -209,7 +211,10 @@ export async function createEventPoster(event) {
   drawDelftHeader(ctx, 1000, headerH);
 
   ctx.fillStyle = '#F1D99B'; ctx.font = `600 23px ${font}`;
-  ctx.fillText(isOnline ? '荷包 · 全荷线上找搭子' : '荷包 · 同城找搭子邀请卡', 60, 76);
+  const eyebrow = isHelp
+    ? `荷包 · 同城互助 · ${isOffer ? '可帮 / 可借' : '邻里求助'}${event.category ? ` · ${event.category}` : ''}`
+    : (isOnline ? '荷包 · 全荷线上找搭子' : '荷包 · 同城找搭子邀请卡');
+  ctx.fillText(eyebrow, 60, 76);
   ctx.fillStyle = '#FFFFFF'; ctx.font = `700 44px ${font}`;
   titleLines.forEach((l, i) => ctx.fillText(l, 60, 144 + i * 58));
 
@@ -220,7 +225,7 @@ export async function createEventPoster(event) {
   ctx.save();
   rRect(ctx, 60, cardTop, 880, cardH, 16);
   ctx.clip();
-  ctx.fillStyle = isOnline ? '#0E7490' : '#1C4B8F';
+  ctx.fillStyle = isHelp ? (isOffer ? '#1F7A5A' : '#C25637') : (isOnline ? '#0E7490' : '#1C4B8F');
   ctx.fillRect(60, cardTop, 8, cardH);
   ctx.restore();
 
@@ -231,8 +236,11 @@ export async function createEventPoster(event) {
   placeWrapped.forEach((l, i) => ctx.fillText(l, 94, placeStartY + i * 38));
 
   const tagsSuffix = Array.isArray(event.tags) && event.tags.length ? ` · ${event.tags.slice(0, 3).join(' / ')}` : '';
-  ctx.fillStyle = '#1C4B8F'; ctx.font = `600 25px ${font}`;
-  text(ctx, `${event.host} 发起 · 当前 ${event.count}/${event.capacity} 人${tagsSuffix}`, 60, hostY, 880);
+  const summaryMeta = isHelp
+    ? `${event.host} 发起${event.reward ? ` · ${event.reward}` : ''}${tagsSuffix}`
+    : `${event.host} 发起 · 当前 ${event.count}/${event.capacity} 人${tagsSuffix}`;
+  ctx.fillStyle = isHelp ? (isOffer ? '#1F7A5A' : '#A84427') : '#1C4B8F'; ctx.font = `600 25px ${font}`;
+  text(ctx, summaryMeta, 60, hostY, 880);
   ctx.fillStyle = '#4B5E78'; ctx.font = `500 24px ${font}`;
   noteWrapped.forEach((l, i) => ctx.fillText(l, 60, noteY + i * 38));
 

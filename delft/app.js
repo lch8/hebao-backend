@@ -5,6 +5,7 @@ import { downloadCalendarIcs } from './ics.js';
 import { marketProducts, itemPrice, favoriteKey } from './market-view.js';
 import {
   cities, cityLabels, cityEvents, CITY_EVENTS_CHECKED, CITY_AGENDA_URL,
+  HELP_CATEGORIES, BUDDY_CATEGORIES, isHelpEvent,
   upcomingCityEvents, amsterdamInput, amsterdamInstant, cityEventDraft,
   eventPlace, eventScheduleText, filterCommunityBuddies, discoveryFilters, citySelection, weekendLabel
 } from './city-events.js';
@@ -56,7 +57,7 @@ const state = {
   currentListing: null, currentProduct: null, currentEvent: null, coordEvent: null,
   editingEventId: null, reportTarget: null,
   publishedId: null, editingId: null, editVersion: null,
-  dirty: false, activeTab: null, category: '', priceFilter: '', eventCategory: '', buddyMode: 'all', eventTags: [], marketCity: 'all',
+  dirty: false, activeTab: null, category: '', priceFilter: '', eventCategory: '', buddyMode: 'all', helpDirection: '', eventTags: [], marketCity: 'all',
   favorites: loadFavorites(),
   saving: false, unreadCount: 0, isAdmin: false,
 };
@@ -2033,20 +2034,40 @@ function discoveryUrl({ city = selectedCity, period = cityPeriod, source = 'comm
   return url;
 }
 
+function renderEventCategoryBar() {
+  const host = $('eventCategoryFilters');
+  if (!host) return;
+  const isHelpTab = state.buddyMode === 'help';
+  const isBuddyTab = state.buddyMode === 'buddy' || state.buddyMode === 'online' || state.buddyMode === 'offline';
+  const cats = isHelpTab
+    ? HELP_CATEGORIES
+    : isBuddyTab
+      ? BUDDY_CATEGORIES.filter(c => c !== '其他')
+      : [...HELP_CATEGORIES, ...BUDDY_CATEGORIES.filter(c => c !== '其他')];
+  if (state.eventCategory && !cats.includes(state.eventCategory)) state.eventCategory = '';
+  const dirChips = isHelpTab
+    ? `<span class="chip-sep" aria-hidden="true"></span>
+       <button class="category-chip help-dir-chip is-ask ${state.helpDirection === 'ask' ? 'active' : ''}" type="button" data-help-dir="ask" aria-pressed="${state.helpDirection === 'ask'}">只看求助</button>
+       <button class="category-chip help-dir-chip is-offer ${state.helpDirection === 'offer' ? 'active' : ''}" type="button" data-help-dir="offer" aria-pressed="${state.helpDirection === 'offer'}">只看可帮</button>`
+    : '';
+  host.innerHTML = [
+    `<button class="category-chip ${!state.eventCategory ? 'active' : ''}" type="button" data-event-cat="" aria-pressed="${!state.eventCategory}">全部</button>`,
+    ...cats.map(cat => `<button class="category-chip ${state.eventCategory === cat ? 'active' : ''}" type="button" data-event-cat="${esc(cat)}" aria-pressed="${state.eventCategory === cat}">${esc(cat)}</button>`),
+    dirChips,
+  ].join('');
+}
+
 function syncDiscoveryControls() {
   if ($('citySelect')) $('citySelect').value = selectedCity;
   if ($('buddyPeriodSelect')) $('buddyPeriodSelect').value = cityPeriod;
   if ($('buddyCityWrap')) $('buddyCityWrap').hidden = state.buddyMode === 'online';
+  const visualMode = state.buddyMode === 'online' || state.buddyMode === 'offline' ? 'buddy' : state.buddyMode;
   for (const button of $('buddyModeSwitch')?.querySelectorAll('[data-buddy-mode]') || []) {
-    const active = button.dataset.buddyMode === state.buddyMode;
+    const active = button.dataset.buddyMode === visualMode;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   }
-  for (const button of $('eventCategoryFilters')?.querySelectorAll('button') || []) {
-    const active = button.dataset.eventCat === state.eventCategory;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  }
+  renderEventCategoryBar();
 }
 
 function syncCityFeedControls() {
@@ -2066,7 +2087,11 @@ function changeDiscovery(updates) {
     renderCityEvents();
     return;
   }
-  if (updates.mode) state.buddyMode = updates.mode;
+  if (updates.mode) {
+    state.buddyMode = updates.mode;
+    if (updates.mode !== 'help') state.helpDirection = '';
+    if (updates.mode === 'help' && selectedCity === 'online') selectedCity = 'zuid-holland';
+  }
   selectedCity = updates.city || selectedCity;
   cityPeriod = updates.period || cityPeriod;
   eventSource = 'community';
@@ -2245,6 +2270,14 @@ $('buddyModeSwitch')?.addEventListener('click', e => {
 });
 $('buddyPeriodSelect')?.addEventListener('change', () => changeDiscovery({ period: $('buddyPeriodSelect').value }));
 $('eventCategoryFilters')?.addEventListener('click', e => {
+  const dirBtn = e.target.closest('[data-help-dir]');
+  if (dirBtn) {
+    const nextDir = dirBtn.dataset.helpDir;
+    state.helpDirection = state.helpDirection === nextDir ? '' : nextDir;
+    syncDiscoveryControls();
+    renderEvents();
+    return;
+  }
   const button = e.target.closest('[data-event-cat]');
   if (!button) return;
   state.eventCategory = button.dataset.eventCat;
@@ -2282,6 +2315,7 @@ $('panel-events').addEventListener('click', e => {
   }
   if (e.target.closest('[data-clear-event-cat]')) {
     state.eventCategory = '';
+    state.helpDirection = '';
     syncDiscoveryControls();
     renderEvents();
     return;
@@ -2405,45 +2439,191 @@ $('nativeActivityShare').addEventListener('click', async () => {
 
 const buddyTemplates = {
   dutch: {
-    mode: 'online', scheduleType: 'flexible', category: '荷语学习',
+    kind: 'buddy', mode: 'online', scheduleType: 'flexible', category: '荷语学习',
     title: '荷语 A2/B1 口语互练 & 每日新闻共读搭子',
     scheduleNote: '每周二/四晚 20:00（可商量）', place: '微信语音 / Zoom',
     capacity: 4, tags: ['荷语A2', '长期搭子', '新手友好'],
   },
   study: {
-    mode: 'online', scheduleType: 'flexible', category: '自习求职',
+    kind: 'buddy', mode: 'online', scheduleType: 'flexible', category: '自习求职',
     title: '晚间线上静音自习 / 论文求职互相监督',
     scheduleNote: '工作日晚上 19:30–22:00', place: '腾讯会议 / Discord',
     capacity: 6, tags: ['安静自律', '长期搭子', '免费'],
   },
   game: {
-    mode: 'online', scheduleType: 'flexible', category: '游戏开黑',
+    kind: 'buddy', mode: 'online', scheduleType: 'flexible', category: '游戏开黑',
     title: '欧服游戏语音开黑搭子（LOL / Valorant / Steam）',
     scheduleNote: '晚间或周末随时组队', place: 'Discord 语音',
     capacity: 5, tags: ['带麦开黑', '新手友好'],
   },
   boardgame: {
-    mode: 'offline', scheduleType: 'fixed', category: '桌游',
+    kind: 'buddy', mode: 'offline', scheduleType: 'fixed', category: '桌游',
     title: '周末下午轻松桌游局（阿瓦隆 / 璀璨宝石）',
     place: '', capacity: 6, tags: ['新手友好', 'AA制'],
   },
   coffee: {
-    mode: 'offline', scheduleType: 'fixed', category: '咖啡',
+    kind: 'buddy', mode: 'offline', scheduleType: 'fixed', category: '咖啡',
     title: '周末喝杯咖啡聊生活 / 顺便练口语',
     place: '', capacity: 4, tags: ['新手友好', 'AA制'],
   },
   sport: {
-    mode: 'offline', scheduleType: 'fixed', category: '运动',
+    kind: 'buddy', mode: 'offline', scheduleType: 'fixed', category: '运动',
     title: '周末一起打羽毛球 / 慢跑徒步',
     place: '', capacity: 4, tags: ['新手友好', 'AA制'],
+  },
+  carpool: {
+    kind: 'help', direction: 'offer', reward: 'AA 油费', mode: 'offline', scheduleType: 'fixed', category: '拼车顺风',
+    title: '顺风拼车：Delft → 史基浦机场 / IKEA（有空座）',
+    place: 'Delft 火车站 → Schiphol 机场 / IKEA', capacity: 3, tags: ['顺路带物'],
+  },
+  borrow: {
+    kind: 'help', direction: 'ask', reward: '请喝咖啡奶茶', mode: 'offline', scheduleType: 'flexible', category: '借物工具',
+    title: '求借电钻 / 行李秤用 1–2 天（当面自取归还）',
+    scheduleNote: '本周内借用 1–2 天，时间可商量', place: 'TU Delft / 市中心附近自取',
+    capacity: 2, tags: ['押金可商量'],
+  },
+  pet: {
+    kind: 'help', direction: 'ask', reward: '互换照看', mode: 'offline', scheduleType: 'flexible', category: '宠物互助',
+    title: '假期求同城上门喂猫（日后可互相轮流照看）',
+    scheduleNote: '具体日期可商量，支持长期互换', place: 'Delft 市区（步行/骑车方便）',
+    capacity: 2, tags: ['长期互助', '女生友好'],
+  },
+  errand: {
+    kind: 'help', direction: 'ask', reward: '免费互助', mode: 'offline', scheduleType: 'flexible', category: '拼单搭手',
+    title: '亚超凑免邮 / 搬家抬件搭把手',
+    scheduleNote: '本周末或下周，时间可商量', place: 'Delft 市区',
+    capacity: 2, tags: ['急需'],
   },
 };
 
 const meetupIdeas = {
-  walk: { mode: 'offline', scheduleType: 'fixed', title: '周末老城散步聊聊天', category: '散步', tags: ['新手友好', '免费'] },
+  walk: { kind: 'buddy', mode: 'offline', scheduleType: 'fixed', title: '周末老城散步聊聊天', category: '散步', tags: ['新手友好', '免费'] },
   coffee: buddyTemplates.coffee,
   online: buddyTemplates.dutch,
 };
+
+function syncEventFormDirection(direction = 'ask') {
+  const form = $('createEventForm');
+  if (!form) return;
+  const dir = direction === 'offer' ? 'offer' : 'ask';
+  form.elements.direction.value = dir;
+  for (const btn of $('eventDirectionSwitch')?.querySelectorAll('[data-form-direction]') || []) {
+    const active = btn.dataset.formDirection === dir;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function syncEventFormReward(reward = '') {
+  const form = $('createEventForm');
+  if (!form) return;
+  const val = String(reward || '').trim();
+  form.elements.reward.value = val;
+  for (const btn of $('helpRewardChips')?.querySelectorAll('[data-help-reward]') || []) {
+    const active = Boolean(val && btn.dataset.helpReward === val);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function syncEventFormCopy() {
+  const form = $('createEventForm');
+  if (!form) return;
+  const isHelp = form.elements.kind.value === 'help';
+  const isOnline = form.elements.mode.value === 'online';
+  const isCarpool = isHelp && form.elements.category.value === '拼车顺风';
+
+  if ($('eventModeLabel')) $('eventModeLabel').textContent = isHelp ? '互助方式' : '搭子形式';
+  const onlineBtn = $('eventModeSwitch')?.querySelector('[data-form-mode="online"]');
+  if (onlineBtn) onlineBtn.textContent = isHelp ? '线上协助' : '线上组队';
+  if ($('eventCapacityLabel')) {
+    $('eventCapacityLabel').textContent = isHelp ? (isCarpool ? '含车主总人数' : '需要人数（含你）') : '人数上限（含你）';
+  }
+  if ($('eventStartsLabel')) $('eventStartsLabel').textContent = isHelp ? '出发 / 需帮助时间' : '集合 / 开始时间';
+  if ($('eventScheduleNoteLabel')) $('eventScheduleNoteLabel').textContent = isHelp ? '大致时间 / 借还周期' : '约定频率 / 时间';
+  form.elements.scheduleNote.placeholder = isHelp
+    ? '例如：本周借用 1–2 天 / 12 月 20–28 日'
+    : '例如：每周二/四晚 20:00、周末随时约';
+  form.elements.title.placeholder = isHelp
+    ? '例如：求借电钻装宜家书架 / 周五早 Delft→史基浦拼车'
+    : '例如：周六下午桌游 / 荷语口语搭子';
+  if ($('eventPlaceLabel')) {
+    $('eventPlaceLabel').textContent = isOnline ? '线上方式 / 平台' : (isHelp ? '所在区域 / 路线' : '公共集合地点');
+  }
+  form.elements.place.placeholder = isOnline
+    ? '例如：微信语音 / Discord / 腾讯会议 / Steam 联机'
+    : (isHelp ? '例如：Delft 火车站 → 史基浦机场 / TU Delft 东区' : '例如：Delft 火车站正门星巴克门口');
+  if ($('eventContactLabel')) {
+    $('eventContactLabel').textContent = isOnline ? '房间入口 / 微信' : (isHelp ? '微信号 / 联络方式' : '集合联络暗号');
+  }
+  form.elements.contactHint.placeholder = isOnline
+    ? '例如：微信号 / Discord 群链接 / 会议号'
+    : (isHelp ? '例如：微信号 xxx（备注借电钻/拼车），仅对接后可见' : '例如：微信号 xxx（备注桌游）/ 穿深绿冲锋衣在门口等');
+  form.elements.description.placeholder = isHelp
+    ? '可补充借还押金、物品情况、猫咪习惯、行李大小或油费分摊说明'
+    : '想练什么 / 玩什么、节奏要求、费用 AA 或备选安排';
+  if ($('eventRulesText')) {
+    $('eventRulesText').textContent = isHelp
+      ? '我已满 18 岁，确认拼车仅作非营利油费分摊、不涉换汇或违禁代购；借物与宠物照看由双方当面确认归还与应急联系，平台仅作信息撮合。'
+      : (isOnline
+        ? '我已满 18 岁，同意文明友善线上交流，不涉资金交易与骚扰，变动及时更新通知。'
+        : '我已满 18 岁，同意在公共场所文明安全组织活动，变动及时更新通知。');
+  }
+}
+
+function syncEventFormKind(kind = 'buddy', { adjustDefaults = false } = {}) {
+  const form = $('createEventForm');
+  if (!form) return;
+  const isHelp = kind === 'help';
+  form.elements.kind.value = isHelp ? 'help' : 'buddy';
+  for (const btn of $('eventKindSwitch')?.querySelectorAll('[data-form-kind]') || []) {
+    const active = btn.dataset.formKind === form.elements.kind.value;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+  if (!state.editingEventId) {
+    $('createEventHeading').textContent = isHelp ? '发个同城互助' : '发个搭子';
+    $('submitEventBtn').textContent = isHelp ? '发布互助' : '发布搭子';
+  }
+  if ($('helpMetaBlock')) $('helpMetaBlock').hidden = !isHelp;
+  for (const tpl of $('modalBuddyTemplates')?.querySelectorAll('[data-tpl-kind]') || []) {
+    tpl.hidden = tpl.dataset.tplKind !== form.elements.kind.value;
+  }
+  const catSel = $('eventCategorySelect');
+  if (catSel) {
+    let firstValid = '';
+    let curValid = false;
+    for (const opt of catSel.options) {
+      const k = opt.dataset.catKind || 'both';
+      const show = k === 'both' || k === form.elements.kind.value;
+      opt.hidden = !show;
+      opt.disabled = !show;
+      if (show && !firstValid) firstValid = opt.value;
+      if (show && opt.value === catSel.value) curValid = true;
+    }
+    if (!curValid && firstValid) catSel.value = firstValid;
+  }
+  const allowedTags = new Set();
+  for (const btn of $('eventTagsPicker')?.querySelectorAll('[data-tag-kind]') || []) {
+    const k = btn.dataset.tagKind || 'both';
+    const show = k === 'both' || k === form.elements.kind.value;
+    btn.hidden = !show;
+    if (show) allowedTags.add(btn.dataset.buddyTag);
+  }
+  syncEventFormTags(state.eventTags.filter(t => allowedTags.has(t)));
+  if (adjustDefaults && !state.editingEventId) {
+    if (isHelp) {
+      syncEventFormMode('offline');
+      if (!form.elements.capacity.value || Number(form.elements.capacity.value) === 4) {
+        form.elements.capacity.value = '2';
+      }
+      if (!form.elements.reward.value) syncEventFormReward('免费互助');
+    } else if (!form.elements.capacity.value || Number(form.elements.capacity.value) === 2) {
+      form.elements.capacity.value = '4';
+    }
+  }
+  syncEventFormCopy();
+}
 
 function syncEventFormMode(mode = 'offline') {
   const form = $('createEventForm');
@@ -2457,15 +2637,7 @@ function syncEventFormMode(mode = 'offline') {
   }
   if ($('eventCityRow')) $('eventCityRow').hidden = isOnline;
   if ($('onlinePlatformChips')) $('onlinePlatformChips').hidden = !isOnline;
-  if ($('eventPlaceLabel')) $('eventPlaceLabel').textContent = isOnline ? '线上方式 / 平台' : '公共集合地点';
-  form.elements.place.placeholder = isOnline ? '例如：微信语音 / Discord / 腾讯会议 / Steam 联机' : '例如：Delft 火车站正门星巴克门口';
-  if ($('eventContactLabel')) $('eventContactLabel').textContent = isOnline ? '房间入口 / 微信' : '集合联络暗号';
-  form.elements.contactHint.placeholder = isOnline ? '例如：微信号 / Discord 群链接 / 会议号' : '例如：微信号 xxx（备注桌游）/ 穿深绿冲锋衣在门口等';
-  if ($('eventRulesText')) {
-    $('eventRulesText').textContent = isOnline
-      ? '我已满 18 岁，同意文明友善线上交流，不涉资金交易与骚扰，变动及时更新通知。'
-      : '我已满 18 岁，同意在公共场所文明安全组织活动，变动及时更新通知。';
-  }
+  syncEventFormCopy();
 }
 
 function syncEventFormSchedule(scheduleType = 'fixed') {
@@ -2493,6 +2665,36 @@ function syncEventFormTags(tags = []) {
   }
 }
 
+$('eventKindSwitch')?.addEventListener('click', e => {
+  if (state.editingEventId) return;
+  const btn = e.target.closest('[data-form-kind]');
+  if (!btn) return;
+  syncEventFormKind(btn.dataset.formKind, { adjustDefaults: true });
+  for (const chip of $('createEventBox')?.querySelectorAll('[data-buddy-template]') || []) chip.classList.remove('active');
+});
+$('eventDirectionSwitch')?.addEventListener('click', e => {
+  if (state.editingEventId) return;
+  const btn = e.target.closest('[data-form-direction]');
+  if (!btn) return;
+  syncEventFormDirection(btn.dataset.formDirection);
+  eventDraftTouched = true;
+});
+$('helpRewardChips')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-help-reward]');
+  if (!btn) return;
+  const cur = $('createEventForm').elements.reward.value;
+  syncEventFormReward(cur === btn.dataset.helpReward ? '' : btn.dataset.helpReward);
+  eventDraftTouched = true;
+});
+$('eventCategorySelect')?.addEventListener('change', () => {
+  const form = $('createEventForm');
+  if (form.elements.kind.value === 'help' && !state.editingEventId) {
+    if (form.elements.category.value === '拼车顺风' && Number(form.elements.capacity.value) <= 2) {
+      form.elements.capacity.value = '3';
+    }
+  }
+  syncEventFormCopy();
+});
 $('eventModeSwitch')?.addEventListener('click', e => {
   if (state.editingEventId) return;
   const btn = e.target.closest('[data-form-mode]');
@@ -2520,7 +2722,7 @@ $('eventTagsPicker')?.addEventListener('click', e => {
   if (state.eventTags.includes(tag)) {
     syncEventFormTags(state.eventTags.filter(t => t !== tag));
   } else {
-    if (state.eventTags.length >= 3) { toast('最多选择 3 个氛围标签'); return; }
+    if (state.eventTags.length >= 3) { toast('最多选择 3 个标签'); return; }
     syncEventFormTags([...state.eventTags, tag]);
   }
   eventDraftTouched = true;
@@ -2530,7 +2732,11 @@ function applyBuddyTemplateToForm(idea, tplKey = '') {
   const form = $('createEventForm');
   if (!form || !idea) return;
   const savedHost = form.elements.host.value || nickname();
+  const kind = idea.kind === 'help' || HELP_CATEGORIES.includes(idea.category) ? 'help' : 'buddy';
   form.reset();
+  syncEventFormKind(kind);
+  syncEventFormDirection(idea.direction || 'ask');
+  syncEventFormReward(idea.reward || '');
   syncEventFormMode(idea.mode || 'offline');
   syncEventFormSchedule(idea.scheduleType || 'fixed');
   syncEventFormTags(idea.tags || []);
@@ -2539,6 +2745,7 @@ function applyBuddyTemplateToForm(idea, tplKey = '') {
   if (idea.place) form.elements.place.value = idea.place;
   if (idea.scheduleNote) form.elements.scheduleNote.value = idea.scheduleNote;
   if (idea.capacity) form.elements.capacity.value = String(idea.capacity);
+  syncEventFormCopy();
   form.elements.city.value = Object.hasOwn(cities, selectedCity) ? selectedCity : 'delft';
   form.elements.host.value = savedHost;
   $('sourceEventNote').hidden = true;
@@ -2558,9 +2765,11 @@ $('createEventBox')?.addEventListener('click', e => {
 async function openEventForm(officialEvent = null, idea = null, existingUserEvent = null) {
   const form = $('createEventForm');
   state.editingEventId = existingUserEvent ? existingUserEvent.id : null;
-  $('createEventHeading').textContent = existingUserEvent ? '修改搭子安排' : '发个搭子';
+  const isEditingHelp = Boolean(existingUserEvent && isHelpEvent(existingUserEvent));
+  $('createEventHeading').textContent = existingUserEvent ? (isEditingHelp ? '修改互助安排' : '修改搭子安排') : '发个搭子';
   $('submitEventBtn').textContent = existingUserEvent ? '保存修改并邮件通知成员' : '发布搭子';
   $('eventRulesCheckline').hidden = Boolean(existingUserEvent);
+  if ($('eventKindSwitch')) $('eventKindSwitch').hidden = Boolean(existingUserEvent);
   if ($('eventModeSwitchRow')) $('eventModeSwitchRow').hidden = Boolean(existingUserEvent);
   const quickStrip = $('createEventBox')?.querySelector('.modal-quick-strip');
   if (quickStrip) {
@@ -2573,9 +2782,13 @@ async function openEventForm(officialEvent = null, idea = null, existingUserEven
     form.reset();
     const isOnline = existingUserEvent.mode === 'online' || existingUserEvent.city === 'online';
     const isFlex = existingUserEvent.scheduleType === 'flexible';
+    syncEventFormKind(isEditingHelp ? 'help' : 'buddy');
+    syncEventFormDirection(existingUserEvent.direction || 'ask');
+    syncEventFormReward(existingUserEvent.reward || '');
     syncEventFormMode(isOnline ? 'online' : 'offline');
     syncEventFormSchedule(isFlex ? 'flexible' : 'fixed');
     syncEventFormTags(existingUserEvent.tags || []);
+    if ($('eventDirectionSwitch')) $('eventDirectionSwitch').closest('.form-seg-field').hidden = true;
     form.elements.title.value = existingUserEvent.title;
     form.elements.title.readOnly = true;
     if (isFlex) form.elements.scheduleNote.value = existingUserEvent.scheduleNote || '';
@@ -2590,28 +2803,35 @@ async function openEventForm(officialEvent = null, idea = null, existingUserEven
     form.elements.category.disabled = true;
     form.elements.contactHint.value = existingUserEvent.contactHint || '';
     form.elements.description.value = existingUserEvent.description || '';
+    syncEventFormCopy();
     $('sourceEventNote').hidden = false;
-    $('sourceEventNote').textContent = '修改时间、方式/地点或联络暗号后，系统会自动向所有已报名成员发送邮件提醒。';
+    $('sourceEventNote').textContent = '修改时间、地点或联络暗号后，系统会自动向所有已对接成员发送邮件提醒。';
     showModal('createEventBox');
     form.elements.place.focus({ preventScroll: true });
     return;
   }
 
+  if ($('eventDirectionSwitch')) $('eventDirectionSwitch').closest('.form-seg-field').hidden = false;
   form.elements.title.readOnly = false;
   form.elements.city.disabled = false;
   form.elements.host.readOnly = false;
   form.elements.category.disabled = false;
 
-  if ((officialEvent || idea) && eventDraftTouched) {
+  const isBlankKindSwitch = Boolean(idea && idea.blankKindOnly);
+  if ((officialEvent || (idea && !isBlankKindSwitch)) && eventDraftTouched) {
     const ok = await askDialog({
       title: '替换正在填写的草稿？',
-      message: '套用新搭子模板会覆盖你刚才在表单里填写的内容。',
+      message: '套用新模板会覆盖你刚才在表单里填写的内容。',
       confirmText: '替换草稿',
     });
     if (!ok) return;
   }
-  if (idea) {
+  if (idea && !isBlankKindSwitch) {
+    const kind = idea.kind === 'help' || HELP_CATEGORIES.includes(idea.category) ? 'help' : 'buddy';
     form.reset();
+    syncEventFormKind(kind);
+    syncEventFormDirection(idea.direction || 'ask');
+    syncEventFormReward(idea.reward || '');
     syncEventFormMode(idea.mode || 'offline');
     syncEventFormSchedule(idea.scheduleType || 'fixed');
     syncEventFormTags(idea.tags || []);
@@ -2620,12 +2840,22 @@ async function openEventForm(officialEvent = null, idea = null, existingUserEven
     if (idea.place) form.elements.place.value = idea.place;
     if (idea.scheduleNote) form.elements.scheduleNote.value = idea.scheduleNote;
     if (idea.capacity) form.elements.capacity.value = String(idea.capacity);
+    syncEventFormCopy();
     $('sourceEventNote').hidden = true;
     eventDraftTouched = true;
-  } else if (!officialEvent && !eventDraftTouched) {
-    syncEventFormMode(state.buddyMode === 'online' ? 'online' : 'offline');
-    syncEventFormSchedule(state.buddyMode === 'online' ? 'flexible' : 'fixed');
-    syncEventFormTags([]);
+  } else if (!officialEvent) {
+    const desiredKind = isBlankKindSwitch
+      ? (idea.kind === 'help' ? 'help' : 'buddy')
+      : (state.buddyMode === 'help' ? 'help' : 'buddy');
+    if (!eventDraftTouched || form.elements.kind.value !== desiredKind) {
+      form.reset();
+      syncEventFormKind(desiredKind, { adjustDefaults: true });
+      syncEventFormDirection('ask');
+      syncEventFormReward(desiredKind === 'help' ? '免费互助' : '');
+      syncEventFormMode(desiredKind === 'buddy' && state.buddyMode === 'online' ? 'online' : 'offline');
+      syncEventFormSchedule(desiredKind === 'help' ? 'flexible' : (state.buddyMode === 'online' ? 'flexible' : 'fixed'));
+      syncEventFormTags([]);
+    }
   }
   if (!officialEvent && (!eventDraftTouched || idea)) {
     form.elements.city.value = Object.hasOwn(cities, selectedCity) ? selectedCity : 'delft';
@@ -2633,10 +2863,12 @@ async function openEventForm(officialEvent = null, idea = null, existingUserEven
   if (officialEvent) {
     const draft = cityEventDraft(officialEvent);
     form.reset();
+    syncEventFormKind('buddy');
     syncEventFormMode('offline');
     syncEventFormSchedule('fixed');
     syncEventFormTags(['新手友好']);
     Object.entries(draft).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value; });
+    syncEventFormCopy();
     $('sourceEventNote').hidden = false;
     $('sourceEventNote').innerHTML = `可自由修改集合时间与碰头地点。 <a href="${esc(officialEvent.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看官方票务与安排 ↗</a>`;
     eventDraftTouched = true;
@@ -2680,11 +2912,64 @@ function nextWeekendIso(dayOffset, hour) {
   return target.toISOString();
 }
 
+function helpActionLabel(ev) {
+  const isOffer = ev.direction === 'offer';
+  if (ev.category === '借物工具') return isOffer ? '申请借用' : '我有可借';
+  if (ev.category === '拼车顺风') return isOffer ? '我要拼座' : '顺路带一下';
+  if (ev.category === '宠物互助') return isOffer ? '联系照看' : '我能帮照看';
+  return isOffer ? '联系对接' : '我能帮';
+}
+
 function buildDemoEvents() {
   return [
     {
+      id: 'demo-help-borrow',
+      isDemo: true,
+      kind: 'help',
+      direction: 'ask',
+      reward: '请喝咖啡奶茶',
+      mode: 'offline',
+      city: 'delft',
+      scheduleType: 'flexible',
+      scheduleNote: '本周内借用 1–2 天（时间可商量）',
+      category: '借物工具',
+      title: '求借电钻 1 天装宜家书架（还你一杯奶茶）',
+      startsAt: new Date(Date.now() + 18 * 86400000).toISOString(),
+      place: 'TU Delft / 市中心附近自取归还',
+      host: '小陈（示范）',
+      count: 1,
+      capacity: 2,
+      tags: ['押金可商量'],
+      hasContactHint: true,
+      description: '示范互助：新搬家装书架需要借电钻或小推车用一天，当面自取归还。有真实荷友发帖后自动隐藏。',
+    },
+    {
+      id: 'demo-help-carpool',
+      isDemo: true,
+      kind: 'help',
+      direction: 'offer',
+      reward: 'AA 油费',
+      mode: 'offline',
+      city: 'delft',
+      scheduleType: 'fixed',
+      scheduleNote: '',
+      category: '拼车顺风',
+      title: '周六早 Delft → 史基浦机场顺风车（余 2 座）',
+      startsAt: nextWeekendIso(0, 8),
+      place: 'Delft 火车站西口 → Schiphol 机场',
+      host: '阿明（示范）',
+      count: 1,
+      capacity: 3,
+      tags: ['顺路带物'],
+      hasContactHint: true,
+      description: '示范互助：自己早班机开车去史基浦，后备箱可放 2 个大箱子，仅分摊实际油费与停车费。',
+    },
+    {
       id: 'demo-online-dutch',
       isDemo: true,
+      kind: 'buddy',
+      direction: '',
+      reward: '',
       mode: 'online',
       city: 'online',
       scheduleType: 'flexible',
@@ -2698,29 +2983,35 @@ function buildDemoEvents() {
       capacity: 4,
       tags: ['荷语A2', '长期搭子', '新手友好'],
       hasContactHint: true,
-      description: '示范搭子：挑当天荷语新闻互相读一段再自由聊生活，全荷均可加入。有真实网友发布后自动隐藏。',
+      description: '示范搭子：挑当天荷语新闻互相读一段再自由聊生活，全荷均可加入。有真实荷友发布后自动隐藏。',
     },
     {
-      id: 'demo-online-game',
+      id: 'demo-help-pet',
       isDemo: true,
-      mode: 'online',
-      city: 'online',
-      scheduleType: 'fixed',
-      scheduleNote: '',
-      category: '游戏开黑',
-      title: '周六晚欧服 Valorant / 英雄联盟娱乐开黑',
-      startsAt: nextWeekendIso(0, 21),
-      place: 'Discord 语音',
-      host: '小周（示范）',
-      count: 5,
-      capacity: 5,
-      tags: ['带麦开黑', '新手友好'],
+      kind: 'help',
+      direction: 'offer',
+      reward: '互换照看',
+      mode: 'offline',
+      city: 'delft',
+      scheduleType: 'flexible',
+      scheduleNote: '圣诞 / 寒假期间留守（时间灵活）',
+      category: '宠物互助',
+      title: '假期留守 Delft，可同城上门喂猫（日后互换）',
+      startsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+      place: 'Delft 市区（骑车 15 分钟内）',
+      host: '小鹿（示范）',
+      count: 1,
+      capacity: 2,
+      tags: ['长期互助', '女生友好'],
       hasContactHint: true,
-      description: '示范搭子：下班/周末轻松娱乐局不压力队友，支持全荷线上连麦。满员仅作版面展示，无法报名。',
+      description: '示范互助：自己养猫 3 年假期不回国，可帮忙添粮铲屎拍视频，以后我出门时再互换照看。',
     },
     {
       id: 'demo-delft-boardgame',
       isDemo: true,
+      kind: 'buddy',
+      direction: '',
+      reward: '',
       mode: 'offline',
       city: 'delft',
       scheduleType: 'fixed',
@@ -2734,25 +3025,28 @@ function buildDemoEvents() {
       capacity: 6,
       tags: ['新手友好', 'AA制'],
       hasContactHint: true,
-      description: '示范搭子：报名后解锁联络暗号与行前留言。有真实网友发布邀约后，此示范卡片会自动隐藏。',
+      description: '示范搭子：报名后解锁联络暗号与行前留言。有真实网友发布后，此示范卡片会自动隐藏。',
     },
     {
-      id: 'demo-haag-coffee',
+      id: 'demo-online-game',
       isDemo: true,
-      mode: 'offline',
-      city: 'den-haag',
+      kind: 'buddy',
+      direction: '',
+      reward: '',
+      mode: 'online',
+      city: 'online',
       scheduleType: 'fixed',
       scheduleNote: '',
-      category: '咖啡',
-      title: '周日海牙运河咖啡 + 生活/求职聊天局',
-      startsAt: nextWeekendIso(1, 15),
-      place: 'Den Haag Centraal 附近咖啡馆',
-      host: '小陈（示范）',
-      count: 4,
-      capacity: 4,
-      tags: ['新手友好', 'AA制'],
+      category: '游戏开黑',
+      title: '周六晚欧服 Valorant / 英雄联盟娱乐开黑',
+      startsAt: nextWeekendIso(0, 21),
+      place: 'Discord 语音',
+      host: '小周（示范）',
+      count: 5,
+      capacity: 5,
+      tags: ['带麦开黑', '新手友好'],
       hasContactHint: true,
-      description: '示范搭子：约三五好友喝咖啡聊生活或交流求职租房经验，满员仅作版面展示，无法报名。',
+      description: '示范搭子：下班/周末轻松娱乐局不压力队友，支持全荷线上连麦。',
     },
   ];
 }
@@ -2772,7 +3066,7 @@ function renderEvents() {
   $('meetupHelp').hidden = true;
   if (eventsFailed) {
     if ($('communityCountNote')) $('communityCountNote').textContent = '';
-    $('eventsList').innerHTML = '<div class="invites-empty"><h2>搭子列表暂时没能加载</h2><button type="button" class="text-btn" data-retry-events>重新加载</button></div>';
+    $('eventsList').innerHTML = '<div class="invites-empty"><h2>列表暂时没能加载</h2><button type="button" class="text-btn" data-retry-events>重新加载</button></div>';
     return;
   }
   if (!eventsReady) {
@@ -2783,6 +3077,7 @@ function renderEvents() {
   const now = new Date();
   const inScope = filterCommunityBuddies(state.events, {
     mode: state.buddyMode,
+    direction: state.buddyMode === 'help' ? state.helpDirection : '',
     period: cityPeriod,
     city: selectedCity,
     category: '',
@@ -2790,7 +3085,8 @@ function renderEvents() {
   });
   const events = state.eventCategory ? inScope.filter(ev => ev.category === state.eventCategory) : inScope;
   const showCity = selectedCity === 'all' || selectedCity === 'zuid-holland' || state.buddyMode === 'all';
-  if ($('communityCountNote')) $('communityCountNote').textContent = inScope.length ? `${inScope.length} 个搭子` : '';
+  const countUnit = state.buddyMode === 'help' ? '条互助' : state.buddyMode === 'buddy' ? '个搭子' : '条动态';
+  if ($('communityCountNote')) $('communityCountNote').textContent = inScope.length ? `${inScope.length} ${countUnit}` : '';
 
   const metaIcon = {
     time: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
@@ -2803,36 +3099,80 @@ function renderEvents() {
   const renderCard = ev => {
     const isOnline = ev.mode === 'online' || ev.city === 'online';
     const isFlex = ev.scheduleType === 'flexible';
-    const modeBadge = isOnline
-      ? '<span class="pill mode-online"><i class="live-dot" aria-hidden="true"></i>线上 · 全荷</span>'
-      : `<span class="pill mode-offline">线下 · ${esc(cities[ev.city] || 'Delft')}</span>`;
-    const statusBadge = ev.isDemo
-      ? '<span class="pill gray">示例</span>'
-      : `<span class="pill ${ev.count >= ev.capacity ? 'gray' : 'seat-open'}">${ev.count >= ev.capacity ? '已满员' : `差 ${ev.capacity - ev.count} 人`}</span>`;
+    const isHelp = isHelpEvent(ev);
+    const isOffer = isHelp && ev.direction === 'offer';
+    const cityTag = isOnline ? '全荷' : esc(cities[ev.city] || 'Delft');
+
+    const modeBadge = isHelp
+      ? `<span class="pill ${isOffer ? 'help-offer' : 'help-ask'}">${isOffer ? '可帮' : '求助'} · ${cityTag}</span>`
+      : isOnline
+        ? '<span class="pill mode-online"><i class="live-dot" aria-hidden="true"></i>线上 · 全荷</span>'
+        : `<span class="pill mode-offline">线下 · ${cityTag}</span>`;
+
+    const isFull = !ev.joined && ev.count >= ev.capacity;
+    let statusBadge = '';
+    if (ev.isDemo) {
+      statusBadge = isHelp && ev.reward
+        ? `<span class="pill help-reward">${esc(ev.reward)}</span>`
+        : '<span class="pill gray">示例</span>';
+    } else if (isHelp) {
+      statusBadge = ev.count >= ev.capacity
+        ? '<span class="pill gray">已对接</span>'
+        : ev.reward
+          ? `<span class="pill help-reward">${esc(ev.reward)}</span>`
+          : '<span class="pill seat-open">待对接</span>';
+    } else {
+      statusBadge = `<span class="pill ${ev.count >= ev.capacity ? 'gray' : 'seat-open'}">${ev.count >= ev.capacity ? '已满员' : `差 ${ev.capacity - ev.count} 人`}</span>`;
+    }
+
     const tagsHtml = Array.isArray(ev.tags) && ev.tags.length
       ? `<div class="buddy-tags">${ev.tags.slice(0, 3).map(t => `<span class="buddy-tag">#${esc(t)}</span>`).join('')}</div>`
       : '';
     const timeDisplay = eventScheduleText(ev, dateText);
     const placeDisplay = eventPlace(ev, isOnline ? false : showCity);
 
+    let capacityRowHtml = '';
+    if (isHelp) {
+      if (ev.category === '拼车顺风' && ev.capacity > 2) {
+        const seatsTotal = Math.max(1, ev.capacity - 1);
+        const seatsLeft = Math.max(0, ev.capacity - ev.count);
+        capacityRowHtml = `<div class="help-seat-strip"><span>${seatsLeft ? `余 ${seatsLeft} 座（共 ${seatsTotal} 座可拼）` : '拼车座位已满'}</span></div>`;
+      } else if (!ev.isDemo && ev.count > 1) {
+        capacityRowHtml = `<div class="help-seat-strip"><span>已有 ${ev.count - 1} 位邻友响应对接</span></div>`;
+      }
+    } else {
+      capacityRowHtml = `<div class="seat-slots-row">${seatSlotsHtml(ev.count, ev.capacity)}<span class="seat-count-label">${ev.count}/${ev.capacity} 人</span></div>`;
+    }
+
     const eng = ev.isDemo ? null : getCachedEngagement('event', ev.id);
     const qaCount = eng ? Number(eng.comments || 0) : 0;
     const interestCount = eng ? Number(eng.reactions?.interest || 0) : 0;
     const interested = eng ? eng.mine.has('interest') : false;
     const qaOpen = !ev.isDemo && state.openBuddyQa.has(ev.id);
-    const isFull = !ev.joined && ev.count >= ev.capacity;
     const qaBtn = `<button type="button" class="text-btn buddy-qa-btn ${qaOpen ? 'active' : ''}" data-toggle-buddy-qa="${esc(ev.id)}" aria-expanded="${qaOpen}">${ICON_CHAT}<span>问一句${qaCount > 0 ? ` (${qaCount})` : ''}</span></button>`;
+    const interestWord = isHelp ? '帮顶' : (isFull ? '蹲同类' : '感兴趣');
     const interestBtn = !ev.hostIsMe && !ev.joined
-      ? `<button type="button" class="text-btn buddy-interest-btn ${interested ? 'active' : ''}" data-interest-event="${esc(ev.id)}" aria-pressed="${interested}">${ICON_SPARK}<span>${isFull ? '蹲同类' : '感兴趣'}${interestCount > 0 ? ` ${interestCount}` : ''}</span></button>`
+      ? `<button type="button" class="text-btn buddy-interest-btn ${interested ? 'active' : ''}" data-interest-event="${esc(ev.id)}" aria-pressed="${interested}">${ICON_SPARK}<span>${interestWord}${interestCount > 0 ? ` ${interestCount}` : ''}</span></button>`
       : '';
 
-    return `<article class="event-card ${isOnline ? 'is-online' : 'is-offline'} ${ev.isDemo ? 'is-demo-card' : ''}" data-event-card="${esc(ev.id)}">
+    const cardToneClass = isHelp
+      ? (isOffer ? 'is-help is-help-offer' : 'is-help is-help-ask')
+      : (isOnline ? 'is-online' : 'is-offline');
+    const guestCtaText = ev.joined
+      ? (isHelp ? '取消对接' : '取消报名')
+      : isFull
+        ? (isHelp ? '已对接' : '已满员')
+        : isHelp
+          ? helpActionLabel(ev)
+          : (isOnline ? '加入组队' : '报名参加');
+
+    return `<article class="event-card ${cardToneClass} ${ev.isDemo ? 'is-demo-card' : ''}" data-event-card="${esc(ev.id)}">
       <div class="event-top">
         <div class="event-badges">${modeBadge}<span class="pill">${esc(ev.category)}</span></div>
         ${statusBadge}
       </div>
       <h2>${esc(ev.title)}</h2>
-      <div class="seat-slots-row">${seatSlotsHtml(ev.count, ev.capacity)}<span class="seat-count-label">${ev.count}/${ev.capacity} 人</span></div>
+      ${capacityRowHtml}
       <div class="event-meta">
         <span>${isFlex ? metaIcon.repeat : metaIcon.time}${esc(timeDisplay)}</span>
         <span>${isOnline ? metaIcon.online : metaIcon.place}${esc(placeDisplay)}</span>
@@ -2843,13 +3183,13 @@ function renderEvents() {
       ${ev.isDemo
         ? `<div class="event-footer event-footer-demo">
             <span class="hint">示例版面</span>
-            <button type="button" class="outline-btn" data-clone-demo-event="${esc(ev.id)}">发个同款搭子 ＋</button>
+            <button type="button" class="outline-btn" data-clone-demo-event="${esc(ev.id)}">${isHelp ? '发个同款互助 ＋' : '发个同款搭子 ＋'}</button>
           </div>`
         : ev.hostIsMe
           ? `<div class="event-footer">
               <div class="line-actions" style="margin:0;gap:12px">
                 ${qaBtn}
-                <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">邀请卡</button>
+                <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">${isHelp ? '分享卡' : '邀请卡'}</button>
               </div>
               <button type="button" class="primary-btn" data-coord-event="${esc(ev.id)}">管理与沟通${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>
             </div>`
@@ -2857,10 +3197,10 @@ function renderEvents() {
               <div class="line-actions" style="margin:0;gap:10px">
                 ${qaBtn}
                 ${interestBtn}
-                <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">邀请卡</button>
-                ${ev.joined ? `<button type="button" class="text-btn" data-coord-event="${esc(ev.id)}">${isOnline ? '组队沟通' : '集合沟通'}${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>` : `<button type="button" class="text-btn" data-report-event="${esc(ev.id)}" data-report-title="${esc(ev.title)}">举报</button>`}
+                <button type="button" class="text-btn" data-share-event="${esc(ev.id)}">${isHelp ? '分享卡' : '邀请卡'}</button>
+                ${ev.joined ? `<button type="button" class="text-btn" data-coord-event="${esc(ev.id)}">${isHelp ? '互助沟通' : (isOnline ? '组队沟通' : '集合沟通')}${ev.messageCount ? ` (${ev.messageCount})` : ''}</button>` : `<button type="button" class="text-btn" data-report-event="${esc(ev.id)}" data-report-title="${esc(ev.title)}">举报</button>`}
               </div>
-              <button type="button" class="${ev.joined ? 'outline-btn' : 'primary-btn'}" data-event="${esc(ev.id)}" ${isFull ? 'disabled' : ''}>${ev.joined ? '取消报名' : isFull ? '已满员' : isOnline ? '加入组队' : '报名参加'}</button>
+              <button type="button" class="${ev.joined ? 'outline-btn' : 'primary-btn'} ${isHelp && !ev.joined ? (isOffer ? 'help-cta-offer' : 'help-cta-ask') : ''}" data-event="${esc(ev.id)}" ${isFull ? 'disabled' : ''}>${guestCtaText}</button>
             </div>`}
       ${qaOpen ? `<div class="buddy-qa-slot" data-buddy-qa-slot="${esc(ev.id)}"></div>` : ''}
     </article>`;
@@ -2868,17 +3208,25 @@ function renderEvents() {
 
   if (!events.length) {
     if (state.eventCategory && inScope.length) {
-      $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>当前暂无「${esc(state.eventCategory)}」类搭子</h2><p>还有 ${inScope.length} 个其他类别的搭子正在招人，或者直接发一个。</p></div><div class="invite-options"><button type="button" class="primary-btn" id="emptyCreateCatBtn">＋ 发个${esc(state.eventCategory)}搭子</button><button type="button" class="outline-btn" data-clear-event-cat>查看全部类别 (${inScope.length})</button></div></div>`;
+      const catIsHelp = HELP_CATEGORIES.includes(state.eventCategory);
+      $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>当前暂无「${esc(state.eventCategory)}」${catIsHelp ? '互助' : '搭子'}</h2><p>还有 ${inScope.length} 条其他分类正在招募中，也可以直接发一条。</p></div><div class="invite-options"><button type="button" class="primary-btn" id="emptyCreateCatBtn">＋ 发条${esc(state.eventCategory)}</button><button type="button" class="outline-btn" data-clear-event-cat>查看全部分类 (${inScope.length})</button></div></div>`;
       $('emptyCreateCatBtn')?.addEventListener('click', () => openEventForm(null, {
-        mode: state.buddyMode === 'online' || ['荷语学习', '自习求职', '游戏开黑'].includes(state.eventCategory) ? 'online' : 'offline',
-        scheduleType: ['荷语学习', '自习求职', '游戏开黑'].includes(state.eventCategory) ? 'flexible' : 'fixed',
+        kind: catIsHelp ? 'help' : 'buddy',
+        direction: 'ask',
+        reward: catIsHelp ? (state.eventCategory === '拼车顺风' ? 'AA 油费' : '请喝咖啡奶茶') : '',
+        mode: !catIsHelp && (state.buddyMode === 'online' || ['荷语学习', '自习求职', '游戏开黑'].includes(state.eventCategory)) ? 'online' : 'offline',
+        scheduleType: catIsHelp ? (state.eventCategory === '拼车顺风' ? 'fixed' : 'flexible') : (['荷语学习', '自习求职', '游戏开黑'].includes(state.eventCategory) ? 'flexible' : 'fixed'),
         category: state.eventCategory,
+        capacity: catIsHelp ? (state.eventCategory === '拼车顺风' ? 3 : 2) : 4,
       }));
       return;
     }
     const alternatives = [];
+    if (state.helpDirection && filterCommunityBuddies(state.events, { mode: 'help', period: cityPeriod, city: selectedCity, now }).length) {
+      alternatives.push('<button type="button" class="outline-btn" data-clear-event-cat>查看全部求助与可帮</button>');
+    }
     if (state.buddyMode !== 'all' && filterCommunityBuddies(state.events, { mode: 'all', period: 'all', city: selectedCity, now }).length) {
-      alternatives.push(filterLink('查看全部搭子', { mode: 'all', period: 'all', source: 'community' }));
+      alternatives.push(filterLink('查看全部搭子与互助', { mode: 'all', period: 'all', source: 'community' }));
     }
     if (cityPeriod !== 'all' && filterCommunityBuddies(state.events, { mode: state.buddyMode, period: 'all', city: selectedCity, now }).length) {
       alternatives.push(filterLink('查看全部时间', { period: 'all', mode: state.buddyMode, source: 'community' }));
@@ -2886,22 +3234,32 @@ function renderEvents() {
     if (state.buddyMode !== 'online' && selectedCity !== 'all' && filterCommunityBuddies(state.events, { mode: state.buddyMode, period: 'all', city: 'all', now }).length) {
       alternatives.push(filterLink('查看全部荷兰城市', { city: 'all', period: 'all', mode: state.buddyMode, source: 'community' }));
     }
-    if (!alternatives.length && !state.eventCategory) {
+    if (!alternatives.length && !state.eventCategory && !state.events.length) {
       const allDemos = buildDemoEvents();
-      const demos = state.buddyMode === 'online'
-        ? allDemos.filter(d => d.mode === 'online')
-        : state.buddyMode === 'offline'
-          ? allDemos.filter(d => d.mode === 'offline')
-          : allDemos.slice(0, 3);
-      $('eventsList').innerHTML = demos.map(renderCard).join('');
-      return;
+      let demos;
+      if (state.buddyMode === 'help') {
+        demos = allDemos.filter(d => d.kind === 'help' && (!state.helpDirection || d.direction === state.helpDirection));
+      } else if (state.buddyMode === 'buddy') {
+        demos = allDemos.filter(d => d.kind !== 'help');
+      } else if (state.buddyMode === 'online') {
+        demos = allDemos.filter(d => d.mode === 'online');
+      } else if (state.buddyMode === 'offline') {
+        demos = allDemos.filter(d => d.mode === 'offline').slice(0, 3);
+      } else {
+        demos = allDemos.slice(0, 3);
+      }
+      if (demos.length) {
+        $('eventsList').innerHTML = demos.map(renderCard).join('');
+        return;
+      }
     }
-    const scopeLabel = state.buddyMode === 'online' ? '全荷线上' : (cityLabels[selectedCity] || '当前范围');
-    const createCta = state.buddyMode === 'online'
-      ? '<button type="button" class="primary-btn" data-buddy-template="dutch">＋ 发起线上搭子</button>'
-      : '<button type="button" class="primary-btn" data-buddy-template="boardgame">＋ 发起同城搭子</button>';
+    const scopeLabel = state.buddyMode === 'online' || selectedCity === 'online' ? '全荷线上' : (cityLabels[selectedCity] || '当前范围');
+    const isHelpMode = state.buddyMode === 'help';
+    const createCta = isHelpMode
+      ? '<button type="button" class="primary-btn" data-buddy-template="borrow">＋ 发布一条互助</button>'
+      : '<button type="button" class="primary-btn" data-buddy-template="dutch">＋ 发起搭子</button>';
     const prompts = `${createCta}<button type="button" class="outline-btn" data-open-city-info>去逛城市活动</button>`;
-    $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>${esc(scopeLabel)} · ${esc(periodNames[cityPeriod] || '近期')}暂无搭子</h2><p>${alternatives.length ? '可切换模式或范围查看，也可以立即发起一个。' : '发个线上或同城搭子，或者去「城市活动」看看近期演出与市集。'}</p></div><div class="invite-options">${alternatives.length ? `${createCta}${alternatives.join('')}` : prompts}</div></div>`;
+    $('eventsList').innerHTML = `<div class="invites-empty"><div><h2>${esc(scopeLabel)} · ${esc(periodNames[cityPeriod] || '近期')}暂无${isHelpMode ? '互助' : '搭子'}</h2><p>${alternatives.length ? '可切换板块或范围查看，也可以立即发一条。' : '发个搭子或同城互助，让附近荷友看到你。'}</p></div><div class="invite-options">${alternatives.length ? `${createCta}${alternatives.join('')}` : prompts}</div></div>`;
     return;
   }
 
@@ -2917,13 +3275,15 @@ function syncBuddySocialDom(eventId) {
   const interested = eng.mine.has('interest');
   const ev = state.events.find(x => x.id === eventId);
   const isFull = ev && !ev.joined && ev.count >= ev.capacity;
+  const isHelp = ev && isHelpEvent(ev);
   document.querySelectorAll(`[data-toggle-buddy-qa="${CSS.escape(eventId)}"]`).forEach(btn => {
     btn.innerHTML = `${ICON_CHAT}<span>问一句${qaCount > 0 ? ` (${qaCount})` : ''}</span>`;
   });
   document.querySelectorAll(`[data-interest-event="${CSS.escape(eventId)}"]`).forEach(btn => {
     btn.classList.toggle('active', interested);
     btn.setAttribute('aria-pressed', String(interested));
-    btn.innerHTML = `${ICON_SPARK}<span>${isFull ? '蹲同类' : '感兴趣'}${interestCount > 0 ? ` ${interestCount}` : ''}</span>`;
+    const label = isHelp ? '帮顶' : (isFull ? '蹲同类' : '感兴趣');
+    btn.innerHTML = `${ICON_SPARK}<span>${label}${interestCount > 0 ? ` ${interestCount}` : ''}</span>`;
   });
 }
 
@@ -2955,6 +3315,14 @@ function beginRsvp(id) {
   const event = state.events.find(ev => ev.id === id);
   if (!event) return;
   state.currentEvent = event;
+  const isHelp = isHelpEvent(event);
+  if ($('rsvpHeading')) $('rsvpHeading').textContent = isHelp ? `${helpActionLabel(event)}` : '报名参加';
+  if ($('rsvpDesc')) {
+    $('rsvpDesc').textContent = isHelp
+      ? '邮箱不公开；确认后立即解锁发起人联络暗号，并可在站内留言约定细节。'
+      : '邮箱不公开；报名后解锁联络暗号与站内沟通，改期自动邮件提醒。';
+  }
+  if ($('confirmRsvp')) $('confirmRsvp').textContent = isHelp ? '确认对接并解锁联络' : '确认报名';
   $('rsvpName').value = nickname();
   showModal('rsvpModal');
 }
@@ -2969,25 +3337,29 @@ async function openEventCoord(eventOrId) {
     state.coordEvent = { ...ev, contactHint: coord.contactHint || '' };
     const isOnline = ev.mode === 'online' || ev.city === 'online';
     const isFlex = ev.scheduleType === 'flexible';
+    const isHelp = isHelpEvent(ev);
     $('coordHeading').textContent = ev.title;
-    $('coordMeta').textContent = `${eventScheduleText(ev, dateText)}${isFlex ? '' : '（荷兰时间）'} · ${eventPlace(ev, true)}${coord.cancelled ? ' · 【已取消】' : ''}`;
+    $('coordMeta').textContent = `${eventScheduleText(ev, dateText)}${isFlex ? '' : '（荷兰时间）'} · ${eventPlace(ev, true)}${isHelp && ev.reward ? ` · ${ev.reward}` : ''}${coord.cancelled ? (isHelp ? ' · 【已结束】' : ' · 【已取消】') : ''}`;
     $('coordCalendarBtn').hidden = Boolean(coord.cancelled || isFlex);
     const contactBox = $('coordContactBox');
     if (coord.cancelled) {
       contactBox.hidden = false;
-      contactBox.innerHTML = `<strong>本次邀约已取消</strong><span>${esc(coord.cancelReason || '发起人已取消本次邀约。')}</span>`;
+      contactBox.innerHTML = `<strong>${isHelp ? '该互助已关闭' : '本次邀约已取消'}</strong><span>${esc(coord.cancelReason || (isHelp ? '发起人已关闭该条互助。' : '发起人已取消本次邀约。'))}</span>`;
     } else if (coord.contactHint) {
       contactBox.hidden = false;
-      contactBox.innerHTML = `<strong>${isOnline ? '发起人预留的线上联络 / 房间入口（仅报名成员可见）' : '发起人预留的集合联络方式（仅报名成员可见）'}</strong><span class="preserve-lines">${esc(coord.contactHint)}</span>`;
+      contactBox.innerHTML = `<strong>${isHelp ? '发起人预留的联络方式（仅已对接成员可见）' : (isOnline ? '发起人预留的线上联络 / 房间入口（仅报名成员可见）' : '发起人预留的集合联络方式（仅报名成员可见）')}</strong><span class="preserve-lines">${esc(coord.contactHint)}</span>`;
     } else {
       contactBox.hidden = false;
-      contactBox.innerHTML = `<strong>${isOnline ? '组队沟通' : '集合方式'}</strong><span>${isOnline ? '可在下方留言区交换微信号、Discord 或约定上线时间。' : '请按上方时间地点碰头，也可在下方留言区直接联系发起人和同行伙伴。'}</span>`;
+      contactBox.innerHTML = `<strong>${isHelp ? '站内互助沟通' : (isOnline ? '组队沟通' : '集合方式')}</strong><span>${isHelp ? '可在下方留言区确认借还时间、路线、押金或宠物照看细节，也可以交换微信号。' : (isOnline ? '可在下方留言区交换微信号、Discord 或约定上线时间。' : '请按上方时间地点碰头，也可在下方留言区直接联系发起人和同行伙伴。')}</span>`;
     }
     const attendeesBox = $('coordAttendeesBox');
     if (Array.isArray(coord.attendees)) {
       const totalJoined = coord.attendees.length + 1;
       attendeesBox.hidden = false;
-      attendeesBox.innerHTML = `<strong>当前成员（${totalJoined} / ${ev.capacity} 人，含发起人）</strong><div class="attendee-pills"><span class="pill mode-online">${esc(ev.host)} · 发起人</span>${coord.attendees.length ? coord.attendees.map(a => `<span class="pill">${esc(a.nickname)}</span>`).join('') : '<span class="hint">欢迎分享邀请卡约伴加入</span>'}</div>`;
+      const headText = isHelp
+        ? (coord.attendees.length ? `已对接邻友（${coord.attendees.length} 人响应）` : '等待热心邻友响应')
+        : `当前成员（${totalJoined} / ${ev.capacity} 人，含发起人）`;
+      attendeesBox.innerHTML = `<strong>${headText}</strong><div class="attendee-pills"><span class="pill mode-online">${esc(ev.host)} · 发起人</span>${coord.attendees.length ? coord.attendees.map(a => `<span class="pill">${esc(a.nickname)}</span>`).join('') : `<span class="hint">${isHelp ? '可点卡片「分享卡」转发到同城微信群' : '欢迎分享邀请卡约伴加入'}</span>`}</div>`;
     } else {
       attendeesBox.hidden = true;
       attendeesBox.innerHTML = '';
@@ -2995,9 +3367,9 @@ async function openEventCoord(eventOrId) {
     const hostTools = $('coordHostTools');
     if (ev.hostIsMe && !coord.cancelled) {
       hostTools.hidden = false;
-      hostTools.innerHTML = `<button type="button" class="outline-btn" id="coordEditBtn">修改时间/方式/联络暗号</button><button type="button" class="text-btn danger" id="coordCancelBtn">取消并邮件通知</button>`;
+      hostTools.innerHTML = `<button type="button" class="outline-btn" id="coordEditBtn">${isHelp ? '修改详情 / 酬谢 / 联络方式' : '修改时间/方式/联络暗号'}</button><button type="button" class="text-btn danger" id="coordCancelBtn">${isHelp ? '标记已搞定 / 关闭' : '取消并邮件通知'}</button>`;
       $('coordEditBtn').onclick = () => { hideModal('eventCoordModal'); openEventForm(null, null, { ...ev, contactHint: coord.contactHint }); };
-      $('coordCancelBtn').onclick = () => promptCancelEvent(ev.id);
+      $('coordCancelBtn').onclick = () => promptCancelEvent(ev.id, isHelp);
     } else {
       hostTools.hidden = true;
       hostTools.innerHTML = '';
@@ -3059,22 +3431,22 @@ $('coordReplyForm').addEventListener('submit', async e => {
   }
 });
 
-async function promptCancelEvent(eventId) {
+async function promptCancelEvent(eventId, isHelp = false) {
   if (!requireAuth()) return;
   const reason = await askDialog({
-    title: '取消这场邀约？',
-    message: '取消后系统会自动向所有已报名成员发送邮件通知。',
-    inputLabel: '取消原因（会附在通知邮件中）',
-    inputPlaceholder: '例如：临时改期下周 / 人数凑齐另约',
-    inputValue: '因临时安排调整取消，抱歉！',
-    confirmText: '确认取消',
-    danger: true,
+    title: isHelp ? '标记已搞定并关闭？' : '取消这场邀约？',
+    message: isHelp ? '关闭后会从公开列表下架，并自动邮件告知已对接的邻友。' : '取消后系统会自动向所有已报名成员发送邮件通知。',
+    inputLabel: isHelp ? '结贴说明（会附在通知邮件中）' : '取消原因（会附在通知邮件中）',
+    inputPlaceholder: isHelp ? '例如：已经顺利借到 / 座位已拼齐，感谢大家！' : '例如：临时改期下周 / 人数凑齐另约',
+    inputValue: isHelp ? '已搞定，感谢热心荷友！' : '因临时安排调整取消，抱歉！',
+    confirmText: isHelp ? '确认关闭' : '确认取消',
+    danger: !isHelp,
   });
   if (reason === null) return;
   try {
     await api('cancelEvent', 'POST', { eventId, reason });
     hideModal('eventCoordModal');
-    toast('邀约已取消，已邮件通知报名成员');
+    toast(isHelp ? '已标记完成并关闭该条互助' : '邀约已取消，已邮件通知报名成员');
     loadEvents();
     if (state.activeTab === 'mine') loadMine();
   } catch (error) {
@@ -3097,9 +3469,11 @@ $('eventsList').addEventListener('click', async e => {
   const intBtn = e.target.closest('[data-interest-event]');
   if (intBtn) {
     const id = intBtn.dataset.interestEvent;
+    const ev = state.events.find(x => x.id === id);
+    const isHelp = ev && isHelpEvent(ev);
     toggleReaction('event', id, 'interest').then(res => {
       syncBuddySocialDom(id);
-      toast(res.active ? '已标记感兴趣，让发起人看到你的热情' : '已取消标记');
+      toast(res.active ? (isHelp ? '已帮顶，让更多同城荷友看到' : '已标记感兴趣，让发起人看到你的热情') : '已取消标记');
     }).catch(err => {
       syncBuddySocialDom(id);
       toast(err.message || '操作失败');
@@ -3112,12 +3486,15 @@ $('eventsList').addEventListener('click', async e => {
     const demo = buildDemoEvents().find(x => x.id === cloneDemo.dataset.cloneDemoEvent);
     if (demo) {
       openEventForm(null, {
+        kind: demo.kind || 'buddy',
+        direction: demo.direction || 'ask',
+        reward: demo.reward || '',
         mode: demo.mode,
         scheduleType: demo.scheduleType,
         scheduleNote: demo.scheduleNote,
-        title: demo.title.replace(/^周[六日](下午|晚)\s*|^周[六日]\s*/, '周末'),
+        title: demo.title.replace(/^周[六日](早|下午|晚)\s*|^周[六日]\s*/, '周末'),
         category: demo.category,
-        place: demo.mode === 'online' ? demo.place : '',
+        place: demo.mode === 'online' ? demo.place : demo.place,
         capacity: demo.capacity,
         tags: demo.tags,
       });
@@ -3133,16 +3510,18 @@ $('eventsList').addEventListener('click', async e => {
       trackEvent('poster_generate');
       const isOnline = ev.mode === 'online' || ev.city === 'online';
       const isFlex = ev.scheduleType === 'flexible';
-      $('eventShareText').value = `${isOnline ? '【线上找搭子】' : ''}${ev.title}\n🕒 ${eventScheduleText(ev, dateText)}${isFlex ? '' : '（荷兰时间）'}\n${isOnline ? '💻' : '📍'} ${eventPlace(ev)}\n查看详情与加入：${url}`;
+      const isHelp = isHelpEvent(ev);
+      const prefix = isHelp ? `【${ev.direction === 'offer' ? '可帮' : '求助'}·${ev.category}】` : (isOnline ? '【线上找搭子】' : '');
+      $('eventShareText').value = `${prefix}${ev.title}\n🕒 ${eventScheduleText(ev, dateText)}${isFlex ? '' : '（荷兰时间）'}\n${isOnline ? '💻' : '📍'} ${eventPlace(ev)}${isHelp && ev.reward ? `\n🎁 ${ev.reward}` : ''}\n查看详情与对接：${url}`;
       $('eventShareText').hidden = true;
-      $('copyEventShare').textContent = '复制邀请文案';
+      $('copyEventShare').textContent = isHelp ? '复制互助文案' : '复制邀请文案';
       $('copyEventShare').hidden = false;
-      $('posterHeading').textContent = '分享搭子邀请卡';
+      $('posterHeading').textContent = isHelp ? '分享同城互助卡' : '分享搭子邀请卡';
       await presentPosterModal(canvas, {
-        fileName: '荷包-找搭子邀请.jpg',
-        altText: '搭子邀请海报与报名二维码',
+        fileName: isHelp ? '荷包-同城互助.jpg' : '荷包-找搭子邀请.jpg',
+        altText: isHelp ? '同城互助分享海报与二维码' : '搭子邀请海报与报名二维码',
         isListingPoster: false,
-        hintText: '保存海报图片或点「复制邀请文案」，即可发给朋友约伴。',
+        hintText: isHelp ? '保存海报或复制文案发到同城微信群，更快找到热心邻友。' : '保存海报图片或点「复制邀请文案」，即可发给朋友约伴。',
       });
     } catch (error) { toast(error.message); }
     return;
@@ -3160,25 +3539,30 @@ $('eventsList').addEventListener('click', async e => {
   }
   const reportBtn = e.target.closest('[data-report-event]');
   if (reportBtn) {
-    openReportModal({ targetType: 'event', targetId: reportBtn.dataset.reportEvent, label: `搭子邀约「${reportBtn.dataset.reportTitle || ''}」` });
+    openReportModal({ targetType: 'event', targetId: reportBtn.dataset.reportEvent, label: `搭子互助「${reportBtn.dataset.reportTitle || ''}」` });
     return;
   }
   const cancel = e.target.closest('[data-cancel-event]');
-  if (cancel) { promptCancelEvent(cancel.dataset.cancelEvent); return; }
+  if (cancel) {
+    const ev = state.events.find(x => x.id === cancel.dataset.cancelEvent);
+    promptCancelEvent(cancel.dataset.cancelEvent, Boolean(ev && isHelpEvent(ev)));
+    return;
+  }
   const button = e.target.closest('[data-event]');
   if (!button) return;
   const event = state.events.find(ev => ev.id === button.dataset.event);
   if (!event) return;
+  const isHelp = isHelpEvent(event);
   if (event.joined) {
     if (!requireAuth()) return;
     const ok = await askDialog({
-      title: '取消报名？',
-      message: `取消「${event.title}」的报名后，空位将重新开放，并邮件告知发起人。`,
-      confirmText: '确认取消报名',
+      title: isHelp ? '取消本次互助对接？' : '取消报名？',
+      message: isHelp ? `取消「${event.title}」的对接后，名额将重新开放，并邮件告知发起人。` : `取消「${event.title}」的报名后，空位将重新开放，并邮件告知发起人。`,
+      confirmText: isHelp ? '确认取消对接' : '确认取消报名',
       danger: true,
     });
     if (!ok) return;
-    try { await api('cancelRsvp', 'POST', { eventId: event.id }); toast('已取消报名'); loadEvents(); }
+    try { await api('cancelRsvp', 'POST', { eventId: event.id }); toast(isHelp ? '已取消对接' : '已取消报名'); loadEvents(); }
     catch (error) { toast(error.message); }
     return;
   }
@@ -3187,16 +3571,17 @@ $('eventsList').addEventListener('click', async e => {
 
 $('confirmRsvp').addEventListener('click', async () => {
   const name = $('rsvpName').value.trim();
-  if (!state.currentEvent || !name) { toast('请输入你在活动中的称呼'); return; }
+  if (!state.currentEvent || !name) { toast('请输入你的称呼'); return; }
+  const isHelp = isHelpEvent(state.currentEvent);
   const button = $('confirmRsvp');
-  setBusy(button, true, '报名中…');
+  setBusy(button, true, isHelp ? '提交中…' : '报名中…');
   try {
     const targetId = state.currentEvent.id;
     await api('rsvp', 'POST', { eventId: targetId, nickname: name });
     localStorage.setItem('delft_nickname', name);
     trackEvent('event_rsvp');
     hideModal('rsvpModal');
-    toast('加入成功！已解锁联络方式与组队沟通');
+    toast(isHelp ? '对接成功！已解锁联络方式与站内沟通' : '加入成功！已解锁联络方式与组队沟通');
     await loadEvents();
     openEventCoord(targetId);
   } catch (error) {
@@ -3206,9 +3591,10 @@ $('confirmRsvp').addEventListener('click', async () => {
   }
 });
 
-$('openCreateEvent')?.addEventListener('click', () => openEventForm());
+$('openCreateEvent')?.addEventListener('click', () => openEventForm(null, { kind: 'buddy', blankKindOnly: true }));
+$('openCreateHelp')?.addEventListener('click', () => openEventForm(null, { kind: 'help', blankKindOnly: true }));
 $('openCreateOnline')?.addEventListener('click', () => openEventForm(null, {
-  mode: 'online', scheduleType: 'flexible', category: '荷语学习', place: '微信语音 / Discord', capacity: 4, tags: ['新手友好', '长期搭子'],
+  kind: 'buddy', mode: 'online', scheduleType: 'flexible', category: '荷语学习', place: '微信语音 / Discord', capacity: 4, tags: ['新手友好', '长期搭子'],
 }));
 $('createEventForm').addEventListener('input', () => { if (!state.editingEventId) eventDraftTouched = true; });
 $('closeCreateEvent').addEventListener('click', () => hideModal('createEventBox'));
@@ -3216,6 +3602,10 @@ $('createEventForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (!requireAuth(() => $('createEventForm').requestSubmit())) return;
   const form = e.target;
+  const kind = form.elements.kind.value === 'help' ? 'help' : 'buddy';
+  const isHelp = kind === 'help';
+  const direction = isHelp ? (form.elements.direction.value === 'offer' ? 'offer' : 'ask') : '';
+  const reward = isHelp ? String(form.elements.reward.value || '').trim() : '';
   const mode = form.elements.mode.value === 'online' ? 'online' : 'offline';
   const scheduleType = form.elements.scheduleType.value === 'flexible' ? 'flexible' : 'fixed';
   let startsAtIso = '';
@@ -3223,7 +3613,7 @@ $('createEventForm').addEventListener('submit', async e => {
     try { startsAtIso = amsterdamInstant(form.elements.startsAt.value).toISOString(); }
     catch (error) { toast(error.message); return; }
   } else if (!form.elements.scheduleNote.value.trim() || form.elements.scheduleNote.value.trim().length < 2) {
-    toast('请填写约定频率或时间说明');
+    toast(isHelp ? '请填写大致时间或借还周期' : '请填写约定频率或时间说明');
     form.elements.scheduleNote.focus();
     return;
   }
@@ -3238,10 +3628,11 @@ $('createEventForm').addEventListener('submit', async e => {
         place: form.elements.place.value,
         contactHint: form.elements.contactHint.value,
         description: form.elements.description.value,
+        reward,
         tags: state.eventTags,
       });
       hideModal('createEventBox');
-      toast('搭子安排已更新，已发邮件提醒报名成员');
+      toast(isHelp ? '互助详情已更新，已邮件提醒对接成员' : '搭子安排已更新，已发邮件提醒报名成员');
       loadEvents();
       if (state.activeTab === 'mine') loadMine();
       return;
@@ -3249,6 +3640,9 @@ $('createEventForm').addEventListener('submit', async e => {
     const cityVal = mode === 'online' ? 'online' : form.elements.city.value;
     const hostVal = form.elements.host.value;
     await api('createEvent', 'POST', {
+      kind,
+      direction,
+      reward,
       mode,
       scheduleType,
       scheduleNote: scheduleType === 'flexible' ? form.elements.scheduleNote.value : '',
@@ -3268,16 +3662,19 @@ $('createEventForm').addEventListener('submit', async e => {
     localStorage.setItem('delft_nickname', hostVal);
     hideModal('createEventBox');
     form.reset();
+    syncEventFormKind('buddy');
+    syncEventFormDirection('ask');
+    syncEventFormReward('');
     syncEventFormMode('offline');
     syncEventFormSchedule('fixed');
     syncEventFormTags([]);
     eventDraftTouched = false;
     $('sourceEventNote').hidden = true;
-    toast('搭子已发布！可点「生成邀请卡」发到微信群');
+    toast(isHelp ? '互助已发布！可点「分享卡」转发到同城群' : '搭子已发布！可点「邀请卡」发到微信群');
     if (state.activeTab !== 'events') await tab('events', { updateUrl: false });
     changeDiscovery({
       source: 'community',
-      mode: mode === 'online' ? 'online' : 'all',
+      mode: isHelp ? 'help' : 'buddy',
       city: mode === 'online' ? selectedCity : cityVal,
       period: 'all',
     });
@@ -3540,25 +3937,36 @@ async function loadMine() {
 
     $('myEvents').innerHTML = state.myEvents.length ? state.myEvents.map(event => {
       const isOnline = event.mode === 'online' || event.city === 'online';
+      const isHelp = isHelpEvent(event);
+      const isOffer = isHelp && event.direction === 'offer';
+      const statusText = event.cancelled
+        ? (isHelp ? '已结束' : '已取消')
+        : event.hostIsMe
+          ? '我发起的'
+          : (isHelp ? '已对接' : '已报名');
+      const rightStat = isHelp
+        ? (event.reward || event.category || '同城互助')
+        : `${event.count}/${event.capacity} 人`;
       return `<div class="my-event">
       <div class="event-top">
         <div class="event-badges">
-          <span class="pill ${event.cancelled ? 'cancelled' : ''}">${event.cancelled ? '已取消' : event.hostIsMe ? '我发起的' : '已报名'}</span>
+          <span class="pill ${event.cancelled ? 'cancelled' : ''}">${statusText}</span>
+          ${isHelp ? `<span class="pill ${isOffer ? 'help-offer' : 'help-ask'}">${isOffer ? '可帮' : '求助'}</span>` : ''}
           ${isOnline ? '<span class="pill mode-online">线上</span>' : ''}
-          ${event.scheduleType === 'flexible' ? '<span class="pill mode-flex">长期</span>' : ''}
+          ${event.scheduleType === 'flexible' ? `<span class="pill mode-flex">${isHelp ? '灵活' : '长期'}</span>` : ''}
         </div>
-        <span class="hint">${event.count}/${event.capacity} 人</span>
+        <span class="hint">${esc(rightStat)}</span>
       </div>
       <h2>${esc(event.title)}</h2>
       <p>${esc(eventScheduleText(event, dateText))} · ${esc(eventPlace(event, true))}</p>
-      ${event.cancelled && event.cancelReason ? `<p class="hint">取消说明：${esc(event.cancelReason)}</p>` : ''}
+      ${event.cancelled && event.cancelReason ? `<p class="hint">${isHelp ? '结贴说明' : '取消说明'}：${esc(event.cancelReason)}</p>` : ''}
       <div class="inventory-actions" style="margin-top:12px">
         <button type="button" class="outline-btn" data-open-my-coord="${esc(event.id)}">查看联络方式与留言${event.messageCount ? ` (${event.messageCount})` : ''}</button>
-        ${!event.cancelled ? `<a class="text-link-pill" href="/events?event=${encodeURIComponent(event.id)}">搭子详情 ↗</a>` : ''}
+        ${!event.cancelled ? `<a class="text-link-pill" href="/events?event=${encodeURIComponent(event.id)}">${isHelp ? '互助详情 ↗' : '搭子详情 ↗'}</a>` : ''}
       </div>
     </div>`;
     }).join('')
-      : '<div class="empty-state"><h2>还没有参加邀约</h2><p>加入或发起线上组队、同城小局后，联络方式与组队留言会显示在这里。</p><button type="button" class="outline-btn" data-tab="events">去找搭子</button></div>';
+      : '<div class="empty-state"><h2>还没有搭子或互助记录</h2><p>加入或发起约伴组队、拼车借物、宠物互助后，联络方式与站内留言会显示在这里。</p><button type="button" class="outline-btn" data-tab="events">去逛搭子互助</button></div>';
 
     const typeLabels = {
       news: '荷语新闻回复',
@@ -3992,8 +4400,9 @@ async function applyRoute() {
     filters.city = prefCity;
   }
   const qMode = query.get('mode');
-  state.buddyMode = event ? 'all' : (['all', 'online', 'offline'].includes(qMode) ? qMode : 'all');
-  selectedCity = filters.city;
+  state.buddyMode = event ? 'all' : (['all', 'buddy', 'help', 'online', 'offline'].includes(qMode) ? qMode : 'all');
+  state.helpDirection = '';
+  selectedCity = query.get('city') === 'online' ? 'online' : filters.city;
   cityPeriod = query.get('period') === 'flexible' ? 'flexible' : filters.period;
   eventSource = 'community';
   cityFeedCity = filters.city; cityFeedPeriod = filters.period;

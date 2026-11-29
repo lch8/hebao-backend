@@ -77,7 +77,10 @@ export async function ensureSchema() {
         mode TEXT NOT NULL DEFAULT 'offline',
         schedule_type TEXT NOT NULL DEFAULT 'fixed',
         schedule_note TEXT NOT NULL DEFAULT '',
-        tags_json TEXT NOT NULL DEFAULT '[]'
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        kind TEXT NOT NULL DEFAULT 'buddy',
+        direction TEXT NOT NULL DEFAULT '',
+        reward TEXT NOT NULL DEFAULT ''
       )`);
       const eventCols = (await sql('PRAGMA table_info(delft_events)')).rows;
       await addColumnIfMissing('delft_events', eventCols, 'city', "TEXT NOT NULL DEFAULT 'delft'");
@@ -88,6 +91,9 @@ export async function ensureSchema() {
       await addColumnIfMissing('delft_events', eventCols, 'schedule_type', "TEXT NOT NULL DEFAULT 'fixed'");
       await addColumnIfMissing('delft_events', eventCols, 'schedule_note', "TEXT NOT NULL DEFAULT ''");
       await addColumnIfMissing('delft_events', eventCols, 'tags_json', "TEXT NOT NULL DEFAULT '[]'");
+      await addColumnIfMissing('delft_events', eventCols, 'kind', "TEXT NOT NULL DEFAULT 'buddy'");
+      await addColumnIfMissing('delft_events', eventCols, 'direction', "TEXT NOT NULL DEFAULT ''");
+      await addColumnIfMissing('delft_events', eventCols, 'reward', "TEXT NOT NULL DEFAULT ''");
 
       await sql(`CREATE TABLE IF NOT EXISTS delft_rsvps (
         event_id TEXT NOT NULL, user_id TEXT NOT NULL, nickname TEXT NOT NULL,

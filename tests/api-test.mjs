@@ -254,6 +254,49 @@ test('event RSVP, private contactHint unlock, coordination messages, schedule up
   assert.deepEqual(updatedOnline.tags, ['荷语A2', '女生友好']);
   assert.equal((await ask('cancelEvent', 'POST', { eventId: onlineEv.data.id, reason: '测试结束' }, 'alice')).status, 200);
 
+  // Local Mutual Aid (kind=help, direction=ask/offer, reward, tailored emails & close-as-done)
+  const helpEv = await ask('createEvent', 'POST', {
+    kind: 'help',
+    direction: 'ask',
+    reward: '请喝咖啡奶茶',
+    mode: 'offline',
+    city: 'delft',
+    scheduleType: 'flexible',
+    scheduleNote: '本周借用 1–2 天',
+    title: '求借电钻装宜家书架',
+    host: '小陈',
+    category: '借物工具',
+    place: 'TU Delft 东区自取',
+    capacity: 2,
+    tags: ['押金可商量', '急需'],
+    contactHint: '微信号 drill_delft',
+  }, 'alice');
+  assert.equal(helpEv.status, 200);
+  const helpList = (await ask('events')).data.events;
+  const createdHelp = helpList.find(x => x.id === helpEv.data.id);
+  assert.ok(createdHelp);
+  assert.equal(createdHelp.kind, 'help');
+  assert.equal(createdHelp.direction, 'ask');
+  assert.equal(createdHelp.reward, '请喝咖啡奶茶');
+  assert.deepEqual(createdHelp.tags, ['押金可商量', '急需']);
+
+  const rsvpHelp = await ask('rsvp', 'POST', { eventId: helpEv.data.id, nickname: '热心邻友小张' }, 'bob');
+  assert.equal(rsvpHelp.status, 200);
+  assert.equal(rsvpHelp.data.contactHint, '微信号 drill_delft');
+  assert.ok(sentEmails.at(-1).subject.includes('新互助响应'));
+
+  assert.equal((await ask('updateEvent', 'POST', {
+    eventId: helpEv.data.id,
+    reward: '免费互助',
+    scheduleNote: '周六上午借用一天',
+  }, 'alice')).status, 200);
+  const updatedHelp = (await ask('event', 'GET', undefined, 'bob', { id: helpEv.data.id })).data.event;
+  assert.equal(updatedHelp.reward, '免费互助');
+  assert.ok(sentEmails.at(-1).subject.includes('互助变更'));
+
+  assert.equal((await ask('cancelEvent', 'POST', { eventId: helpEv.data.id, reason: '已搞定，感谢热心荷友！' }, 'alice')).status, 200);
+  assert.ok(sentEmails.at(-1).subject.includes('互助结束'));
+
   delete process.env.RESEND_API_KEY;
   mock.mockExternal(null);
 });

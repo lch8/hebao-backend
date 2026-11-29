@@ -120,15 +120,23 @@ export async function resolveShareMeta({
     const ev = await getEvent(eventId).catch(() => null);
     if (ev) {
       const isOnline = ev.mode === 'online' || ev.city === 'online';
+      const isHelp = ev.kind === 'help';
       const cityName = isOnline ? '全荷线上' : (cities[ev.city || 'delft'] || 'Delft');
       const url = new URL('/events', cleanOrigin);
       url.searchParams.set('event', eventId);
-      const statusTag = ev.cancelled ? '【已取消】' : `${ev.count}/${ev.capacity} 人`;
+      const dirTag = isHelp ? (ev.direction === 'offer' ? '可帮' : '求助') : '';
+      const statusTag = ev.cancelled ? (isHelp ? '【已结束】' : '【已取消】') : (isHelp ? (ev.reward || ev.category || '邻里互助') : `${ev.count}/${ev.capacity} 人`);
       const timeLabel = ev.scheduleType === 'flexible'
-        ? `灵活约伴 · ${ev.scheduleNote || '时间可商量'}`
+        ? `${isHelp ? '时间灵活' : '灵活约伴'} · ${ev.scheduleNote || '时间可商量'}`
         : `${formatAmsterdam(ev.startsAt)}（荷兰时间）`;
+      const titlePrefix = isHelp
+        ? `【${dirTag}${ev.category ? `·${ev.category}` : ''}】`
+        : (isOnline ? '【线上】' : '');
+      const sectionLabel = isHelp
+        ? `${isOnline ? '全荷' : cityName} 同城互助`
+        : (isOnline ? '全荷找搭子' : `${cityName} 同城约伴`);
       return {
-        title: `${ev.cancelled ? '【已取消】' : ''}${isOnline ? '【线上】' : ''}${ev.title} · ${isOnline ? '全荷找搭子' : `${cityName} 同城约伴`} · 荷包`,
+        title: `${ev.cancelled ? (isHelp ? '【已结束】' : '【已取消】') : ''}${titlePrefix}${ev.title} · ${sectionLabel} · 荷包`,
         description: `${timeLabel} · ${cityName} ${ev.place} · ${ev.host} 发起（${statusTag}）`,
         url: url.href,
         image: defaultImage,
@@ -212,8 +220,8 @@ export async function resolveShareMeta({
   }
   if (cleanPath === '/events') {
     return {
-      title: '在荷线上与线下找搭子 · 荷包',
-      description: '全荷线上组队（荷语口语互练、线上自习、游戏开黑）与同城线下小局（桌游、咖啡、运动、约饭），支持长期灵活约伴。',
+      title: '在荷搭子与同城互助 · 荷包',
+      description: '全荷线上线下找搭子（荷语口语、自习、游戏、桌游）与在荷同城互助（拼车顺风、宠物喂养、借工具、拼单搭手），登录后解锁联络暗号与站内沟通。',
       url: `${cleanOrigin}/events`,
       image: defaultImage,
     };
@@ -229,15 +237,15 @@ export async function resolveShareMeta({
   if (cleanPath === '/terms') {
     return {
       title: '使用条款与安全须知 · 荷包',
-      description: '在荷二手闲置当面验货防骗指南与线上线下找搭子安全准则。',
+      description: '在荷二手闲置当面验货防骗指南与线上线下搭子互助安全准则。',
       url: `${cleanOrigin}/terms`,
       image: defaultImage,
     };
   }
 
   return {
-    title: '荷包 · 每日荷语资讯、A2 备考、在荷找搭子与逛闲置',
-    description: '每日荷兰本地新闻精读（难词词注/译文翻转）与六城活动、DUO A2 五科模拟卷与 AI 写作批改、全荷线上线下找搭子及二手闲置清仓。',
+    title: '荷包 · 每日荷语资讯、A2 备考、在荷搭子互助与逛闲置',
+    description: '每日荷兰本地新闻精读（难词词注/译文翻转）与六城活动、DUO A2 五科模拟卷与 AI 写作批改、全荷线上线下找搭子与同城互助及二手闲置清仓。',
     url: `${cleanOrigin}${cleanPath === '/' ? '/' : cleanPath}`,
     image: defaultImage,
   };
@@ -266,10 +274,15 @@ async function queryEventFromDb(id) {
   )).rows[0];
   if (!row) return null;
   const mode = row.mode === 'online' || row.city === 'online' ? 'online' : 'offline';
+  const kind = row.kind === 'help' ? 'help' : 'buddy';
   return {
     id: row.id,
     city: mode === 'online' ? 'online' : (row.city || 'delft'),
     mode,
+    kind,
+    direction: kind === 'help' ? (row.direction === 'offer' ? 'offer' : 'ask') : '',
+    reward: kind === 'help' ? (row.reward || '') : '',
+    category: row.category || '',
     scheduleType: row.schedule_type === 'flexible' ? 'flexible' : 'fixed',
     scheduleNote: row.schedule_note || '',
     host: row.host_name,

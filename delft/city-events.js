@@ -184,21 +184,40 @@ export function eventPlace(event, includeCity = true) {
   return includeCity && city && !place.toLocaleLowerCase().includes(city.toLocaleLowerCase()) ? `${city} · ${place}` : place;
 }
 
+export const HELP_CATEGORIES = ['拼车顺风', '宠物互助', '借物工具', '拼单搭手'];
+export const BUDDY_CATEGORIES = ['荷语学习', '游戏开黑', '自习求职', '桌游', '运动', '咖啡', '约饭', '散步', '结伴出游', '其他'];
+
+export function isHelpEvent(event) {
+  return Boolean(event && (event.kind === 'help' || HELP_CATEGORIES.includes(event.category)));
+}
+
 export function eventScheduleText(event, formatDate) {
   if (event?.scheduleType === 'flexible') {
-    return event.scheduleNote ? `灵活约伴 · ${event.scheduleNote}` : '灵活约伴 · 时间可商量';
+    const prefix = isHelpEvent(event) ? '时间灵活' : '灵活约伴';
+    return event.scheduleNote ? `${prefix} · ${event.scheduleNote}` : `${prefix} · 时间可商量`;
   }
   return typeof formatDate === 'function' ? formatDate(event.startsAt) : String(event?.startsAt || '');
 }
 
-export function filterCommunityBuddies(events = [], { mode = 'all', period = 'fortnight', city = 'zuid-holland', category = '', now = new Date() } = {}) {
+export function filterCommunityBuddies(events = [], { mode = 'all', direction = '', period = 'fortnight', city = 'zuid-holland', category = '', now = new Date() } = {}) {
   const day = dayNumber(amsterdamInput(now)), saturday = weekendStart(day);
   const filtered = events.filter(event => {
     if (Date.parse(event.startsAt) <= now.getTime()) return false;
     const isOnline = event.mode === 'online' || event.city === 'online';
+    const isHelp = isHelpEvent(event);
+
+    if (mode === 'buddy' && isHelp) return false;
+    if (mode === 'help' && !isHelp) return false;
     if (mode === 'online' && !isOnline) return false;
     if (mode === 'offline' && (isOnline || !matchesCityScope(event.city || 'delft', city))) return false;
-    if (mode === 'all' && !isOnline && !matchesCityScope(event.city || 'delft', city)) return false;
+    if (mode === 'all' || mode === 'buddy' || mode === 'help') {
+      if (city === 'online') {
+        if (!isOnline) return false;
+      } else if (!isOnline && !matchesCityScope(event.city || 'delft', city)) {
+        return false;
+      }
+    }
+    if (direction && isHelp && (event.direction === 'offer' ? 'offer' : 'ask') !== direction) return false;
     if (category && event.category !== category) return false;
 
     const isFlex = event.scheduleType === 'flexible';

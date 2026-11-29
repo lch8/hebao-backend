@@ -6,10 +6,11 @@ import { getNlStatus } from './_nl-status.js';
 export const config = { runtime: 'edge' };
 
 const statuses = new Set(['available', 'reserved', 'sold']);
-const categories = new Set(['荷语学习', '自习求职', '游戏开黑', '桌游', '运动', '咖啡', '约饭', '散步', '结伴出游', '其他']);
+const helpCategories = new Set(['拼车顺风', '宠物互助', '借物工具', '拼单搭手']);
+const categories = new Set(['荷语学习', '自习求职', '游戏开黑', '桌游', '运动', '咖啡', '约饭', '散步', '结伴出游', '拼车顺风', '宠物互助', '借物工具', '拼单搭手', '其他']);
 const eventModes = new Set(['offline', 'online']);
 const scheduleTypes = new Set(['fixed', 'flexible']);
-const validBuddyTags = new Set(['新手友好', 'AA制', '免费', '女生友好', '荷语A2', '长期搭子', '带麦开黑', '安静自律']);
+const validBuddyTags = new Set(['新手友好', 'AA制', '免费', '女生友好', '荷语A2', '长期搭子', '带麦开黑', '安静自律', '急需', '押金可商量', '长期互助', '顺路带物']);
 const itemCategories = new Set(['家具', '自行车', '数码', '生活用品', '书籍', '其他']);
 const validCities = new Set(['delft', 'den-haag', 'rotterdam', 'amsterdam', 'utrecht', 'eindhoven']);
 const cityLabels = {
@@ -157,7 +158,7 @@ const amsterdamTimeLabel = iso => {
 };
 
 const eventScheduleLabel = ev => ev.schedule_type === 'flexible'
-  ? `灵活约伴 · ${ev.schedule_note || '时间可商量'}`
+  ? `${ev.kind === 'help' ? '时间灵活' : '灵活约伴'} · ${ev.schedule_note || '时间可商量'}`
   : `${amsterdamTimeLabel(ev.starts_at)}（荷兰时间）`;
 
 const eventLocationLabel = ev => ev.mode === 'online' || ev.city === 'online'
@@ -232,9 +233,15 @@ const eventView = row => {
   const canSeePrivate = joined || hostIsMe;
   const mode = row.mode === 'online' || row.city === 'online' ? 'online' : 'offline';
   const scheduleType = row.schedule_type === 'flexible' ? 'flexible' : 'fixed';
+  const kind = row.kind === 'help' || helpCategories.has(row.category) ? 'help' : 'buddy';
+  const direction = kind === 'help' ? (row.direction === 'offer' ? 'offer' : 'ask') : '';
+  const reward = kind === 'help' ? (row.reward || '') : '';
   return {
     city: mode === 'online' ? 'online' : (row.city || 'delft'),
     mode,
+    kind,
+    direction,
+    reward,
     scheduleType,
     scheduleNote: row.schedule_note || '',
     tags: parseBuddyTags(row.tags_json),
@@ -1052,41 +1059,45 @@ export default async function handler(request) {
     }
     if (action === 'createEvent') {
       if (!(await checkPublicQuota(request, 'create_event', 10))) {
-        return json({ error: '今日发布邀约次数过多，请明天再试' }, 429);
+        return json({ error: '今日发布次数过多，请明天再试' }, 429);
       }
       const mode = body.mode === 'online' || body.city === 'online' ? 'online' : 'offline';
       const scheduleType = body.scheduleType === 'flexible' ? 'flexible' : 'fixed';
+      const kind = body.kind === 'help' || helpCategories.has(body.category) ? 'help' : 'buddy';
+      const direction = kind === 'help' ? (body.direction === 'offer' ? 'offer' : 'ask') : '';
+      const reward = kind === 'help' ? clipped(body.reward, 30) : '';
       const title = clipped(body.title, 75), host = clipped(body.host, 35), place = clipped(body.place, 100);
       const description = clipped(body.description, 450), contactHint = clipped(body.contactHint, 180);
       const scheduleNote = scheduleType === 'flexible' ? clipped(body.scheduleNote, 80) : '';
       const tags = normalizeBuddyTags(body.tags);
-      const capacity = Number(body.capacity);
+      const capacity = body.capacity != null ? Number(body.capacity) : (kind === 'help' ? 2 : 4);
       const city = mode === 'online' ? 'online' : (body.city || 'delft');
-      if (mode === 'offline' && !validCities.has(city)) return json({ error: '请选择活动城市' }, 400);
+      if (mode === 'offline' && !validCities.has(city)) return json({ error: '请选择所在城市' }, 400);
       let date;
       if (scheduleType === 'flexible') {
         const validDays = Math.min(60, Math.max(7, Math.round(Number(body.validDays) || 30)));
         date = new Date(Date.now() + validDays * 86400000);
         if (!scheduleNote || scheduleNote.length < 2) {
-          return json({ error: '请填写约定频率或时间说明（如：每周二晚 20:00 / 周末随时约）' }, 400);
+          return json({ error: kind === 'help' ? '请填写大致时间范围或借还时间（如：本周内 / 12 月 20–28 日）' : '请填写约定频率或时间说明（如：每周二晚 20:00 / 周末随时约）' }, 400);
         }
       } else {
         date = new Date(body.startsAt);
-        if (!Number.isFinite(date.getTime()) || date.getTime() < Date.now() + 3600000 || date.getTime() > Date.now() + 60 * 86400000) {
-          return json({ error: '请选择有效的集合时间（至少提前 1 小时，60 天以内）' }, 400);
+        const minLeadMs = kind === 'help' ? 900000 : 3600000;
+        if (!Number.isFinite(date.getTime()) || date.getTime() < Date.now() + minLeadMs || date.getTime() > Date.now() + 60 * 86400000) {
+          return json({ error: kind === 'help' ? '请选择有效的时间（至少提前 15 分钟，60 天以内）' : '请选择有效的集合时间（至少提前 1 小时，60 天以内）' }, 400);
         }
       }
       if (!title || !host || !place ||
         !Number.isInteger(capacity) || capacity < 2 || capacity > 12 || !categories.has(body.category)) {
-        return json({ error: '请填写有效搭子信息（2–12 人，含类别与方式/地点）' }, 400);
+        return json({ error: kind === 'help' ? '请填写完整的互助信息（标题、类别与区域/路线）' : '请填写有效搭子信息（2–12 人，含类别与方式/地点）' }, 400);
       }
       const count = await sql('SELECT COUNT(*) AS n FROM delft_events WHERE host_id=? AND created_at>?', [user, new Date(Date.now() - 30 * 86400000).toISOString()]);
-      if (Number(count.rows[0]?.n) >= 8) return json({ error: '30天内创建活动已达上限' }, 429);
+      if (Number(count.rows[0]?.n) >= 12) return json({ error: '30天内发布搭子与互助已达上限' }, 429);
       const id = crypto.randomUUID();
       await sql(`INSERT INTO delft_events
-        (id,host_id,host_name,title,category,starts_at,place,description,capacity,created_at,city,contact_hint,updated_at,mode,schedule_type,schedule_note,tags_json)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [id, user, host, title, body.category, date.toISOString(), place, description, capacity, now, city, contactHint, now, mode, scheduleType, scheduleNote, JSON.stringify(tags)]
+        (id,host_id,host_name,title,category,starts_at,place,description,capacity,created_at,city,contact_hint,updated_at,mode,schedule_type,schedule_note,tags_json,kind,direction,reward)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [id, user, host, title, body.category, date.toISOString(), place, description, capacity, now, city, contactHint, now, mode, scheduleType, scheduleNote, JSON.stringify(tags), kind, direction, reward]
       );
       return json({ ok: true, id });
     }
@@ -1096,13 +1107,15 @@ export default async function handler(request) {
         `SELECT e.*, (SELECT COUNT(*) FROM delft_rsvps r WHERE r.event_id=e.id) AS rsvp_count
          FROM delft_events e WHERE e.id=?`, [id]
       )).rows[0];
-      if (!existing) return json({ error: '活动不存在' }, 404);
-      if (existing.host_id !== user) return json({ error: '仅发起人可修改邀约安排' }, 403);
-      if (Number(existing.cancelled)) return json({ error: '已取消的活动不可修改' }, 400);
+      if (!existing) return json({ error: '帖子不存在' }, 404);
+      if (existing.host_id !== user) return json({ error: '仅发起人可修改安排' }, 403);
+      if (Number(existing.cancelled)) return json({ error: '已取消或已结束的帖子不可修改' }, 400);
+      const kind = existing.kind === 'help' || helpCategories.has(existing.category) ? 'help' : 'buddy';
       const scheduleType = existing.schedule_type === 'flexible' ? 'flexible' : 'fixed';
       const place = clipped(body.place ?? existing.place, 100);
       const description = clipped(body.description ?? existing.description, 450);
       const contactHint = clipped(body.contactHint ?? existing.contact_hint, 180);
+      const reward = kind === 'help' ? clipped(body.reward ?? existing.reward, 30) : (existing.reward || '');
       const scheduleNote = scheduleType === 'flexible'
         ? clipped(body.scheduleNote ?? existing.schedule_note, 80)
         : (existing.schedule_note || '');
@@ -1125,25 +1138,26 @@ export default async function handler(request) {
       const capacity = body.capacity != null ? Number(body.capacity) : Number(existing.capacity);
       const minCap = Math.max(2, Number(existing.rsvp_count || 0) + 1);
       if (!place || !Number.isInteger(capacity) || capacity < minCap || capacity > 12) {
-        return json({ error: `请检查修改后的时间、集合地点或人数上限（当前至少 ${minCap} 人）` }, 400);
+        return json({ error: `请检查修改后的时间、地点或人数上限（当前至少 ${minCap} 人）` }, 400);
       }
       const nextStarts = date.toISOString();
       await sql(
-        'UPDATE delft_events SET starts_at=?, place=?, description=?, contact_hint=?, capacity=?, schedule_note=?, tags_json=?, updated_at=? WHERE id=? AND host_id=?',
-        [nextStarts, place, description, contactHint, capacity, scheduleNote, JSON.stringify(tags), now, id, user]
+        'UPDATE delft_events SET starts_at=?, place=?, description=?, contact_hint=?, capacity=?, schedule_note=?, tags_json=?, reward=?, updated_at=? WHERE id=? AND host_id=?',
+        [nextStarts, place, description, contactHint, capacity, scheduleNote, JSON.stringify(tags), reward, now, id, user]
       );
-      const scheduleChanged = nextStarts !== existing.starts_at || place !== existing.place || scheduleNote !== (existing.schedule_note || '') || contactHint !== (existing.contact_hint || '');
+      const scheduleChanged = nextStarts !== existing.starts_at || place !== existing.place || scheduleNote !== (existing.schedule_note || '') || contactHint !== (existing.contact_hint || '') || reward !== (existing.reward || '');
       if (scheduleChanged && Number(existing.rsvp_count) > 0) {
-        const updatedView = { ...existing, starts_at: nextStarts, place, schedule_note: scheduleNote };
+        const updatedView = { ...existing, starts_at: nextStarts, place, schedule_note: scheduleNote, kind };
         await notifyEventAttendees(id, () => ({
-          dedupeKey: `ev-update:${id}:${nextStarts}:${place}:${scheduleNote}`,
+          dedupeKey: `ev-update:${id}:${nextStarts}:${place}:${scheduleNote}:${reward}`,
           cooldownMs: 60000,
-          subject: `【活动变更】「${existing.title}」安排已更新`,
-          heading: `你报名的搭子邀约「${existing.title}」更新了安排`,
+          subject: `${kind === 'help' ? '【互助变更】' : '【活动变更】'}「${existing.title}」安排已更新`,
+          heading: `你参与的${kind === 'help' ? '同城互助' : '搭子邀约'}「${existing.title}」更新了安排`,
           lines: [
             `最新时间：${eventScheduleLabel(updatedView)}`,
             `最新方式/地点：${eventLocationLabel(updatedView)}`,
-            contactHint ? `集合联络说明：${contactHint}` : '',
+            reward ? `酬谢/分摊方式：${reward}` : '',
+            contactHint ? `联络说明：${contactHint}` : '',
           ],
           ctaLabel: '查看最新安排',
           ctaPath: `/events?event=${encodeURIComponent(id)}`,
@@ -1153,7 +1167,7 @@ export default async function handler(request) {
     }
     if (action === 'rsvp') {
       const id = clipped(body.eventId, 60), nickname = clipped(body.nickname, 35);
-      if (!nickname) return json({ error: '请填写参与活动的昵称' }, 400);
+      if (!nickname) return json({ error: '请填写你的称呼' }, 400);
       // INSERT ... SELECT keeps the capacity check and RSVP insertion atomic in SQLite.
       const result = await sql(`INSERT OR IGNORE INTO delft_rsvps(event_id,user_id,nickname,created_at)
         SELECT e.id,?,?,? FROM delft_events e
@@ -1161,25 +1175,26 @@ export default async function handler(request) {
           AND (SELECT COUNT(*) FROM delft_rsvps WHERE event_id=e.id) < e.capacity-1`,
         [user, nickname, now, id, user, now]
       );
-      if (!result.affected) return json({ error: '活动已满、已报名或不可报名' }, 409);
+      if (!result.affected) return json({ error: '名额已满、已响应或已结束' }, 409);
       const ev = (await sql(
-        `SELECT e.host_id, e.title, e.starts_at, e.place, e.city, e.mode, e.schedule_type, e.schedule_note, e.capacity, e.contact_hint,
+        `SELECT e.host_id, e.title, e.starts_at, e.place, e.city, e.mode, e.kind, e.direction, e.reward, e.category, e.schedule_type, e.schedule_note, e.capacity, e.contact_hint,
           (SELECT COUNT(*) FROM delft_rsvps r WHERE r.event_id=e.id) AS rsvp_count
          FROM delft_events e WHERE e.id=?`, [id]
       )).rows[0];
       if (ev) {
+        const isHelp = ev.kind === 'help' || helpCategories.has(ev.category);
         await sendTransactionalEmail({
           toUserId: ev.host_id,
           dedupeKey: `rsvp:${id}:${user}`,
           cooldownMs: 300000,
-          subject: `新报名提醒：${nickname} 加入了「${ev.title}」`,
-          heading: `${nickname} 刚刚加入了你的搭子邀约`,
+          subject: isHelp ? `新互助响应：${nickname} 响应了「${ev.title}」` : `新报名提醒：${nickname} 加入了「${ev.title}」`,
+          heading: isHelp ? `${nickname} 刚刚响应了你的同城互助` : `${nickname} 刚刚加入了你的搭子邀约`,
           lines: [
-            `搭子：${ev.title}`,
-            `当前人数：${Number(ev.rsvp_count || 0) + 1} / ${ev.capacity} 人`,
-            `时间与方式：${eventScheduleLabel(ev)} · ${eventLocationLabel(ev)}`,
+            `${isHelp ? '互助主题' : '搭子'}：${ev.title}`,
+            isHelp ? (ev.reward ? `酬谢/分摊：${ev.reward}` : '') : `当前人数：${Number(ev.rsvp_count || 0) + 1} / ${ev.capacity} 人`,
+            `时间与地点：${eventScheduleLabel(ev)} · ${eventLocationLabel(ev)}`,
           ],
-          ctaLabel: '查看报名名单与沟通过程',
+          ctaLabel: isHelp ? '进入互助沟通' : '查看报名名单与沟通过程',
           ctaPath: `/events?event=${encodeURIComponent(id)}`,
         });
       }
@@ -1188,24 +1203,25 @@ export default async function handler(request) {
     if (action === 'cancelRsvp') {
       const eventId = clipped(body.eventId, 60);
       const prior = (await sql(
-        `SELECT r.nickname, e.id, e.host_id, e.title, e.starts_at, e.place, e.city, e.mode, e.schedule_type, e.schedule_note, e.capacity, e.cancelled
+        `SELECT r.nickname, e.id, e.host_id, e.title, e.starts_at, e.place, e.city, e.mode, e.kind, e.category, e.schedule_type, e.schedule_note, e.capacity, e.cancelled
          FROM delft_rsvps r JOIN delft_events e ON e.id=r.event_id
          WHERE r.event_id=? AND r.user_id=?`, [eventId, user]
       )).rows[0];
       const deleted = await sql('DELETE FROM delft_rsvps WHERE event_id=? AND user_id=?', [eventId, user]);
       if (deleted.affected && prior && !Number(prior.cancelled) && Date.parse(prior.starts_at) > Date.now()) {
         const rem = (await sql('SELECT COUNT(*) AS n FROM delft_rsvps WHERE event_id=?', [eventId])).rows[0];
+        const isHelp = prior.kind === 'help' || helpCategories.has(prior.category);
         await sendTransactionalEmail({
           toUserId: prior.host_id,
           dedupeKey: `cancel-rsvp:${eventId}:${user}`,
           cooldownMs: 300000,
-          subject: `报名变动：${prior.nickname} 取消了「${prior.title}」报名`,
-          heading: `${prior.nickname} 取消了「${prior.title}」的报名`,
+          subject: isHelp ? `互助变动：${prior.nickname} 取消了「${prior.title}」对接` : `报名变动：${prior.nickname} 取消了「${prior.title}」报名`,
+          heading: `${prior.nickname} 取消了「${prior.title}」的${isHelp ? '互助对接' : '报名'}`,
           lines: [
-            `当前人数：${Number(rem?.n || 0) + 1} / ${prior.capacity} 人（空位已重新开放）`,
-            `时间与方式：${eventScheduleLabel(prior)} · ${eventLocationLabel(prior)}`,
+            isHelp ? '该互助名额已重新开放给其他同城荷友。' : `当前人数：${Number(rem?.n || 0) + 1} / ${prior.capacity} 人（空位已重新开放）`,
+            `时间与地点：${eventScheduleLabel(prior)} · ${eventLocationLabel(prior)}`,
           ],
-          ctaLabel: '查看最新报名与沟通',
+          ctaLabel: '查看最新沟通',
           ctaPath: `/events?event=${encodeURIComponent(eventId)}`,
         });
       }
@@ -1214,18 +1230,19 @@ export default async function handler(request) {
     if (action === 'cancelEvent') {
       const id = clipped(body.eventId, 60);
       const reason = clipped(body.reason, 180);
-      const ev = (await sql('SELECT title, starts_at, place, city, mode, schedule_type, schedule_note, host_name FROM delft_events WHERE id=? AND host_id=? AND cancelled=0', [id, user])).rows[0];
+      const ev = (await sql('SELECT title, starts_at, place, city, mode, kind, category, schedule_type, schedule_note, host_name FROM delft_events WHERE id=? AND host_id=? AND cancelled=0', [id, user])).rows[0];
       const res = await sql('UPDATE delft_events SET cancelled=1, cancel_reason=?, updated_at=? WHERE id=? AND host_id=? AND cancelled=0', [reason, now, id, user]);
       if (res.affected && ev) {
+        const isHelp = ev.kind === 'help' || helpCategories.has(ev.category);
         await notifyEventAttendees(id, () => ({
-          subject: `【搭子取消】「${ev.title}」已取消`,
-          heading: `很抱歉，你报名的搭子邀约「${ev.title}」已被发起人取消`,
+          subject: isHelp ? `【互助结束】「${ev.title}」已关闭` : `【搭子取消】「${ev.title}」已取消`,
+          heading: isHelp ? `你参与的同城互助「${ev.title}」已被发起人关闭` : `很抱歉，你报名的搭子邀约「${ev.title}」已被发起人取消`,
           lines: [
             `原定时间：${eventScheduleLabel(ev)}`,
-            `原定方式/地点：${eventLocationLabel(ev)}`,
-            reason ? `取消说明：${reason}` : '发起人临时取消了本次邀约。',
+            `原定地点：${eventLocationLabel(ev)}`,
+            reason ? `说明：${reason}` : (isHelp ? '发起人已关闭该条互助。' : '发起人临时取消了本次邀约。'),
           ],
-          ctaLabel: '看看其他线上与同城搭子',
+          ctaLabel: '看看其他搭子与同城互助',
           ctaPath: '/events',
         }));
       }
