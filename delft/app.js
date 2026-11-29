@@ -8,7 +8,7 @@ import {
   upcomingCityEvents, amsterdamInput, amsterdamInstant, cityEventDraft,
   eventPlace, eventScheduleText, filterCommunityBuddies, discoveryFilters, citySelection, weekendLabel
 } from './city-events.js';
-import { escapeHtml as esc, activityCard, activityDetailContent } from './activity-view.js';
+import { escapeHtml as esc, activityCard, activityDetailContent, isFreeActivity } from './activity-view.js';
 import {
   activityLink, eventShareLink, listingShareLink, pageFromLocation, legalModalFromLocation,
   tabPath, SITE_TABS
@@ -2116,6 +2116,42 @@ function filterLink(text, updates, cls = 'outline-btn') {
   return `<a class="${cls}" data-discovery-link href="${esc(discoveryUrl({ city: cityFeedCity, period: cityFeedPeriod, source: 'city', ...updates }).href)}">${esc(text)}</a>`;
 }
 
+let cityQuickFilter = 'all';
+
+function openActivityDetail(id, href) {
+  if (!id) return;
+  history.pushState({ fromActivityList: true }, '', href || discoveryUrl({ city: cityFeedCity, period: cityFeedPeriod, source: 'city', activity: id }).href);
+  activeActivity = id;
+  renderCityEvents();
+  $('activityTitle')?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+function renderCityQuickChips(events) {
+  const wrap = $('cityQuickChips');
+  if (!wrap) return;
+  if (!events.length) {
+    wrap.hidden = true;
+    wrap.innerHTML = '';
+    return;
+  }
+  const freeCount = events.filter(isFreeActivity).length;
+  const catCounts = new Map();
+  for (const ev of events) {
+    if (ev.category) catCounts.set(ev.category, (catCounts.get(ev.category) || 0) + 1);
+  }
+  const chips = [{ key: 'all', label: `全部 ${events.length}` }];
+  if (freeCount > 0 && freeCount < events.length) chips.push({ key: 'free', label: `免费 ${freeCount}` });
+  for (const [cat, cnt] of catCounts.entries()) {
+    chips.push({ key: `cat:${cat}`, label: `${cat} ${cnt}` });
+  }
+  if (!chips.some(c => c.key === cityQuickFilter)) cityQuickFilter = 'all';
+  wrap.hidden = chips.length <= 1;
+  wrap.innerHTML = chips.map(c =>
+    `<button type="button" class="city-qchip ${cityQuickFilter === c.key ? 'active' : ''}" data-city-qchip="${esc(c.key)}" aria-pressed="${cityQuickFilter === c.key}">${esc(c.label)}</button>`
+  ).join('');
+}
+
 function renderCityEvents() {
   const detail = $('officialActivity'), browse = $('dutchBrowse');
   if (browse) browse.hidden = Boolean(activeActivity);
@@ -2160,21 +2196,30 @@ function renderCityEvents() {
   if (state.activeTab === 'dutch') document.title = siteTitle;
   const cityPeriodNames = { weekend: '本周末', fortnight: '未来两周', all: '全部日期' };
   const dateSuffix = cityFeedPeriod === 'weekend' ? `${weekendLabel(now)} · ` : '';
-  if ($('cityCheckedNote')) $('cityCheckedNote').textContent = feedReady ? `${dateSuffix}${feedUpdated.slice(5).replace('-', '/')} 核对` : '';
+  if ($('cityCheckedNote')) $('cityCheckedNote').textContent = feedReady ? `官方活动日程 · ${dateSuffix}${feedUpdated.slice(5).replace('-', '/')} 核对更新` : '';
   if (!feedReady) {
     if ($('cityEvents')) $('cityEvents').innerHTML = renderSkeletonEvents();
     return;
   }
   const { local, nearby, inPeriod } = citySelection(feedEvents, cityFeedPeriod, now, cityFeedCity);
   dutchView?.setCityCount?.(local.length);
+  renderCityQuickChips(local);
+  const filteredLocal = cityQuickFilter === 'free'
+    ? local.filter(isFreeActivity)
+    : cityQuickFilter.startsWith('cat:')
+      ? local.filter(ev => ev.category === cityQuickFilter.slice(4))
+      : local;
+
   const cityName = cityLabels[cityFeedCity] || '全部荷兰城市', scope = cityPeriodNames[cityFeedPeriod] || '未来两周';
   const multiCity = cityFeedCity === 'all' || cityFeedCity === 'zuid-holland';
   const dates = cityFeedPeriod === 'weekend' ? `<span class="list-dates">${esc(weekendLabel(now))}</span>` : '';
   const status = feedFailed ? '<p class="feed-status" role="status">更新暂不可用，当前显示上次载入的活动。 <button type="button" class="text-btn" data-retry-feed>重试</button></p>' : '';
 
-  const visibleIds = (local.length ? local : nearby).map(ev => ev.id);
-  if (local.length) {
-    $('cityEvents').innerHTML = status + pickList(local, multiCity);
+  const visibleIds = (filteredLocal.length ? filteredLocal : nearby).map(ev => ev.id);
+  if (filteredLocal.length) {
+    $('cityEvents').innerHTML = status + pickList(filteredLocal, multiCity);
+  } else if (local.length) {
+    $('cityEvents').innerHTML = `${status}<div class="pick-empty"><div class="picks-heading"><h2>当前筛选下暂无活动</h2></div><div class="empty-actions"><button type="button" class="outline-btn" data-city-qchip="all">查看全部 ${local.length} 场</button></div></div>`;
   } else {
     const links = [];
     if (cityFeedPeriod !== 'all' && upcomingCityEvents(feedEvents, 'all', now, cityFeedCity).length) {
@@ -2208,8 +2253,14 @@ $('eventCategoryFilters')?.addEventListener('click', e => {
 });
 $('citySelect')?.addEventListener('change', () => changeDiscovery({ city: $('citySelect').value }));
 
-$('cityFeedSelect')?.addEventListener('change', () => changeDiscovery({ source: 'city', city: $('cityFeedSelect').value }));
-$('cityFeedPeriodSelect')?.addEventListener('change', () => changeDiscovery({ source: 'city', period: $('cityFeedPeriodSelect').value }));
+$('cityFeedSelect')?.addEventListener('change', () => {
+  cityQuickFilter = 'all';
+  changeDiscovery({ source: 'city', city: $('cityFeedSelect').value });
+});
+$('cityFeedPeriodSelect')?.addEventListener('change', () => {
+  cityQuickFilter = 'all';
+  changeDiscovery({ source: 'city', period: $('cityFeedPeriodSelect').value });
+});
 
 $('panel-events').addEventListener('click', e => {
   const tpl = e.target.closest('[data-buddy-template]');
@@ -2241,6 +2292,7 @@ $('panel-events').addEventListener('click', e => {
       if (url.href !== location.href) history.pushState(null, '', url);
       cityFeedCity = selectedCity;
       cityFeedPeriod = cityPeriod === 'flexible' ? 'fortnight' : cityPeriod;
+      cityQuickFilter = 'all';
       dutchView?.openView?.('city');
     });
   }
@@ -2250,6 +2302,12 @@ $('panel-dutch').addEventListener('error', e => {
   if (e.target.matches('img')) e.target.closest('[data-activity-photo]')?.remove();
 }, true);
 $('panel-dutch').addEventListener('click', e => {
+  const qchip = e.target.closest('[data-city-qchip]');
+  if (qchip) {
+    cityQuickFilter = qchip.dataset.cityQchip || 'all';
+    renderCityEvents();
+    return;
+  }
   const wantBtn = e.target.closest('[data-want-activity]');
   if (wantBtn) {
     const id = wantBtn.dataset.wantActivity;
@@ -2267,11 +2325,7 @@ $('panel-dutch').addEventListener('click', e => {
   if (link && (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
   if (link?.matches('[data-activity-link]')) {
     e.preventDefault();
-    history.pushState({ fromActivityList: true }, '', link.href);
-    activeActivity = link.dataset.activityLink;
-    renderCityEvents();
-    $('activityTitle')?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    openActivityDetail(link.dataset.activityLink, link.href);
     return;
   }
   if (link?.matches('[data-activity-back]')) {
@@ -2288,11 +2342,17 @@ $('panel-dutch').addEventListener('click', e => {
   if (link?.matches('[data-discovery-link]')) {
     e.preventDefault();
     const params = new URL(link.href).searchParams;
+    cityQuickFilter = 'all';
     changeDiscovery({ source: 'city', city: params.get('city') || cityFeedCity, period: params.get('period') || cityFeedPeriod });
     $('cityFeedSelect')?.focus({ preventScroll: true });
     return;
   }
   if (e.target.closest('[data-retry-feed]')) { loadCityFeed(); return; }
+  const cardClick = e.target.closest('[data-activity-card]');
+  if (cardClick && !e.target.closest('button, a')) {
+    openActivityDetail(cardClick.dataset.activityCard, cardClick.dataset.activityHref);
+    return;
+  }
   const calBtn = e.target.closest('[data-calendar-activity]');
   if (calBtn) {
     const actEv = feedEvents.find(ev => ev.id === calBtn.dataset.calendarActivity);

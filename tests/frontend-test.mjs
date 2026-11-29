@@ -197,13 +197,24 @@ test('official sharing uses a clean production /events URL, independent of disco
   assert.deepEqual([...link.searchParams],[['activity',id]]);
 });
 
-test('cards use optional official images and detail pages retain the original venue, fee and check date', () => {
-  const event={...cityEvents[0],title:'Titel <test>',imageUrl:'',imageAlt:'Programma',fee:'免费',price:'市集免费，演出另售票'};
-  const opts={includeCity:true,href:'?activity=test'};
-  assert.doesNotMatch(activityCard(event,opts),/<img/);
+test('cards use optional official images and detail pages retain the original venue, fee and check date', async () => {
+  const { relativeDayBadge, isFreeActivity } = await import('../delft/activity-view.js');
+  const event={...cityEvents[0],title:'Titel <test>',summary:'看表演聊创作',place:'Amare · Kunstenplein · Den Haag',city:'den-haag',tone:'clay',imageUrl:'',imageAlt:'Programma',fee:'免费 · 直接入场',price:'市集免费，演出另售票'};
+  const opts={includeCity:true,href:'?activity=test',now:new Date('2026-11-11T12:00:00Z')};
+  const html = activityCard(event,opts);
+  assert.doesNotMatch(html,/<img/);
   assert.doesNotMatch(activityCard({...event,imageUrl:'data:text/plain,invalid'},opts),/<img/);
   assert.match(activityCard({...event,imageUrl:'https://example.org/photo.jpg'},opts),/data-activity-photo/);
-  assert.match(activityCard(event,opts),/Titel &lt;test&gt;/);
+  assert.match(html,/Titel &lt;test&gt;/);
+  assert.match(html,/看表演聊创作/);
+  assert.match(html,/pick-date tone-clay/);
+  assert.match(html,/pick-fee-tag is-free/);
+  assert.match(html,/data-activity-card=/);
+  // Deduplicates trailing city name in venue when city is already in meta line
+  assert.match(html,/Amare · Kunstenplein<\/span>/);
+  assert.equal(isFreeActivity(event), true);
+  assert.equal(relativeDayBadge('2026-11-12T20:15:00+01:00', new Date('2026-11-11T12:00:00Z'))?.text, '明天');
+  assert.equal(relativeDayBadge('2026-11-13T20:15:00+01:00', new Date('2026-11-11T12:00:00Z'))?.text, '后天');
   assert.match(activityCard({...event,startsAt:'2026-11-21T22:00:00+01:00',endsAt:'2026-11-22T00:30:00+01:00'},opts),/22:00–次日 00:30/);
   const before=activityDetailContent(event,{ready:true,failed:false,now:new Date(Date.parse(event.startsAt)-1)});
   for(const key of ['place','price','checkedOn','sourceUrl'])assert.ok(before.includes(event[key]));

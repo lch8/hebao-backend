@@ -994,12 +994,14 @@ export function mountDailyNews(root, storage, hooks = {}) {
   function render() {
     const data = ledger.read();
     const vocabCount = (data.newsWords || []).length;
-    const pulseRibbon = renderIntegratedMasthead({
-      newsStreak: readStreakDays(),
-      storage,
-      ledger,
-      phrasePeekOpen: pulsePeekOpen,
-    });
+    const pulseRibbon = viewMode === 'feed'
+      ? renderIntegratedMasthead({
+          newsStreak: readStreakDays(),
+          storage,
+          ledger,
+          phrasePeekOpen: pulsePeekOpen,
+        })
+      : '';
     root.innerHTML = `<div class="a2-content news-shell">
       ${pulseRibbon}
       <nav class="view-switch news-subtabs" role="tablist" aria-label="资讯内容切换">
