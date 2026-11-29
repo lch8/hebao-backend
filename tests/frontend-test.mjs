@@ -328,6 +328,8 @@ test('calendar .ics export, product share links, and SEO/PWA assets are valid an
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(sw, /pathname\.startsWith\('\/api\/'\)/);
   assert.match(sw, /req\.mode === 'navigate'/);
+  assert.match(sw, /fetch\(req,\s*\{\s*cache:\s*'no-cache'\s*\}\)/);
+  assert.doesNotMatch(sw, /return hit \|\|/);
   const robots = readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
   assert.match(robots, /Sitemap: https:\/\/hebaogj\.xyz\/sitemap\.xml/);
   const sitemap = readFileSync(new URL('../sitemap.xml', import.meta.url), 'utf8');

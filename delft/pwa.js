@@ -152,7 +152,7 @@ export function initPwa({ mineCardEl, footerBtnEl, toast = () => {} } = {}) {
   // Register Service Worker on load so first paint is never delayed
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     const reg = () => {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
     };
     if (document.readyState === 'complete') reg();
     else window.addEventListener('load', reg, { once: true });

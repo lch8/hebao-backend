@@ -1,6 +1,6 @@
-// Hebao PWA Service Worker — fast app-shell & audio caching without ever serving stale HTML or API data.
-const SHELL_CACHE = 'hebao-shell-v20261129h';
-const ASSET_CACHE = 'hebao-assets-v20261129h';
+// Hebao PWA Service Worker — Network-First HTML/JS/CSS (zero version skew) + Cache-First immutable audio/icons.
+const SHELL_CACHE = 'hebao-shell-v20261129i';
+const ASSET_CACHE = 'hebao-assets-v20261129i';
 const MEDIA_CACHE = 'hebao-media-v1';
 
 const PRECACHE_URLS = [
@@ -72,20 +72,18 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 3. Versioned static CSS/JS/manifest: Stale-While-Revalidate for sub-20ms cold launch
+  // 3. Static JS/CSS/JSON/manifest: Network-First with ETag revalidation (prevents CSS/JS version skew across ES module imports) + offline cache fallback
   if (url.pathname.startsWith('/delft/')) {
     event.respondWith(
-      caches.open(ASSET_CACHE).then(cache =>
-        cache.match(req).then(hit => {
-          const networkPromise = fetch(req)
-            .then(res => {
-              if (res && res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
-              return res;
-            })
-            .catch(() => hit);
-          return hit || networkPromise;
+      fetch(req, { cache: 'no-cache' })
+        .then(res => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(ASSET_CACHE).then(c => c.put(req, copy)).catch(() => {});
+          }
+          return res;
         })
-      )
+        .catch(() => caches.open(ASSET_CACHE).then(c => c.match(req)))
     );
   }
 });
