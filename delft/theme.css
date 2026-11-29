@@ -121,9 +121,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [role=button]:focu
   transition: box-shadow .25s var(--ease), border-color .25s var(--ease), background .25s;
 }
 body.is-scrolled .topbar {
-  border-bottom-color: var(--line);
-  box-shadow: 0 8px 28px -18px rgb(15 31 58 / .22);
-  background: rgb(255 255 255 / .96);
+  box-shadow: 0 8px 26px -16px rgb(15 31 58 / .24);
 }
 .brand { color: var(--blue-700); gap: 10px; }
 .brand strong {
@@ -2346,18 +2344,17 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   body { font-size: 14.5px; }
   .shell { padding: 10px 14px calc(78px + env(safe-area-inset-bottom)); }
   .topbar {
-    height: 50px;
-    padding: 0 14px;
-    background: #ffffff !important;
-    border-bottom: 1px solid var(--line);
+    height: 52px;
+    padding: 0 12px;
+    border-bottom: 1px solid rgb(23 65 133 / .12);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .brand { gap: 7px; }
-  .brand strong { font-size: 18px; }
+  .brand { gap: 6px; }
+  .brand strong { font-size: 17.5px; }
   .brand-city { display: none; }
-  .login-trigger { min-height: 34px; padding: 5px 12px; font-size: 12.5px; border-radius: 9px; }
-  .login-trigger.signed-in { display: inline-flex; max-width: 118px; }
+  .login-trigger { min-height: 32px; padding: 4px 11px; font-size: 12.5px; border-radius: 9px; }
+  .login-trigger.signed-in { display: inline-flex; max-width: 96px; }
 
   /* Frosted porcelain bottom tab bar */
   .tabs {
@@ -3775,6 +3772,345 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
 }
 @media (max-width: 390px) {
   .masthead-ghost-btn { display: none; }
+}
+
+/* =====================================================================
+   ATMOSPHERIC DUTCH SKYLINE TOPBAR + LIVE EUR/CNY & WEATHER POPOVER
+   ===================================================================== */
+.topbar-skyline {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.skyline-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.skyline-shapes {
+  fill: #174185;
+  opacity: .11;
+  transition: fill .35s, opacity .35s;
+}
+.skyline-win {
+  fill: #f7d98b;
+  opacity: 0;
+  transition: opacity .35s;
+}
+.skyline-sun {
+  fill: #f5b942;
+  opacity: 0;
+  filter: blur(1px);
+  transition: opacity .35s;
+}
+.skyline-stars {
+  fill: #f7e4b2;
+  opacity: 0;
+  transition: opacity .35s;
+}
+
+/* 5 Real-Time Dutch Weather & Day/Night Atmospheric Sky Moods */
+.topbar.sky-sunny {
+  background: linear-gradient(108deg, #e5f2ff 0%, #f4f9ff 54%, #fdf4df 100%);
+  border-bottom-color: #d7e4f2;
+}
+.topbar.sky-sunny .skyline-shapes { fill: #1c4e96; opacity: .12; }
+.topbar.sky-sunny .skyline-sun { opacity: .45; }
+
+.topbar.sky-cloudy {
+  background: linear-gradient(108deg, #e7eef8 0%, #f3f6fb 56%, #ebf1f8 100%);
+  border-bottom-color: #d6e0ee;
+}
+.topbar.sky-cloudy .skyline-shapes { fill: #183d78; opacity: .11; }
+
+.topbar.sky-rain {
+  background: linear-gradient(108deg, #d8e5f5 0%, #e7f0fa 54%, #dde8f5 100%);
+  border-bottom-color: #c7d7ec;
+}
+.topbar.sky-rain .topbar-skyline::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    -72deg,
+    transparent 0 13px,
+    rgb(23 65 133 / .055) 13px 14px
+  );
+}
+.topbar.sky-rain .skyline-shapes { fill: #133569; opacity: .14; }
+
+.topbar.sky-snow {
+  background: linear-gradient(108deg, #eaf3fc 0%, #f8fbff 56%, #e7f0fa 100%);
+  border-bottom-color: #d4e2f3;
+}
+.topbar.sky-snow .skyline-shapes { fill: #254f8f; opacity: .1; }
+
+.topbar.sky-night {
+  background: linear-gradient(108deg, #0f2447 0%, #173669 54%, #1e4684 100%);
+  border-bottom-color: rgb(241 217 155 / .28);
+}
+.topbar.sky-night .skyline-shapes { fill: #071329; opacity: .55; }
+.topbar.sky-night .skyline-win { opacity: .82; }
+.topbar.sky-night .skyline-stars { opacity: .65; }
+.topbar.sky-night .brand,
+.topbar.sky-night .brand strong { color: #fff; }
+.topbar.sky-night .login-trigger {
+  background: rgb(255 255 255 / .12);
+  border-color: rgb(255 255 255 / .28);
+  color: #fff;
+}
+.topbar.sky-night .login-trigger:hover { background: rgb(255 255 255 / .2); }
+@media (min-width: 641px) {
+  .topbar .tabs {
+    position: relative;
+    z-index: 2;
+  }
+  .topbar.sky-night .tabs {
+    background: rgb(8 20 42 / .42);
+    border-color: rgb(255 255 255 / .16);
+  }
+  .topbar.sky-night .tab { color: #c7daf5; }
+  .topbar.sky-night .tab:hover { background: rgb(255 255 255 / .12); color: #fff; }
+  .topbar.sky-night .tab.active {
+    background: #fff;
+    color: var(--blue-700);
+  }
+}
+
+.topbar-left,
+.topbar .login-trigger {
+  position: relative;
+  z-index: 2;
+}
+.topbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.nl-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(23 65 133 / .16);
+  background: rgb(255 255 255 / .74);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -4px rgb(15 31 58 / .16);
+  transition: background .15s, border-color .15s, transform .12s;
+}
+.nl-live-pill:hover {
+  background: #fff;
+  border-color: rgb(23 65 133 / .34);
+}
+.topbar.sky-night .nl-live-pill {
+  background: rgb(255 255 255 / .13);
+  border-color: rgb(247 226 171 / .32);
+  color: #f4f7fc;
+  box-shadow: none;
+}
+.topbar.sky-night .nl-live-pill:hover {
+  background: rgb(255 255 255 / .22);
+}
+.nl-fx-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--blue-700);
+  font-weight: 700;
+}
+.topbar.sky-night .nl-fx-part { color: #f7e1a7; }
+.nl-fx-dir {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.nl-fx-dir.is-down { color: #1c8555; }
+.nl-fx-dir.is-up { color: #c45427; }
+.topbar.sky-night .nl-fx-dir.is-down { color: #7ee3b0; }
+.topbar.sky-night .nl-fx-dir.is-up { color: #f8a47c; }
+.nl-pill-sep {
+  width: 1px;
+  height: 12px;
+  background: rgb(23 65 133 / .2);
+}
+.topbar.sky-night .nl-pill-sep { background: rgb(255 255 255 / .24); }
+.nl-wx-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.topbar.sky-night .nl-wx-part { color: #dce8fb; }
+.nl-wx-city { font-size: 11.5px; opacity: .82; }
+.nl-wx-val { font-weight: 700; }
+
+/* Popover EUR <-> CNY Quick Converter + City Weather Switcher */
+.nl-live-popover {
+  position: fixed;
+  top: 72px;
+  left: max(14px, calc((100vw - 1140px) / 2 + 20px));
+  z-index: 78;
+  width: min(352px, calc(100vw - 24px));
+}
+.nl-pop-card {
+  background: #fcfaf6;
+  border: 1px solid #d6e1f1;
+  border-top: 3px solid #d9b566;
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgb(12 28 56 / .24);
+  overflow: hidden;
+  display: grid;
+}
+.nl-pop-sec {
+  padding: 13px 15px;
+  display: grid;
+  gap: 10px;
+}
+.nl-pop-sec.is-wx {
+  background: #f3f6fc;
+  border-top: 1px solid #dde6f4;
+  gap: 8px;
+}
+.nl-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.nl-pop-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.nl-pop-rate {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--blue-700);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.nl-pop-meta {
+  text-align: right;
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+.nl-pop-meta small { font-size: 11px; color: var(--muted); }
+.nl-pop-delta {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.nl-pop-delta.is-good { background: #e3f6ec; color: #196b45; }
+.nl-pop-delta.is-up { background: #fdeee8; color: #ad431b; }
+.nl-conv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+}
+.nl-conv-box {
+  display: grid;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  border: 1.5px solid var(--line-strong);
+  background: #fff;
+}
+.nl-conv-box:focus-within { border-color: var(--blue); box-shadow: var(--ring); }
+.nl-conv-box span { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.nl-conv-box input {
+  width: 100%;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 24px !important;
+  background: transparent !important;
+  font-size: 16px !important;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.nl-conv-eq { color: var(--muted); font-weight: 700; font-size: 14px; }
+.nl-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nl-preset-btn {
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.nl-preset-btn:hover { border-color: var(--blue); color: var(--blue-700); background: var(--blue-50); }
+.nl-wx-summary {
+  display: grid;
+  gap: 2px;
+}
+.nl-wx-summary strong { font-size: 13.5px; color: var(--ink); }
+.nl-wx-summary span { font-size: 11.5px; color: var(--muted); }
+.nl-city-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.nl-city-pill {
+  border: 1px solid #d4dfef;
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.nl-city-pill:hover { border-color: var(--blue); color: var(--blue-700); }
+.nl-city-pill.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+@media (max-width: 720px) {
+  .nl-wx-city { display: none; }
+}
+@media (max-width: 640px) {
+  .topbar-left { gap: 8px; }
+  .nl-live-pill {
+    min-height: 28px;
+    padding: 3px 9px;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .nl-fx-dir { display: none; }
+  .nl-live-popover {
+    top: 56px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+@media (max-width: 360px) {
+  .nl-live-pill { padding: 3px 7px; gap: 5px; font-size: 11px; }
 }
 
 

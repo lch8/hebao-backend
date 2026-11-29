@@ -896,6 +896,56 @@ test('daily survival pulse bank has 30 editions x 3 tiers (270 questions), 120 n
   assert.equal(cm.status, 201);
 });
 
+test('nlStatus returns daily ECB EUR/CNY rate, delta, city weather sky mood, and falls back to ECB XML', async () => {
+  const { resetNlStatusCacheForTests, wmoWeatherInfo } = await import('../api/_nl-status.js');
+  resetNlStatusCacheForTests();
+
+  assert.equal(wmoWeatherInfo(0, true).sky, 'sunny');
+  assert.equal(wmoWeatherInfo(61, true).sky, 'rain');
+  assert.equal(wmoWeatherInfo(71, true).sky, 'snow');
+  assert.equal(wmoWeatherInfo(0, false).sky, 'night');
+
+  let failFrankfurter = false;
+  mock.mockExternal(async url => {
+    const s = String(url);
+    if (s.startsWith('https://api.frankfurter.dev/')) {
+      if (failFrankfurter) return new Response('down', { status: 503 });
+      return Response.json({
+        base: 'EUR',
+        rates: { '2026-11-26': { CNY: 7.3100 }, '2026-11-27': { CNY: 7.2912 } },
+      });
+    }
+    if (s.startsWith('https://www.ecb.europa.eu/')) {
+      return new Response(`<gesmes:Envelope><Cube><Cube time='2026-11-28'><Cube currency='CNY' rate='7.2850'/></Cube></Cube></gesmes:Envelope>`, { status: 200 });
+    }
+    if (s.startsWith('https://api.open-meteo.com/')) {
+      return Response.json({
+        current: { time: '2026-11-29T15:00', temperature_2m: 9.2, apparent_temperature: 7.1, weather_code: 61, is_day: 1, wind_speed_10m: 22.4 },
+        hourly: { time: ['2026-11-29T15:00'], precipitation_probability: [80] },
+      });
+    }
+    throw new Error('Unexpected URL ' + s);
+  });
+
+  const res = await ask('nlStatus', 'GET', undefined, undefined, { city: 'delft' });
+  assert.equal(res.status, 200);
+  assert.equal(res.data.city.id, 'delft');
+  assert.equal(res.data.fx.rate, 7.2912);
+  assert.equal(res.data.fx.delta, -0.0188);
+  assert.equal(res.data.weather.sky, 'rain');
+  assert.equal(res.data.weather.rainProb, 80);
+
+  // Verify ECB XML fallback when Frankfurter is unavailable + invalid city defaults to delft
+  resetNlStatusCacheForTests();
+  failFrankfurter = true;
+  const fb = await ask('nlStatus', 'GET', undefined, undefined, { city: 'invalid-city' });
+  assert.equal(fb.status, 200);
+  assert.equal(fb.data.city.id, 'delft');
+  assert.equal(fb.data.fx.rate, 7.285);
+  assert.equal(fb.data.fx.date, '2026-11-28');
+});
+
+
 
 
 

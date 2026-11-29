@@ -18,6 +18,7 @@ import {
   fetchEngagementBatch, getCachedEngagement, toggleReaction,
   formatRelativeTime, mountCommentThread,
 } from './engage.js';
+import { mountNlStatusBar } from './nl-status-bar.js';
 
 const $ = id => document.getElementById(id);
 const isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
@@ -667,6 +668,7 @@ $('profileForm')?.addEventListener('submit', async e => {
       };
       if (state.profile.nickname) localStorage.setItem('delft_nickname', state.profile.nickname);
       localStorage.setItem(HOME_CITY_KEY, state.profile.homeCity);
+      if (state.profile.homeCity && state.profile.homeCity !== 'other') nlStatusBar.setCity(state.profile.homeCity);
     }
     hideModal('profileModal');
     refreshLoginUI();
@@ -676,6 +678,15 @@ $('profileForm')?.addEventListener('submit', async e => {
   } finally {
     setBusy(btn, false);
   }
+});
+
+const nlStatusBar = mountNlStatusBar({
+  topbarEl: $('siteTopbar'),
+  pillEl: $('nlLivePill'),
+  fxEl: $('nlFxText'),
+  wxEl: $('nlWxText'),
+  popoverEl: $('nlLivePopover'),
+  getPreferredCity: () => state.profile.homeCity || '',
 });
 
 function syncLoginButtonPriority(codeReady = false) {

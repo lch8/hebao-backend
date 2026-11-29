@@ -2,6 +2,7 @@ import { sql, ensureSchema, json, clipped, authId, isAdminUser, isUserBanned, cl
 import { sendTransactionalEmail, notifyEventAttendees } from './_notify.js';
 import { isCosUrl, isDbImageUrl, deleteDbImagesFor } from './_image-store.js';
 import { loadDailyNewsEditions, generateDailyNews, ensureTodayDailyNews } from './_daily-news.js';
+import { getNlStatus } from './_nl-status.js';
 export const config = { runtime: 'edge' };
 
 const statuses = new Set(['available', 'reserved', 'sold']);
@@ -268,9 +269,22 @@ const listingFields = body => {
 
 export default async function handler(request) {
   try {
-    await ensureSchema();
     const url = new URL(request.url);
     const action = url.searchParams.get('action');
+
+    if (request.method === 'GET' && action === 'nlStatus') {
+      const city = clipped(url.searchParams.get('city'), 24);
+      const payload = await getNlStatus(city);
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=300, s-maxage=1200, stale-while-revalidate=3600',
+        },
+      });
+    }
+
+    await ensureSchema();
     const user = await authId(request);
 
     if (request.method === 'GET') {
