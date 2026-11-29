@@ -1,6 +1,6 @@
 // Hebao PWA Service Worker — fast app-shell & audio caching without ever serving stale HTML or API data.
-const SHELL_CACHE = 'hebao-shell-v20261129g';
-const ASSET_CACHE = 'hebao-assets-v20261129g';
+const SHELL_CACHE = 'hebao-shell-v20261129h';
+const ASSET_CACHE = 'hebao-assets-v20261129h';
 const MEDIA_CACHE = 'hebao-media-v1';
 
 const PRECACHE_URLS = [

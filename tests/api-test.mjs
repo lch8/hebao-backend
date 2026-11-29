@@ -945,6 +945,68 @@ test('nlStatus returns daily ECB EUR/CNY rate, delta, city weather sky mood, and
   assert.equal(fb.data.fx.date, '2026-11-28');
 });
 
+test('Daily Pulse cloud sync merges multi-device tier progress losslessly and computes unified 9-question rank', async () => {
+  const { mergePulseStore, pulseTotalRankInfo } = await import('../delft/daily-pulse.js');
+
+  assert.equal(pulseTotalRankInfo(9).title, '今日 9/9 大满贯');
+  assert.equal(pulseTotalRankInfo(8).title, '在荷老司机');
+  assert.equal(pulseTotalRankInfo(6).title, '在荷稳健派');
+  assert.equal(pulseTotalRankInfo(3).title, '荷兰探索者');
+
+  const phone = {
+    preferredTier: 'medium',
+    days: {
+      '2026-11-28': {
+        tiers: {
+          easy: { answers: [0, 1, 2], results: [true, true, true], score: 3, completed: true },
+          medium: { answers: [-1, -1, -1], results: [null, null, null], score: 0, completed: false },
+          hard: { answers: [-1, -1, -1], results: [null, null, null], score: 0, completed: false },
+        },
+        updatedAt: '2026-11-28T10:00:00Z',
+      },
+      '2026-11-29': {
+        tiers: {
+          easy: { answers: [1, 0, 2], results: [false, true, true], score: 2, completed: true },
+          medium: { answers: [0, -1, -1], results: [true, null, null], score: 1, completed: false },
+          hard: { answers: [-1, -1, -1], results: [null, null, null], score: 0, completed: false },
+        },
+        updatedAt: '2026-11-29T08:00:00Z',
+      },
+    },
+  };
+  const laptop = {
+    preferredTier: 'hard',
+    days: {
+      '2026-11-29': {
+        tiers: {
+          easy: { answers: [-1, -1, -1], results: [null, null, null], score: 0, completed: false },
+          medium: { answers: [0, 2, 1], results: [true, true, true], score: 3, completed: true },
+          hard: { answers: [2, 1, 0], results: [true, true, true], score: 3, completed: true },
+        },
+        updatedAt: '2026-11-29T12:00:00Z',
+      },
+    },
+  };
+
+  const merged = mergePulseStore(phone, laptop);
+  assert.equal(merged.preferredTier, 'medium');
+  assert.equal(merged.days['2026-11-28'].tiers.easy.score, 3);
+  assert.equal(merged.days['2026-11-29'].tiers.easy.score, 2);
+  assert.equal(merged.days['2026-11-29'].tiers.medium.score, 3);
+  assert.equal(merged.days['2026-11-29'].tiers.hard.score, 3);
+  assert.equal(merged.days['2026-11-29'].tiers.medium.completed, true);
+  assert.equal(merged.days['2026-11-29'].updatedAt, '2026-11-29T12:00:00Z');
+
+  // Verify prep.pulse round-trips cleanly through saveStudyProgress -> studyProgress
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified) VALUES('pulse_sync_u','sync@tudelft.nl',1)").run();
+  const saved = await ask('saveStudyProgress', 'POST', { study: { completed: [] }, prep: { version: 1, pulse: merged } }, 'pulse_sync_u');
+  assert.equal(saved.status, 200);
+  const loaded = (await ask('studyProgress', 'GET', undefined, 'pulse_sync_u')).data.progress;
+  assert.equal(loaded.prep.pulse.days['2026-11-29'].tiers.hard.score, 3);
+  assert.equal(loaded.prep.pulse.days['2026-11-28'].tiers.easy.completed, true);
+});
+
+
 
 
 

@@ -4,6 +4,7 @@ import {PREP_KEY, mergePrep, prepCounts} from './a2-progress.js';
 import {LESSONS,TASKS,QUIZ,SKILLS,SOURCES,CONTENT_CHECKED,EXAMS} from './dutch-content.js';
 import {freshStudy,loadStudy,saveStudy,mergeStudy,recordTask,completeLesson,dueTasks,recommendedLesson,targetWindow,dayKey,EXAM_STATUSES} from './dutch-store.js';
 import {fetchEngagementBatch, getCachedEngagement, toggleReaction} from './engage.js';
+import {readPulseStore, writePulseStore, mergePulseStore} from './daily-pulse.js';
 
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sourceLink = key => {const source=SOURCES[key];return source?`<a href="${source.url}" target="_blank" rel="noopener noreferrer">${esc(source.name)} ↗</a>`:'';};
@@ -67,12 +68,18 @@ export function mountDutch(root, hooks = {}){
   function syncStudyChrome(){
     syncFocusChrome();
   }
+  function buildCloudPrepPayload(){
+    const base=readLocalPrep();
+    const prep=base&&typeof base==='object'?{...base}:{version:1};
+    prep.pulse=readPulseStore(storage);
+    return prep;
+  }
   function pushCloudSoon(){
     if(!hooks.isSignedIn?.())return;
     clearTimeout(syncTimer);
     syncTimer=setTimeout(async()=>{
       try{
-        await hooks.saveCloudProgress?.({study,prep:readLocalPrep()});
+        await hooks.saveCloudProgress?.({study,prep:buildCloudPrepPayload()});
         cloudSynced=true;renderCloudBar();saveStatus();
       }catch{}
     },600);
@@ -87,9 +94,13 @@ export function mountDutch(root, hooks = {}){
         storageOK=saveStudy(storage,study);
         const mergedPrep=mergePrep(readLocalPrep(),remote.prep);
         try{storage?.setItem(PREP_KEY,JSON.stringify(mergedPrep));}catch{}
+        if(remote.prep?.pulse){
+          const mergedPulse=mergePulseStore(readPulseStore(storage),remote.prep.pulse);
+          writePulseStore(storage,mergedPulse);
+        }
         if(view==='prepare')prep.open();else if(view==='news')news.refresh();else if(view==='today')renderToday();else if(view==='lessons')renderLessons();else if(view==='exam')renderExam();
       }
-      await hooks.saveCloudProgress?.({study,prep:readLocalPrep()});
+      await hooks.saveCloudProgress?.({study,prep:buildCloudPrepPayload()});
       cloudSynced=true;
     }catch{}
     renderCloudBar();saveStatus();hooks.onProgressChange?.();

@@ -123,12 +123,12 @@ export function readPulseStore(storage) {
   return { days: {}, preferredTier: 'easy' };
 }
 
-function writePulseStore(storage, store) {
+export function writePulseStore(storage, store) {
   try {
-    const keys = Object.keys(store.days || {}).sort().slice(-60);
+    const keys = Object.keys(store?.days || {}).sort().slice(-60);
     const trimmed = {};
     for (const k of keys) trimmed[k] = store.days[k];
-    const preferredTier = PULSE_TIERS.includes(store.preferredTier) ? store.preferredTier : 'easy';
+    const preferredTier = PULSE_TIERS.includes(store?.preferredTier) ? store.preferredTier : 'easy';
     storage?.setItem(PULSE_KEY, JSON.stringify({ days: trimmed, preferredTier }));
   } catch {}
 }
@@ -144,16 +144,56 @@ function normalizeDayRecord(rec) {
         medium: normalizeTierState(rec.tiers.medium),
         hard: normalizeTierState(rec.tiers.hard),
       },
+      updatedAt: rec.updatedAt || '',
     };
   }
-  // Transparent migration from v1 single-tier format into `easy`
   return {
     tiers: {
       easy: normalizeTierState(rec),
       medium: emptyTierState(),
       hard: emptyTierState(),
     },
+    updatedAt: rec.updatedAt || '',
   };
+}
+
+function mergeTierState(a, b) {
+  const ta = normalizeTierState(a);
+  const tb = normalizeTierState(b);
+  const countAnswered = t => t.results.filter(r => typeof r === 'boolean').length;
+  if (ta.completed && !tb.completed) return ta;
+  if (tb.completed && !ta.completed) return tb;
+  if (countAnswered(ta) !== countAnswered(tb)) {
+    return countAnswered(ta) > countAnswered(tb) ? ta : tb;
+  }
+  // Same completion depth: merge per-question answers preserving whichever answered
+  const answers = [0, 1, 2].map(i => (ta.answers[i] >= 0 ? ta.answers[i] : tb.answers[i]));
+  const results = [0, 1, 2].map(i => (typeof ta.results[i] === 'boolean' ? ta.results[i] : tb.results[i]));
+  const score = results.filter(Boolean).length;
+  const completed = results.every(r => typeof r === 'boolean');
+  return { answers, results, score, completed };
+}
+
+/**
+ * Merges local & cloud Daily Pulse stores across devices without losing completed tiers or streaks.
+ */
+export function mergePulseStore(localStore, remoteStore) {
+  const loc = localStore && typeof localStore === 'object' ? localStore : { days: {}, preferredTier: 'easy' };
+  const rem = remoteStore && typeof remoteStore === 'object' ? remoteStore : { days: {}, preferredTier: 'easy' };
+  const allDays = [...new Set([...Object.keys(loc.days || {}), ...Object.keys(rem.days || {})])].sort().slice(-60);
+  const mergedDays = {};
+  for (const d of allDays) {
+    const ld = normalizeDayRecord(loc.days?.[d]);
+    const rd = normalizeDayRecord(rem.days?.[d]);
+    const tiers = {};
+    for (const t of PULSE_TIERS) tiers[t] = mergeTierState(ld.tiers[t], rd.tiers[t]);
+    const updatedAt = [ld.updatedAt, rd.updatedAt].filter(Boolean).sort().pop() || '';
+    mergedDays[d] = { tiers, ...(updatedAt ? { updatedAt } : {}) };
+  }
+  const preferredTier = PULSE_TIERS.includes(loc.preferredTier)
+    ? loc.preferredTier
+    : (PULSE_TIERS.includes(rem.preferredTier) ? rem.preferredTier : 'easy');
+  return { days: mergedDays, preferredTier };
 }
 
 export function getPreferredPulseTier(storage) {
@@ -196,7 +236,6 @@ export function getPulseDaySummary(storage, dayStr) {
   };
 }
 
-// Backwards-compatible helper returning easy tier state
 export function getPulseDayState(storage, dayStr) {
   return getPulseTierState(storage, dayStr, 'easy');
 }
@@ -247,12 +286,19 @@ export function pulseSquaresText(results = []) {
 export function pulseRankInfo(score, tier = 'easy') {
   if (score >= 3) {
     if (tier === 'hard') return { title: '荷兰通天花板', emoji: '👑', tone: 'gold', desc: '困难档全对！本地人见了都要竖大拇指' };
-    if (tier === 'medium') return { title: '独立生活高手', emoji: '👑', tone: 'gold', desc: '进阶 3 题稳稳拿下，欢迎冲击「难」档！' };
-    return { title: '荷兰老司机', emoji: '👑', tone: 'gold', desc: '轻松满分通关！试试「中等」或「难」档？' };
+    if (tier === 'medium') return { title: '独立生活高手', emoji: '👑', tone: 'gold', desc: '进阶 3 题全对，欢迎冲击「难」档！' };
+    return { title: '荷兰老司机', emoji: '👑', tone: 'gold', desc: '轻松满分！试试「中等」或「难」档？' };
   }
-  if (score === 2) return { title: '在荷稳健派', emoji: '🌷', tone: 'sage', desc: '稳稳拿捏，只差一步就能本档满分！' };
-  if (score === 1) return { title: '荷兰探索者', emoji: '🚲', tone: 'blue', desc: '顺手避开 2 个真实在荷小坑，超值！' };
-  return { title: '荷兰萌新', emoji: '🌱', tone: 'blue', desc: '这 3 条全是干货，今天涨知识最多！' };
+  if (score === 2) return { title: '在荷稳健派', emoji: '🌷', tone: 'sage', desc: '稳稳拿捏，点红色方块可回看错题' };
+  if (score === 1) return { title: '荷兰探索者', emoji: '🚲', tone: 'blue', desc: '顺手避开 2 个在荷小坑，点红块看解析' };
+  return { title: '荷兰萌新', emoji: '🌱', tone: 'blue', desc: '这 3 条全是干货，点方块收好避坑解析' };
+}
+
+export function pulseTotalRankInfo(totalScore) {
+  if (totalScore >= 9) return { title: '今日 9/9 大满贯', emoji: '👑', tone: 'gold', desc: '三档全满分，妥妥的在荷天花板段位！' };
+  if (totalScore >= 7) return { title: '在荷老司机', emoji: '👑', tone: 'gold', desc: `3 档全通关拿下 ${totalScore}/9，点任意红块回看错题` };
+  if (totalScore >= 5) return { title: '在荷稳健派', emoji: '🌷', tone: 'sage', desc: `3 档全通关 ${totalScore}/9，实用技能稳步升级` };
+  return { title: '荷兰探索者', emoji: '🚲', tone: 'blue', desc: `今日 9 题全部打卡完成，顺手避开 ${9 - totalScore} 个小坑` };
 }
 
 export function countdownToAmsterdamMidnight(now = new Date()) {
@@ -294,13 +340,15 @@ export function buildWordleShareText(edition, summary, activeTier, streak) {
       return `${lbl} ${pulseSquaresText(st.results)} ${st.score}/3`;
     });
     const maxPossible = doneTiers.length * 3;
-    const slam = summary.allCompleted ? ' · 全难通关' : '';
+    const slam = summary.allCompleted
+      ? (summary.totalScore === 9 ? ' · 9/9 大满贯' : ' · 3档全通关')
+      : '';
     return [
       `荷包 · 每日荷兰通 ${edition.issueLabel} (${edition.day.slice(5)})`,
       ...rows,
-      `合计 ${summary.totalScore}/${maxPossible}${slam}${streakPart}`,
+      `总分 ${summary.totalScore}/${maxPossible}${slam}${streakPart}`,
       `今日生存词：${edition.phrase.nl}（${edition.phrase.zh}）`,
-      `来挑战 3 档难度 → ${origin}`,
+      `30 秒测测你的在荷段位 → ${origin}`,
     ].join('\n');
   }
 
@@ -365,9 +413,7 @@ function findHardestQuestion(stats, qIds) {
 }
 
 /**
- * Renders the sleek, single-layer Delft-Cobalt & Brass masthead (NO redundant date/weekday):
- * - Direct playable Daily Survival Phrase (native Dutch MP3 + scene tag + translation + expandable reply drawer)
- * - Warm-Gold '30秒挑战' CTA (shows live Wordle tiles / multi-tier X/9 progress badge once completed)
+ * Renders the sleek single-layer Delft-Cobalt & Brass daily ribbon above the news subtabs.
  */
 export function renderIntegratedMasthead({
   newsStreak = 0,
@@ -452,7 +498,11 @@ export function renderIntegratedMasthead({
 }
 
 /**
- * Mounts the reusable Daily Survival Phrase & 3-Tier (Easy / Medium / Hard, 9 questions/day) Wordle Challenge modal.
+ * Mounts the streamlined Daily 3-Tier Challenge modal:
+ * - Compact 1-line collapsible phrase strip (auto-expanded only on past archive days)
+ * - Clean 2-layer navigation (tier tabs + minimal progress bar; zero circle row on result card)
+ * - Unified 3-tier hero result when all 3 tiers completed; every tile clickable to review exact question
+ * - Zero cold-start negative social proof box; natural Chinese copy; real swipe-down-to-close on mobile
  */
 export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChange = () => {} } = {}) {
   document.getElementById('dailyPulseModal')?.remove();
@@ -466,9 +516,10 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
 
   let activeDay = amsterdamDayKey();
   let activeTier = getPreferredPulseTier(storage);
-  let step = 0; // 0, 1, 2 for current tier's questions, 3 for current tier's result
+  let step = 0; // 0, 1, 2 for current tier's questions, 3 for result card
   let showArchive = false;
   let showComments = false;
+  let phraseExpanded = false; // collapsed by default on today so quiz/result owns the viewport
   let statsCache = new Map(); // `${day}:${tier}` -> pulseStats response
   let countdownTimer = null;
   let unsubscribeAudio = null;
@@ -479,6 +530,8 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
 
   function close() {
     stopPulseAudio();
+    dialog.style.transform = '';
+    dialog.style.transition = '';
     overlay.hidden = true;
     if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
     if (unsubscribeAudio) { unsubscribeAudio(); unsubscribeAudio = null; }
@@ -541,9 +594,9 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
     const letters = ['A', 'B', 'C'];
     const tierLbl = PULSE_TIER_META[activeTier].label;
     const kindMeta = [
-      { label: `🎧 ${tierLbl} · 第 1 题 听音猜场景`, tone: 'listen' },
-      { label: `🏷️ ${tierLbl} · 第 2 题 实景直觉`, tone: 'sign' },
-      { label: `🌷 ${tierLbl} · 第 3 题 荷兰生存知识`, tone: 'culture' },
+      { label: `🎧 ${tierLbl} · 听音猜场景`, tone: 'listen' },
+      { label: `🏷️ ${tierLbl} · 实景直觉`, tone: 'sign' },
+      { label: `🌷 ${tierLbl} · 荷兰生存知识`, tone: 'culture' },
     ][step];
 
     const clipId = q.clip || pulseClipIdFor(edition.id, activeTier);
@@ -567,6 +620,10 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
       ? `<span class="pulse-q-stat">已有 ${qStat.correctPct}% 荷友答对本题</span>`
       : '';
 
+    const nextBtnLabel = tierState.completed
+      ? '返回今日战绩卡 →'
+      : (step < 2 ? `下一题 (${step + 2}/3) →` : `揭晓「${tierLbl}」战绩 →`);
+
     const feedbackHtml = locked ? `<div class="pulse-feedback ${isCorrect ? 'ok' : 'miss'}">
       <div class="pulse-fb-head">
         <strong>${isCorrect ? '✓ 答对了！' : '✗ 差点踩坑！'}</strong>
@@ -574,12 +631,23 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
       </div>
       ${q.kind === 'listen' ? `<p class="pulse-transcript" lang="nl">原句：${esc(q.nl)}</p>` : ''}
       <p>${esc(q.whyZh)}</p>
-      <button type="button" class="primary-btn wide pulse-next-btn" data-pulse-next>
-        ${step < 2 ? `下一题 (${step + 2}/3) →` : `揭晓「${tierLbl}」战绩卡 →`}
-      </button>
+      <button type="button" class="primary-btn wide pulse-next-btn" data-pulse-next>${nextBtnLabel}</button>
     </div>` : '';
 
+    const progressBars = `<div class="pulse-progress-row" aria-label="答题进度 第 ${step + 1} 题 / 共 3 题">
+      <div class="pulse-progress-bars">
+        ${[0, 1, 2].map(i => {
+          const r = tierState.results[i];
+          const cls = ['pulse-pbar', i === step ? 'current' : '', r === true ? 'ok' : r === false ? 'miss' : ''].filter(Boolean).join(' ');
+          return `<button type="button" class="${cls}" data-pulse-step="${i}" ${!tierState.completed && i > step && tierState.answers[i] < 0 ? 'disabled' : ''} aria-label="第 ${i + 1} 题"></button>`;
+        }).join('')}
+      </div>
+      <span class="pulse-progress-num">${step + 1}/3</span>
+      ${tierState.completed ? '<button type="button" class="text-btn pulse-back-res" data-pulse-step="3">回战绩</button>' : ''}
+    </div>`;
+
     return `<div class="pulse-q-panel">
+      ${progressBars}
       <div class="pulse-q-kicker is-${kindMeta.tone}">${kindMeta.label}</div>
       ${stimulusHtml}
       <h3 class="pulse-q-prompt">${esc(q.promptZh)}</h3>
@@ -599,7 +667,6 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
 
   function renderResultBody(edition, tierState, summary, isToday) {
     const meta = PULSE_TIER_META[activeTier];
-    const rank = pulseRankInfo(tierState.score, activeTier);
     const streak = getPulseStreak(storage);
     const stats = statsCache.get(statsKeyFor(edition.day, activeTier));
     const qIds = qIdsFor(edition.day, activeTier);
@@ -609,47 +676,69 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
     const cCount = Number(eng.comments || 0);
     const tierQs = edition.tiers?.[activeTier] || edition.questions;
 
+    // Only render community comparison when real sample >= 3 (zero negative social proof on cold start!)
     const compareHtml = beatPct != null
       ? `<p class="pulse-compare"><span>「${meta.label}」档击败 <strong>${beatPct}%</strong> 在荷荷友</span>${hardest ? `<span class="pulse-compare-hard">第 ${hardest.idx + 1} 题最易翻车（仅 ${hardest.correctPct}% 答对）</span>` : ''}</p>`
-      : `<p class="pulse-compare">你是今天「${meta.label}」档最早打卡的荷友之一，快发群里拉朋友来比一比！</p>`;
+      : '';
 
-    // Suggest next unfinished tier or show 9-question Grand Slam banner
-    const nextOrder = activeTier === 'easy'
-      ? ['medium', 'hard']
-      : activeTier === 'medium'
-        ? ['hard', 'easy']
-        : ['medium', 'easy'];
-    const nextTodo = nextOrder.find(t => !summary.tiers[t].completed);
-
-    let progressionHtml = '';
+    let heroHtml = '';
     if (summary.allCompleted) {
-      progressionHtml = `<div class="pulse-slam-banner">
-        <strong>🏆 今日 3 档大满贯 · 总分 ${summary.totalScore}/9</strong>
-        <span>${PULSE_TIERS.map(t => `${PULSE_TIER_META[t].label} ${summary.tiers[t].score}/3`).join(' · ')}</span>
-      </div>`;
-    } else if (nextTodo) {
-      const nextMeta = PULSE_TIER_META[nextTodo];
-      progressionHtml = `<button type="button" class="pulse-next-tier-btn wide" data-pulse-tier="${nextTodo}">
-        <span>意犹未尽？继续挑战「${nextMeta.label}」3 题</span>
-        <em>${nextMeta.hint} →</em>
-      </button>`;
+      // Unified 3-tier hero centerpiece: 8/9 or 9/9 gets the spotlight it deserves!
+      const totalRank = pulseTotalRankInfo(summary.totalScore);
+      heroHtml = `
+        <div class="pulse-all-grid" aria-label="今日 3 档总得分 ${summary.totalScore}/9">
+          ${PULSE_TIERS.map(t => {
+            const st = summary.tiers[t];
+            const tm = PULSE_TIER_META[t];
+            return `<div class="pulse-all-row ${t === activeTier ? 'is-active' : ''}">
+              <span class="pulse-all-lbl is-${t}">${tm.label}</span>
+              <div class="pulse-all-tiles">
+                ${st.results.map((ok, i) => `<button type="button" class="pulse-tile is-sm ${ok ? 'ok' : 'miss'}" style="--i:${i}" data-pulse-jump-tier="${t}" data-pulse-jump-q="${i}" title="点击回看${tm.label}第 ${i + 1} 题">${ok ? '✓' : '✕'}</button>`).join('')}
+              </div>
+              <b class="pulse-all-score">${st.score}/3</b>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="pulse-rank-badge is-${totalRank.tone}"><span>${totalRank.emoji}</span> <strong>${totalRank.title}</strong>${summary.totalScore < 9 ? ` · ${summary.totalScore}/9` : ''}</div>
+        <p class="pulse-rank-desc">${esc(totalRank.desc)}</p>
+      `;
+    } else {
+      const rank = pulseRankInfo(tierState.score, activeTier);
+      const nextOrder = activeTier === 'easy'
+        ? ['medium', 'hard']
+        : activeTier === 'medium'
+          ? ['hard', 'easy']
+          : ['medium', 'easy'];
+      const nextTodo = nextOrder.find(t => !summary.tiers[t].completed);
+      const nextMeta = nextTodo ? PULSE_TIER_META[nextTodo] : null;
+
+      heroHtml = `
+        <div class="pulse-result-tiles" aria-label="${meta.label}档得分 ${tierState.score}/3">
+          ${tierState.results.map((ok, i) => `<button type="button" class="pulse-tile ${ok ? 'ok' : 'miss'}" style="--i:${i}" data-pulse-jump-tier="${activeTier}" data-pulse-jump-q="${i}" title="点击回看第 ${i + 1} 题">${ok ? '✓' : '✕'}</button>`).join('')}
+        </div>
+        <div class="pulse-rank-badge is-${rank.tone}"><span>${rank.emoji}</span> <strong>${rank.title}</strong> · ${meta.label} ${tierState.score}/3</div>
+        <p class="pulse-rank-desc">${esc(rank.desc)}</p>
+        ${nextMeta ? `<button type="button" class="pulse-next-tier-btn wide" data-pulse-tier="${nextTodo}">
+          <span>继续挑战「${nextMeta.label}」3 题</span>
+          <em>${nextMeta.hint} →</em>
+        </button>` : ''}
+      `;
     }
 
+    const streakLabel = streak >= 2
+      ? `🔥 已连续打卡 ${streak} 天`
+      : '✨ 今日已打卡';
+
     return `<div class="pulse-result-card">
-      <div class="pulse-result-tiles" aria-label="${meta.label}档得分 ${tierState.score}/3">
-        ${tierState.results.map((ok, i) => `<span class="pulse-tile ${ok ? 'ok' : 'miss'}" style="--i:${i}">${ok ? '✓' : '✕'}</span>`).join('')}
-      </div>
-      <div class="pulse-rank-badge is-${rank.tone}"><span>${rank.emoji}</span> <strong>${rank.title}</strong> · ${meta.label} ${tierState.score}/3</div>
-      <p class="pulse-rank-desc">${esc(rank.desc)}</p>
+      ${heroHtml}
       ${compareHtml}
-      ${progressionHtml}
       <div class="pulse-meta-strip">
-        <span>🔥 ${streak >= 1 ? `已连续挑战 ${streak} 天` : '今日已完成打卡'}</span>
+        <span>${streakLabel}</span>
         ${isToday ? `<span>距明日换题 <b id="pulseCountdown">${esc(countdownToAmsterdamMidnight())}</b></span>` : '<span>往期回顾（连胜仅计今日）</span>'}
       </div>
-      <div class="pulse-result-actions">
-        <button type="button" class="pulse-gold-btn wide" data-pulse-copy-wordle>复制 Wordle 战绩（无剧透发群）</button>
-        ${hooks.onSharePoster ? '<button type="button" class="outline-btn wide" data-pulse-poster>生成今日战绩打卡图</button>' : ''}
+      <div class="pulse-result-actions ${hooks.onSharePoster ? 'is-pair' : ''}">
+        <button type="button" class="pulse-gold-btn" data-pulse-copy-wordle>复制今日战绩发群</button>
+        ${hooks.onSharePoster ? '<button type="button" class="outline-btn pulse-poster-btn" data-pulse-poster>生成打卡图</button>' : ''}
       </div>
       <details class="pulse-review-details">
         <summary>回看「${meta.label}」档 3 题解析</summary>
@@ -703,25 +792,23 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
           return `<button type="button" class="pulse-arch-chip ${d === activeDay ? 'active' : ''} ${sum.anyCompleted ? 'done' : ''}" data-pulse-day="${esc(d)}">${esc(shortDayLabel(d, today))}${badge}</button>`;
         }).join('')}
       </div>` : ''}
-      <div class="pulse-phrase-card">
-        <div class="pulse-phrase-head">
-          <span class="pill">${esc(edition.phrase.scene)}</span>
-          <div class="pulse-phrase-ops">
-            <button type="button" class="pulse-chip-act ${learned ? 'active' : ''}" data-pulse-learned aria-pressed="${learned}">${ICON_THUMB}<span>学到了${learnedCount > 0 ? ` ${learnedCount}` : ''}</span></button>
-            <button type="button" class="pulse-chip-act ${saved ? 'saved' : ''}" data-pulse-save-modal>${saved ? '★ 已存' : '☆ 存词'}</button>
-          </div>
-        </div>
-        <div class="pulse-phrase-main">
+      <div class="pulse-phrase-strip ${phraseExpanded ? 'is-open' : ''}">
+        <div class="pulse-phrase-row">
           <button type="button" class="pulse-mini-play ${isPlayingPhrase ? 'is-playing' : ''}" data-pulse-clip="${esc(phraseClip)}" data-pulse-rate="1" data-pulse-text="${esc(edition.phrase.nl)}" aria-label="播放今日生存词">${isPlayingPhrase ? ICON_STOP : ICON_PLAY}</button>
-          <div>
-            <strong class="pulse-phrase-nl" lang="nl">${esc(edition.phrase.nl)}</strong>
-            <span class="pulse-phrase-zh">${esc(edition.phrase.zh)}</span>
+          <button type="button" class="pulse-phrase-toggle" data-pulse-phrase-toggle aria-expanded="${phraseExpanded}">
+            <strong lang="nl">${esc(edition.phrase.nl)}</strong>
+            <span>${esc(edition.phrase.zh)}</span>
+          </button>
+          <div class="pulse-phrase-ops">
+            <button type="button" class="pulse-icon-act ${learned ? 'active' : ''}" data-pulse-learned aria-pressed="${learned}" title="学到了">${ICON_THUMB}${learnedCount > 0 ? `<span>${learnedCount}</span>` : ''}</button>
+            <button type="button" class="pulse-icon-act ${saved ? 'saved' : ''}" data-pulse-save-modal aria-label="${saved ? '已存生词本' : '存入生词本'}" title="${saved ? '移出生词本' : '存入生词本'}">${saved ? '★' : '☆'}</button>
+            <button type="button" class="pulse-icon-act pulse-phrase-chev ${phraseExpanded ? 'open' : ''}" data-pulse-phrase-toggle aria-label="${phraseExpanded ? '收起回话说明' : '展开回话说明'}">${ICON_CHEVRON}</button>
           </div>
         </div>
-        <div class="pulse-phrase-extra">
+        ${phraseExpanded ? `<div class="pulse-phrase-extra">
           <span class="pulse-reply-line"><b>救命回话：</b><span lang="nl">${esc(edition.phrase.replyNl)}</span>（${esc(edition.phrase.replyZh)}）</span>
           <p>${esc(edition.phrase.tipZh)}</p>
-        </div>
+        </div>` : ''}
       </div>
       <div class="pulse-tier-bar" role="tablist" aria-label="选择挑战难度">
         ${PULSE_TIERS.map(t => {
@@ -734,14 +821,6 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
             <small>${badge}</small>
           </button>`;
         }).join('')}
-      </div>
-      <div class="pulse-stepper" aria-label="当前难度进度">
-        ${[0, 1, 2].map(i => {
-          const res = tierState.results[i];
-          const cls = ['pulse-step-dot', step === i ? 'current' : '', res === true ? 'ok' : res === false ? 'miss' : ''].filter(Boolean).join(' ');
-          return `<button type="button" class="${cls}" data-pulse-step="${i}" ${!tierState.completed && i > step && tierState.answers[i] < 0 ? 'disabled' : ''}>${i + 1}</button>`;
-        }).join('')}
-        ${tierState.completed ? `<button type="button" class="pulse-step-dot is-res ${step === 3 ? 'current' : ''}" data-pulse-step="3">战绩</button>` : ''}
       </div>
       ${step === 3 && tierState.completed ? renderResultBody(edition, tierState, summary, isToday) : renderQuestionBody(edition, tierState)}
     `;
@@ -773,19 +852,54 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
   }
 
   function open(day = amsterdamDayKey(), preferredTier = '') {
-    activeDay = day || amsterdamDayKey();
+    const today = amsterdamDayKey();
+    activeDay = day || today;
     activeTier = PULSE_TIERS.includes(preferredTier) ? preferredTier : getPreferredPulseTier(storage);
     showArchive = false;
     showComments = false;
+    phraseExpanded = activeDay !== today;
     const summary = getPulseDaySummary(storage, activeDay);
-    // If user clicked "挑战下一难度档" or already completed preferred tier but hasn't finished another?
-    // Respect preferredTier so revisiting their score card is intuitive!
     step = computeInitialStep(summary.tiers[activeTier]);
     overlay.hidden = false;
     if (!unsubscribeAudio) unsubscribeAudio = subscribePulseAudio(syncAudioButtons);
     render();
     refreshCommunityData(activeDay, activeTier);
   }
+
+  // Real swipe-down-to-close gesture for mobile bottom sheet
+  let dragStartY = 0;
+  let dragDeltaY = 0;
+  let dragging = false;
+  dialog.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || dialog.scrollTop > 0) return;
+    dragStartY = e.touches[0].clientY;
+    dragDeltaY = 0;
+    dragging = true;
+    dialog.style.transition = 'none';
+  }, { passive: true });
+  dialog.addEventListener('touchmove', e => {
+    if (!dragging) return;
+    const dy = e.touches[0].clientY - dragStartY;
+    if (dy > 0 && dialog.scrollTop <= 0) {
+      dragDeltaY = dy;
+      dialog.style.transform = `translateY(${Math.min(dy * 0.72, 240)}px)`;
+    } else if (dy < -8) {
+      dragging = false;
+      dialog.style.transform = '';
+      dialog.style.transition = '';
+    }
+  }, { passive: true });
+  dialog.addEventListener('touchend', () => {
+    if (!dragging) return;
+    dragging = false;
+    dialog.style.transition = 'transform .2s ease';
+    if (dragDeltaY > 68) {
+      close();
+    } else {
+      dialog.style.transform = '';
+    }
+    dragDeltaY = 0;
+  }, { passive: true });
 
   overlay.addEventListener('click', e => {
     if (e.target === overlay || e.target.closest('[data-pulse-close]')) {
@@ -800,6 +914,11 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
       });
       return;
     }
+    if (e.target.closest('[data-pulse-phrase-toggle]')) {
+      phraseExpanded = !phraseExpanded;
+      render();
+      return;
+    }
     if (e.target.closest('[data-pulse-archive-toggle]')) {
       showArchive = !showArchive;
       render();
@@ -809,11 +928,26 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
     if (dayBtn) {
       stopPulseAudio();
       activeDay = dayBtn.dataset.pulseDay;
+      phraseExpanded = activeDay !== amsterdamDayKey();
       showComments = false;
       const st = getPulseTierState(storage, activeDay, activeTier);
       step = computeInitialStep(st);
       render();
       refreshCommunityData(activeDay, activeTier);
+      return;
+    }
+    const jumpTile = e.target.closest('[data-pulse-jump-tier]');
+    if (jumpTile) {
+      const jt = jumpTile.dataset.pulseJumpTier;
+      const jq = Number(jumpTile.dataset.pulseJumpQ);
+      if (PULSE_TIERS.includes(jt) && jq >= 0 && jq <= 2) {
+        stopPulseAudio();
+        activeTier = jt;
+        setPreferredPulseTier(storage, jt);
+        step = jq;
+        showComments = false;
+        render();
+      }
       return;
     }
     const tierBtn = e.target.closest('[data-pulse-tier]');
@@ -848,6 +982,7 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
       const isCorrect = choice === q.answer;
       const updated = savePulseStep(storage, activeDay, activeTier, step, choice, isCorrect);
       onStateChange();
+      hooks.onChange?.();
       render();
       const tierAtAnswer = activeTier;
       const qId = `${activeDay}-${tierAtAnswer}-q${step + 1}`;
@@ -871,7 +1006,8 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
     }
     if (e.target.closest('[data-pulse-next]')) {
       stopPulseAudio();
-      step = step < 2 ? step + 1 : 3;
+      const st = getPulseTierState(storage, activeDay, activeTier);
+      step = st.completed ? 3 : (step < 2 ? step + 1 : 3);
       render();
       if (step === 3) refreshCommunityData(activeDay, activeTier);
       return;
@@ -912,17 +1048,17 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
       const sum = getPulseDaySummary(storage, activeDay);
       const st = sum.tiers[activeTier];
       const meta = PULSE_TIER_META[activeTier];
-      const rank = pulseRankInfo(st.score, activeTier);
+      const rank = sum.allCompleted ? pulseTotalRankInfo(sum.totalScore) : pulseRankInfo(st.score, activeTier);
       const streak = getPulseStreak(storage);
       const tierQs = edition.tiers?.[activeTier] || edition.questions;
       const multi = sum.completedCount > 1;
       hooks.onSharePoster?.({
         badge: `荷包 · 每日荷兰通 ${edition.issueLabel} (${edition.day})`,
         title: multi
-          ? `${sum.allCompleted ? '🏆 全难通关' : '每日挑战'} · ${sum.totalScore}/${sum.completedCount * 3}`
+          ? `${rank.title} · ${sum.totalScore}/${sum.completedCount * 3}`
           : `${pulseSquaresText(st.results)} ${rank.title} · ${meta.label} ${st.score}/3`,
         subtitle: `今日生存词：${edition.phrase.nl}（${edition.phrase.zh}）`,
-        stat: streak >= 2 ? `已连续挑战 ${streak} 天 · 每日 9 题（简/中/难 3 档）` : '每日 9 题 · 简单 / 中等 / 难 3 档测测在荷段位',
+        stat: streak >= 2 ? `已连续打卡 ${streak} 天 · 每日 9 题（简/中/难 3 档）` : '每日 9 题 · 简单 / 中等 / 难 3 档测测在荷段位',
         highlights: multi
           ? sum.completedTiers.map(t => `${PULSE_TIER_META[t].label} ${pulseSquaresText(sum.tiers[t].results)} ${sum.tiers[t].score}/3`)
           : [
