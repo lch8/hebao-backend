@@ -11,6 +11,33 @@ async function sha256Hex(value) {
   return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
+async function callGeminiJson(parts, { fallbackTemperature = 0.2, unavailableMsg = 'AI 服务暂时不可用' } = {}) {
+  const run = async (model, timeoutMs, extraConfig = {}) => {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: 'application/json', ...extraConfig },
+        }),
+      }
+    );
+    if (!resp.ok) throw new Error(unavailableMsg);
+    const data = await resp.json();
+    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!raw) throw new Error(unavailableMsg);
+    return strictJson(raw);
+  };
+  try {
+    return await run('gemini-3.5-flash-lite', 12000);
+  } catch {
+    return await run('gemini-2.5-flash-lite', 9000, { temperature: fallbackTemperature });
+  }
+}
+
 export default async function handler(request) {
   if (request.method !== 'POST') return json({ error: '只支持 POST' }, 405);
   const user = await authId(request);
@@ -102,20 +129,10 @@ ${answer}
 2. 只要考生用可理解的 A2 荷兰语清晰传达了全部要点，即使有轻微拼写/冠词小错，也可以给 "pass" 或 "almost"；漏掉关键要点或意思让人难以理解则给 "needs_work"；
 3. corrections 最多 4 条，只挑最关键的语法、词序或拼写问题；如果没有明显错误可返回空数组 []。`;
 
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: instruction }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
-        })
+      const parsed = await callGeminiJson([{ text: instruction }], {
+        fallbackTemperature: 0.2,
+        unavailableMsg: 'AI 批改服务暂时不可用',
       });
-      if (!response.ok) throw new Error('AI 批改服务暂时不可用');
-      const data = await response.json();
-      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) throw new Error('AI 未返回有效批改结果');
-      const parsed = strictJson(raw);
       const validVerdicts = new Set(['pass', 'almost', 'needs_work']);
       const checkedList = checks.map((label, idx) => {
         const entry = Array.isArray(parsed.checks) ? parsed.checks[idx] : null;
@@ -190,20 +207,10 @@ ${answer}
 返回格式：{"items":[{"index":0,"name":"中文商品名","condition":"照片中能证实的简单描述，不确定则空字符串"}]}。
 index 从0开始，正好返回 ${photos.length} 件，名称简短。不要任何其他文本。` }];
     photos.forEach(photo => parts.push({ inlineData: { mimeType: 'image/jpeg', data: photo } }));
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
-      })
+    const parsed = await callGeminiJson(parts, {
+      fallbackTemperature: 0.1,
+      unavailableMsg: 'AI 服务暂时不可用',
     });
-    if (!response.ok) throw new Error('AI 服务暂时不可用');
-    const data = await response.json();
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!raw) throw new Error('AI 没有返回有效商品信息');
-    const parsed = strictJson(raw);
     const items = (Array.isArray(parsed.items) ? parsed.items : [])
       .filter(i => Number.isInteger(i.index) && i.index >= 0 && i.index < photos.length)
       .map(i => ({ index: i.index, name: String(i.name || '物品').slice(0, 70), condition: String(i.condition || '').slice(0, 140) }));

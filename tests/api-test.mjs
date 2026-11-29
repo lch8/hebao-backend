@@ -789,14 +789,17 @@ test('daily news rejects fragmentary literal-translation headlines and falls bac
   const modelsCalled = [];
   const res = await generateDailyNews({
     force: true,
-    fetchFn: async (u) => {
+    fetchFn: async (u, init) => {
       const s = String(u);
       if (s.includes('generativelanguage.googleapis.com')) {
-        if (s.includes('gemini-2.5-flash:')) {
-          modelsCalled.push('flash');
+        const reqBody = JSON.parse(String(init?.body || '{}'));
+        if (s.includes('gemini-3.5-flash-lite:')) {
+          modelsCalled.push('3.5-flash-lite');
+          assert.equal('temperature' in (reqBody.generationConfig || {}), false);
+          assert.equal('thinkingConfig' in (reqBody.generationConfig || {}), false);
           return new Response('overloaded', { status: 503 });
         }
-        modelsCalled.push('flash-lite');
+        modelsCalled.push('2.5-flash-lite');
         return Response.json({
           candidates: [{
             content: {
@@ -815,7 +818,7 @@ test('daily news rejects fragmentary literal-translation headlines and falls bac
       return new Response(rss, { status: 200, headers: { 'Content-Type': 'application/xml' } });
     },
   });
-  assert.deepEqual(modelsCalled, ['flash', 'flash-lite']);
+  assert.deepEqual(modelsCalled, ['3.5-flash-lite', '2.5-flash-lite']);
   assert.equal(res.count, 2);
   assert.equal(res.items[0].sourceUrl, 'https://nos.nl/real-1');
   assert.equal(res.items[1].sourceUrl, 'https://www.rijksoverheid.nl/real-2');

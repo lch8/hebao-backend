@@ -483,7 +483,7 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
         signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 4096, ...extraConfig },
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4096, ...extraConfig },
         }),
       }
     );
@@ -499,13 +499,13 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
 
   let items;
   const elapsed = () => Date.now() - startedAt;
-  const primaryBudget = Math.max(6000, Math.min(10500, 15000 - elapsed()));
+  const primaryBudget = Math.max(6000, Math.min(11500, 15500 - elapsed()));
   try {
-    items = await callGemini('gemini-2.5-flash', primaryBudget, { thinkingConfig: { thinkingBudget: 0 } });
+    items = await callGemini('gemini-3.5-flash-lite', primaryBudget);
   } catch (primaryErr) {
     const fallbackBudget = Math.max(4500, 22000 - elapsed());
     try {
-      items = await callGemini('gemini-2.5-flash-lite', fallbackBudget);
+      items = await callGemini('gemini-2.5-flash-lite', fallbackBudget, { temperature: 0.3 });
     } catch (fallbackErr) {
       throw new Error(fallbackErr?.message || primaryErr?.message || '简报生成超时，请稍后重试');
     }
