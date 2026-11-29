@@ -30,6 +30,7 @@ export function mountExamPrep(root, storage, callbacks = {}) {
   const totalWords = Object.values(GUIDE).reduce((sum, g) => sum + g.words.length, 0);
   let subject = 'read', page = 'subject', wordScope = 'all', wordQuery = '', wordMode = 'list', flashDeck = [], flashIndex = 0, flashRevealed = false;
   let active = false;
+  let briefOpen = false;
   const openTips = new Set();
 
   const isFocusedMode = () => active && (page === 'session' || (page === 'words' && wordMode === 'flash'));
@@ -92,18 +93,27 @@ export function mountExamPrep(root, storage, callbacks = {}) {
       const done=drillsDone+mocksDone;
       const totalTasks=g.types.length+MOCK_FORMS.length;
       const pct = Math.round((done / totalTasks) * 100);
-      return `<button type="button" class="a2-subject-choice" data-prep="subject" data-value="${id}" aria-pressed="${id===subject}">
-        <span class="a2-subject-top"><strong>${esc(g.zh)}</strong>${done?`<i>${done}/${totalTasks}</i>`:''}</span>
-        <span lang="nl">${esc(name)}</span>
-        <span class="a2-subj-bar" aria-hidden="true"><b style="width:${pct}%"></b></span>
+      const labelHtml = id === 'knm'
+        ? `<span class="a2-subj-full">${esc(g.zh)}</span><span class="a2-subj-short">KNM</span>`
+        : esc(g.zh);
+      return `<button type="button" class="a2-subject-choice ${done ? 'has-prog' : ''}" data-prep="subject" data-value="${id}" aria-pressed="${id===subject}">
+        <span class="a2-subject-top"><strong>${labelHtml}</strong>${done?`<i>${done}/${totalTasks}</i>`:''}</span>
+        <span class="a2-subject-nl" lang="nl">${esc(name)}</span>
+        ${done ? `<span class="a2-subj-bar" aria-hidden="true"><b style="width:${pct}%"></b></span>` : ''}
       </button>`;
     });
-    const savedN = data.savedWords?.length || 0;
-    return `<div class="a2-picker-head"><h2 id="a2PickerTitle">选择科目</h2><div class="a2-picker-links">${command('words',`词库 / 闪卡（${totalWords}）${savedN?` · ★${savedN}`:''}`,subject,'text-btn')}</div></div>
-      <div class="a2-picker" role="group" aria-labelledby="a2PickerTitle">${buttons.join('')}</div>`;
+    return `<div class="a2-picker" role="tablist" aria-label="选择 A2 考试科目">${buttons.join('')}</div>`;
   }
   function typeCards(g, data) {
     const output = productive(subject);
+    const firstPendingIdx = g.types.findIndex(t => {
+      const count = BANK[subject].practice.filter(item => item.type === t.id).length;
+      const d = data.drills?.[subject + '/' + t.id];
+      if (!d) return true;
+      return output ? d.attempted < count : d.correct < count;
+    });
+    const recIdx = firstPendingIdx >= 0 ? firstPendingIdx : 0;
+
     return g.types.map((t, idx) => {
       const count = BANK[subject].practice.filter(item => item.type === t.id).length;
       const d = data.drills?.[subject + '/' + t.id];
@@ -112,7 +122,8 @@ export function mountExamPrep(root, storage, callbacks = {}) {
       const tipOpen = openTips.has(tipKey);
       const doneCount = d ? (output ? d.attempted : d.correct) : 0;
       const pct = count ? Math.round((doneCount / count) * 100) : 0;
-      let statusHtml = `<span class="a2-task-stat">未开始 · ${count} 题</span>`;
+      const estMin = Math.max(3, Math.round(count * (output ? 1.5 : 0.45)));
+      let statusHtml = `<span class="a2-task-stat">${count} 题 · 约 ${estMin} 分钟</span>`;
       let isMastered = false;
       if (d) {
         if (output) {
@@ -125,9 +136,10 @@ export function mountExamPrep(root, storage, callbacks = {}) {
           statusHtml = `<span class="a2-task-stat retry">上次 ${d.correct}/${count} 对</span>`;
         }
       }
+      const isRec = idx === recIdx && !isMastered;
       const btnLabel = d ? '再练' : '开始';
-      const btnClass = isMastered ? 'outline-btn a2-task-cta' : 'primary-btn a2-task-cta';
-      return `<article class="a2-type a2-task-card ${d ? 'is-practiced' : ''} ${isMastered ? 'is-mastered' : ''}" data-card-drill="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.label)}，${count} 题，${btnLabel}练习">
+      const btnClass = isRec ? 'primary-btn a2-task-cta' : 'a2-task-cta is-soft';
+      return `<article class="a2-type a2-task-card ${d ? 'is-practiced' : ''} ${isMastered ? 'is-mastered' : ''} ${isRec ? 'is-rec' : ''}" data-card-drill="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.label)}，${count} 题，${btnLabel}练习">
         <div class="a2-task-row">
           <span class="a2-task-num" aria-hidden="true">${num}</span>
           <div class="a2-task-body">
@@ -137,7 +149,7 @@ export function mountExamPrep(root, storage, callbacks = {}) {
           <button type="button" class="${btnClass}" data-prep="drill" data-value="${esc(t.id)}">${btnLabel} <span aria-hidden="true">→</span></button>
         </div>
         <div class="a2-task-meta">
-          <span class="a2-task-track" aria-hidden="true"><b style="width:${pct}%"></b></span>
+          ${d ? `<span class="a2-task-track" aria-hidden="true"><b style="width:${pct}%"></b></span>` : ''}
           ${statusHtml}
           <button type="button" class="a2-tip-toggle ${tipOpen ? 'open' : ''}" data-prep="toggle-tip" data-value="${esc(tipKey)}" aria-expanded="${tipOpen}">技巧 ${ICON_CHEVRON}</button>
         </div>
@@ -161,41 +173,58 @@ export function mountExamPrep(root, storage, callbacks = {}) {
   function showSubject(notice = '') {
     setPage('subject');
     const g=GUIDE[subject], data=ledger.read(), signal=readiness(subject,data);
+    const savedN = data.savedWords?.length || 0;
     const hasMockHistory = Boolean(MOCK_FORMS.some(f => data.forms[subject+'/'+f]?.first) || g.official.some(p => data.official[p.url]));
-    const mockCards = MOCK_FORMS.map(form => {
+    const nlLabel = subject === 'knm' ? 'KNM 社会知识' : g.nl;
+    const mockTiles = MOCK_FORMS.map(form => {
       const record = data.forms[subject+'/'+form], s = record?.first;
       const qCount = BANK[subject][form].length;
-      let status = '未作答';
+      let status = `${qCount} 题`;
       let doneCls = '';
       if (record) {
         status = s
-          ? (productive(subject) ? `首次完成 ${s.attempted}/${qCount}` : `首次 ${s.correct}/${qCount} 对`)
+          ? (productive(subject) ? `✓ ${s.attempted}/${qCount}` : `✓ ${s.correct}/${qCount} 对`)
           : '进行中';
         if (s) doneCls = 'is-done';
       }
-      return `<article class="a2-mock-card ${doneCls}" data-card-mock="${form}" role="button" tabindex="0">
-        <div class="a2-mock-copy">
-          <div class="a2-mock-head"><strong>模拟 ${form.toUpperCase()} 卷</strong><span class="a2-mock-stat">${esc(status)}</span></div>
-          <span class="a2-meta">${qCount} 题 · 限时 ${MOCK_MINUTES[subject]} 分钟</span>
-        </div>
-        ${command('mock', s ? '再测' : '开考 →', form, s ? 'outline-btn a2-task-cta' : 'primary-btn a2-task-cta')}
-      </article>`;
+      return `<button type="button" class="a2-mock-tile ${doneCls}" data-prep="mock" data-value="${form}">
+        <span class="a2-mock-tile-top"><strong>模拟 ${form.toUpperCase()} 卷</strong><em aria-hidden="true">${s ? '再测' : '→'}</em></span>
+        <span class="a2-mock-tile-sub">${esc(status)}</span>
+      </button>`;
     }).join('');
+
+    const wordsIcon = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/></svg>';
     layout(`${resumeBanner()}${mistakeBanner(data)}${subjectPicker(data)}
-      <section class="a2-subject-brief" aria-labelledby="a2SubjectTitle">
-        <div class="a2-brief-top">
-          <div class="a2-brief-title"><h2 id="a2SubjectTitle">${esc(g.zh)}</h2><span class="a2-dutch-pill"><span lang="nl">${esc(g.nl)}</span> · ${g.minutes} 分钟</span></div>
-          ${link(g.formatUrl,'DUO 说明 ↗')}
+      <section class="a2-subject-strip ${briefOpen ? 'is-open' : ''}" aria-label="${esc(g.zh)}考试信息与词库">
+        <div class="a2-strip-row">
+          <div class="a2-strip-info">
+            <span class="a2-dutch-pill"><span lang="${subject==='knm'?'zh-CN':'nl'}">${esc(nlLabel)}</span> · ${g.minutes} 分钟</span>
+            <button type="button" class="a2-brief-toggle ${briefOpen ? 'open' : ''}" data-prep="toggle-brief" aria-expanded="${briefOpen}">考情难点 ${ICON_CHEVRON}</button>
+          </div>
+          <button type="button" class="a2-words-pill" data-prep="words" data-value="${subject}">${wordsIcon}<span>闪卡 ${totalWords}${savedN ? ` · ★${savedN}` : ''}</span></button>
         </div>
-        <p class="a2-brief-desc">${esc(g.format)}</p>
-        <details class="a2-brief-more"><summary>常见难点</summary><p>${esc(g.challenge)}</p></details>
+        ${briefOpen ? `<div class="a2-strip-drawer">
+          ${subject==='knm'?`<p class="a2-strip-fullname" lang="nl">${esc(g.nl)}</p>`:''}
+          <p><strong>考试形式：</strong>${esc(g.format)}</p>
+          <p><strong>常见难点：</strong>${esc(g.challenge)}</p>
+          <div class="a2-strip-links">${link(g.formatUrl,'查看 DUO 官方考纲说明 ↗')}</div>
+        </div>` : ''}
       </section>
-      <section class="a2-section" aria-labelledby="a2PracticeTitle"><div class="a2-section-row"><h3 id="a2PracticeTitle">专项练习</h3>${subject==='write'?'<span class="pill">✦ 支持 AI 批改</span>':''}</div><div class="a2-types">${typeCards(g, data)}</div></section>
-      <section class="a2-section a2-mock-section" aria-labelledby="a2MockTitle">
-        <div class="a2-section-row"><h3 id="a2MockTitle">限时模拟卷</h3><span class="a2-meta">模拟真实机考节奏</span></div>
-        <div class="a2-mock-grid">${mockCards}</div>
-        ${subject==='speak'?'<p class="a2-meta">本站为文字情境，完整视频题见官方样卷。</p>':''}
+      <section class="a2-section a2-quick-mocks" aria-labelledby="a2MockTitle">
+        <div class="a2-section-row">
+          <div class="a2-section-left"><h3 id="a2MockTitle">限时模拟卷</h3><span class="a2-meta">每套 ${MOCK_MINUTES[subject]} 分钟</span></div>
+          <button type="button" class="text-btn a2-jump-off" data-prep="jump-official">官方样卷 ↓</button>
+        </div>
+        <div class="a2-mock-strip">${mockTiles}</div>
+        ${subject==='speak'?'<p class="a2-meta a2-speak-note">本站为文字情境，完整视频题见底部官方样卷。</p>':''}
         ${hasMockHistory?`<div class="a2-signal-strip"><strong>${esc(signal.title)}</strong><span>${esc(signal.detail)}</span></div>`:''}
+      </section>
+      <section class="a2-section" aria-labelledby="a2PracticeTitle">
+        <div class="a2-section-row">
+          <div class="a2-section-left"><h3 id="a2PracticeTitle">专项练习</h3><span class="a2-meta">按题型逐个击破</span></div>
+          ${subject==='write'?'<span class="a2-ai-chip">✦ 支持 AI 批改</span>':''}
+        </div>
+        <div class="a2-types">${typeCards(g, data)}</div>
       </section>
       ${officialSection(g,data)}
       <p role="status" class="a2-notice" id="a2Notice">${esc(notice)}</p>`);
@@ -342,8 +371,17 @@ export function mountExamPrep(root, storage, callbacks = {}) {
       event.stopPropagation();
       const action=b.dataset.prep, value=b.dataset.value;
       if(action==='subject' && Object.hasOwn(GUIDE,value)){
-        subject=value;showSubject();
+        subject=value;briefOpen=false;showSubject();
         root.querySelector(`[data-prep="subject"][data-value="${value}"]`)?.focus({preventScroll:true});
+      }
+      if(action==='toggle-brief'){
+        briefOpen = !briefOpen;
+        showSubject();
+        return;
+      }
+      if(action==='jump-official'){
+        root.querySelector('#a2Official')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
       }
       if(action==='toggle-tip'){
         if(openTips.has(value)) openTips.delete(value); else openTips.add(value);
