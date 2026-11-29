@@ -825,56 +825,77 @@ test('daily news rejects fragmentary literal-translation headlines and falls bac
   delete process.env.GEMINI_API_KEY;
 });
 
-test('daily 30s survival pulse bank has 30 valid editions, 60 native MP3 clips, and live pulseStats aggregation',async()=>{
+test('daily survival pulse bank has 30 editions x 3 tiers (270 questions), 120 native MP3 clips, and tier-scoped pulseStats',async()=>{
   const { existsSync, statSync } = await import('node:fs');
   const path = await import('node:path');
-  const { DAILY_PULSE_BANK, pulseEditionForDay, recentPulseDays } = await import('../delft/daily-pulse-bank.js');
+  const { DAILY_PULSE_BANK, PULSE_TIERS, pulseEditionForDay, recentPulseDays, pulseClipIdFor } = await import('../delft/daily-pulse-bank.js');
 
   assert.equal(DAILY_PULSE_BANK.length, 30);
   const audioDir = path.resolve(process.cwd(), 'delft/pulse-audio');
   const seenIds = new Set();
-  for (const ed of DAILY_PULSE_BANK) {
+  const seenPrompts = new Set();
+  const ansDist = [0, 0, 0];
+  let totalQuestions = 0;
+
+  for (let i = 0; i < 30; i++) {
+    const dayStr = new Date(Date.UTC(2026, 10, 29 + i, 12)).toISOString().slice(0, 10);
+    const ed = pulseEditionForDay(dayStr);
     assert.ok(!seenIds.has(ed.id), `duplicate pulse id ${ed.id}`);
     seenIds.add(ed.id);
     assert.ok(ed.phrase.nl && ed.phrase.zh && ed.phrase.replyNl && ed.phrase.tipZh);
-    assert.equal(ed.questions.length, 3);
-    assert.equal(ed.questions[0].kind, 'listen');
-    assert.equal(ed.questions[1].kind, 'sign');
-    assert.equal(ed.questions[2].kind, 'culture');
-    for (const q of ed.questions) {
-      assert.equal(q.options.length, 3);
-      assert.ok(q.answer >= 0 && q.answer <= 2);
-      assert.ok(q.whyZh && q.promptZh);
-    }
-    for (const suffix of ['phrase', 'q1']) {
-      const f = path.join(audioDir, `${ed.id}-${suffix}.mp3`);
-      assert.ok(existsSync(f) && statSync(f).size > 2000, `missing/empty MP3: ${f}`);
+    const phraseFile = path.join(audioDir, `${ed.id}-phrase.mp3`);
+    assert.ok(existsSync(phraseFile) && statSync(phraseFile).size > 2000, `missing/empty phrase MP3: ${phraseFile}`);
+
+    for (const tier of PULSE_TIERS) {
+      const qs = ed.tiers[tier];
+      assert.equal(qs.length, 3, `${ed.id}:${tier} should have 3 questions`);
+      assert.equal(qs[0].kind, 'listen');
+      assert.equal(qs[1].kind, 'sign');
+      assert.equal(qs[2].kind, 'culture');
+      const expectedClip = pulseClipIdFor(ed.id, tier);
+      assert.equal(qs[0].clip, expectedClip);
+      const q1File = path.join(audioDir, `${expectedClip}.mp3`);
+      assert.ok(existsSync(q1File) && statSync(q1File).size > 2000, `missing/empty Q1 MP3: ${q1File}`);
+
+      for (const q of qs) {
+        assert.equal(q.options.length, 3);
+        assert.ok(q.answer >= 0 && q.answer <= 2);
+        assert.ok(q.whyZh && q.promptZh);
+        assert.ok(!seenPrompts.has(q.promptZh), `duplicate prompt: ${q.promptZh}`);
+        seenPrompts.add(q.promptZh);
+        ansDist[q.answer]++;
+        totalQuestions++;
+      }
     }
   }
+  assert.equal(totalQuestions, 270);
+  assert.deepEqual(ansDist, [90, 90, 90]);
   const dayEd = pulseEditionForDay('2026-11-29');
   assert.equal(dayEd.issueLabel, '#001');
   assert.equal(recentPulseDays(7, new Date('2026-11-29T12:00:00Z')).length, 7);
 
-  // Test pulseStats, learned reaction, and daily comment endpoint
+  // Test tier-scoped pulseStats, learned reaction, and daily comment endpoint
   mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified,nickname,home_city) VALUES('pulse_u1','p1@tudelft.nl',1,'小荷','delft')").run();
   const day = '2026-11-29';
+  const tierKey = `${day}:medium`;
   for (let i = 0; i < 4; i++) {
     const cid = `pulse_guest_${i}_12345`;
-    await ask('recordQuizStat', 'POST', { quizType: 'pulse_q', itemId: `${day}-q3`, isCorrect: i === 0, choice: i === 0 ? 1 : 0, clientId: cid });
-    await ask('recordQuizStat', 'POST', { quizType: 'pulse_score', itemId: day, isCorrect: i === 0, choice: i === 0 ? 3 : 1, clientId: cid });
+    await ask('recordQuizStat', 'POST', { quizType: 'pulse_q', itemId: `${day}-medium-q3`, isCorrect: i === 0, choice: i === 0 ? 1 : 0, clientId: cid });
+    await ask('recordQuizStat', 'POST', { quizType: 'pulse_score', itemId: tierKey, isCorrect: i === 0, choice: i === 0 ? 3 : 1, clientId: cid });
   }
-  const st = (await ask('pulseStats', 'GET', undefined, undefined, { day, qIds: `${day}-q1,${day}-q2,${day}-q3` })).data;
+  const st = (await ask('pulseStats', 'GET', undefined, undefined, { day: tierKey, qIds: `${day}-medium-q1,${day}-medium-q2,${day}-medium-q3` })).data;
   assert.equal(st.totalPlayers, 4);
   assert.deepEqual(st.scoreDist, [0, 3, 0, 1]);
-  assert.equal(st.questionStats[`${day}-q3`].correctPct, 25);
+  assert.equal(st.questionStats[`${day}-medium-q3`].correctPct, 25);
 
   const learned = await ask('toggleReaction', 'POST', { targetType: 'pulse', targetId: day, kind: 'learned', clientId: 'pulse_guest_9_12345' });
   assert.equal(learned.status, 200);
   assert.equal(learned.data.count, 1);
 
-  const cm = await ask('postComment', 'POST', { targetType: 'pulse', targetId: day, content: '第3题退易拉罐压扁真的被机器吐过！' }, 'pulse_u1');
+  const cm = await ask('postComment', 'POST', { targetType: 'pulse', targetId: day, content: '困难档的 BKR 手机分期冷知识救大命！' }, 'pulse_u1');
   assert.equal(cm.status, 201);
 });
+
 
 
 

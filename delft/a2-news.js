@@ -448,10 +448,6 @@ export function mountDailyNews(root, storage, hooks = {}) {
     const streak = readStreakDays();
 
     const masthead = `${renderIntegratedMasthead({
-      mastheadDateText: mastheadDate(edition.day),
-      editionIsStarter: edition.isStarter,
-      totalNews: totalCount,
-      readNews: readInEdition,
       newsStreak: streak,
       storage,
       ledger,

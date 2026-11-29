@@ -427,7 +427,7 @@ export default async function handler(request) {
       if (action === 'pulseStats') {
         const dayKey = cleanTargetId(url.searchParams.get('day'));
         if (!dayKey) return json({ error: '缺少日期参数' }, 400);
-        const qIds = [...new Set(String(url.searchParams.get('qIds') || '').split(',').map(cleanTargetId).filter(Boolean))].slice(0, 6);
+        const qIds = [...new Set(String(url.searchParams.get('qIds') || '').split(',').map(cleanTargetId).filter(Boolean))].slice(0, 12);
         const [scoreRows, questionStats] = await Promise.all([
           sql('SELECT choice, COUNT(*) AS n FROM delft_quiz_stats WHERE quiz_type=? AND item_id=? GROUP BY choice', ['pulse_score', dayKey]),
           qIds.length ? computeQuizStats('pulse_q', qIds) : Promise.resolve({}),
