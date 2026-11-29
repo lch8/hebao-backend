@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#f7f6f2" />
+  <meta name="theme-color" content="#e7eef8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="荷包" />
   <title>荷包 · 每日荷语资讯、A2 备考、在荷找搭子与逛闲置</title>
   <meta name="description" content="面向在荷华人与留学生：每日荷兰本地新闻精读（难词词注/译文翻转）与六城活动、DUO A2 五科模拟卷与 AI 批改、全荷线上线下找搭子与多图在荷闲置。" />
   <link rel="canonical" href="https://hebaogj.xyz/" />
@@ -21,11 +25,11 @@
   <link rel="icon" href="/delft/icon-192.png" sizes="192x192" type="image/png" />
   <link rel="apple-touch-icon" href="/delft/apple-touch-icon.png" />
   <link rel="manifest" href="/delft/manifest.webmanifest" />
-  <link rel="stylesheet" href="/delft/styles.css?v=20261129f" />
-  <link rel="stylesheet" href="/delft/dutch.css?v=20261129f" />
-  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261129f" />
-  <link rel="stylesheet" href="/delft/theme.css?v=20261129f" />
-  <script type="module" src="/delft/app.js?v=20261129f"></script>
+  <link rel="stylesheet" href="/delft/styles.css?v=20261129g" />
+  <link rel="stylesheet" href="/delft/dutch.css?v=20261129g" />
+  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261129g" />
+  <link rel="stylesheet" href="/delft/theme.css?v=20261129g" />
+  <script type="module" src="/delft/app.js?v=20261129g"></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">跳到主要内容</a>
@@ -285,6 +289,7 @@
       <h1 id="mineHeading" class="sr-only">我的</h1>
       <div id="profileArea" class="profile-area"></div>
       <div id="myStudySummary" class="mine-study-summary" hidden></div>
+      <div id="pwaInstallCard" class="pwa-mine-card" hidden></div>
       <div class="view-switch" id="mineSwitch" role="group" aria-label="我的内容" hidden>
         <button type="button" class="active" data-mine-view="listings" aria-pressed="true">我的闲置</button>
         <button type="button" data-mine-view="events" aria-pressed="false">我的搭子</button>
@@ -310,6 +315,7 @@
     <footer>
       <span><strong>荷包</strong> · hebaogj.xyz</span>
       <div class="footer-links">
+        <button type="button" class="text-btn" id="footerInstallBtn" hidden>添加到手机桌面</button>
         <button type="button" class="text-btn" id="openFeedbackBtn">反馈与建议</button>
         <button type="button" class="text-btn" data-open-legal="privacy">隐私政策 (GDPR)</button>
         <button type="button" class="text-btn" data-open-legal="terms">使用条款</button>

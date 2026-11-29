@@ -74,10 +74,22 @@ export function mountNlStatusBar({
   let open = false;
   let eurAmount = '100';
 
+  const SKY_THEME_COLORS = {
+    sunny: '#e5f2ff',
+    cloudy: '#e7eef8',
+    rain: '#d8e5f5',
+    snow: '#eaf3fc',
+    night: '#0f2447',
+  };
+
   function applySky(sky) {
-    const next = SKY_CLASSES.includes(`sky-${sky}`) ? `sky-${sky}` : 'sky-cloudy';
+    const key = SKY_THEME_COLORS[sky] ? sky : 'cloudy';
     topbarEl.classList.remove(...SKY_CLASSES);
-    topbarEl.classList.add(next);
+    topbarEl.classList.add(`sky-${key}`);
+    try {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', SKY_THEME_COLORS[key]);
+    } catch {}
   }
 
   function renderPill() {

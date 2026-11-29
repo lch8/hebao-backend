@@ -19,6 +19,7 @@ import {
   formatRelativeTime, mountCommentThread,
 } from './engage.js';
 import { mountNlStatusBar } from './nl-status-bar.js';
+import { initPwa } from './pwa.js';
 
 const $ = id => document.getElementById(id);
 const isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
@@ -687,6 +688,12 @@ const nlStatusBar = mountNlStatusBar({
   wxEl: $('nlWxText'),
   popoverEl: $('nlLivePopover'),
   getPreferredCity: () => state.profile.homeCity || '',
+});
+
+initPwa({
+  mineCardEl: $('pwaInstallCard'),
+  footerBtnEl: $('footerInstallBtn'),
+  toast,
 });
 
 function syncLoginButtonPriority(codeReady = false) {

@@ -8,6 +8,9 @@ import {
   fetchEngagementBatch, getCachedEngagement, toggleReaction,
   recordQuizStat, mountCommentThread,
 } from './engage.js';
+import {
+  shouldShowResultInstallNudge, dismissResultInstallNudge, triggerPwaInstall,
+} from './pwa.js';
 
 const PULSE_KEY = 'hebao_pulse_v1';
 const AUDIO_VER = '20261129d';
@@ -658,6 +661,10 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
           </li>`).join('')}
         </ol>
       </details>
+      ${shouldShowResultInstallNudge() ? `<div class="pwa-result-nudge">
+        <button type="button" class="pwa-nudge-trigger" data-pulse-pwa-install>📲 添加到手机桌面 · 明天 1 秒打开打卡 →</button>
+        <button type="button" class="pwa-nudge-x" data-pulse-pwa-dismiss aria-label="暂不提示">✕</button>
+      </div>` : ''}
       <div class="pulse-result-foot">
         <button type="button" class="text-btn pulse-cmt-toggle ${showComments ? 'active' : ''}" data-pulse-toggle-comments aria-expanded="${showComments}">${ICON_CHAT}<span>聊聊今天的题${cCount > 0 ? ` (${cCount})` : ''}</span></button>
         <button type="button" class="text-btn pulse-suggest-btn" data-pulse-suggest>投稿地道荷兰口语 →</button>
@@ -930,6 +937,17 @@ export function createDailyPulseModal({ storage, ledger, hooks = {}, onStateChan
       showComments = !showComments;
       render();
       if (showComments) dialog.querySelector('#pulseCommentsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (e.target.closest('[data-pulse-pwa-install]')) {
+      triggerPwaInstall({ toast: hooks.toast }).then(outcome => {
+        if (outcome === 'accepted' && isOpen()) render();
+      });
+      return;
+    }
+    if (e.target.closest('[data-pulse-pwa-dismiss]')) {
+      dismissResultInstallNudge();
+      render();
       return;
     }
     if (e.target.closest('[data-pulse-suggest]')) {

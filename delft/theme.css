@@ -4113,5 +4113,139 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   .nl-live-pill { padding: 3px 7px; gap: 5px; font-size: 11px; }
 }
 
+/* =====================================================================
+   PWA ADD-TO-HOME-SCREEN NUDGE, MINE CARD & GUIDE MODAL
+   ===================================================================== */
+.pwa-mine-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  margin-bottom: 14px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #f2f6fd 0%, #fcfaf5 100%);
+  border: 1px solid #d7e3f4;
+}
+.pwa-mine-copy {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.pwa-mine-icon {
+  border-radius: 9px;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px -3px rgb(18 54 107 / .32);
+}
+.pwa-mine-copy strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.pwa-mine-copy span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.pwa-mine-btn {
+  flex-shrink: 0;
+  min-height: 34px !important;
+  padding: 5px 12px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap;
+}
+.pwa-result-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #f1f6fe 0%, #fdf8eb 100%);
+  border: 1px solid #d5e2f4;
+}
+.pwa-nudge-trigger {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue-700);
+  cursor: pointer;
+}
+.pwa-nudge-trigger:hover { text-decoration: underline; }
+.pwa-nudge-x {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pwa-nudge-x:hover { background: rgb(23 65 133 / .08); color: var(--ink); }
+
+.pwa-overlay { z-index: 95; }
+.pwa-guide-modal {
+  max-width: 420px;
+  width: min(420px, calc(100vw - 24px));
+  padding: 20px;
+  border-radius: 20px;
+  background: #fcfaf6;
+  border-top: 3px solid #d9b566;
+  display: grid;
+  gap: 14px;
+}
+.pwa-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 28px;
+}
+.pwa-guide-icon {
+  border-radius: 12px;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px -4px rgb(18 54 107 / .34);
+}
+.pwa-guide-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pwa-guide-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.pwa-steps {
+  margin: 0;
+  padding: 12px 14px 12px 28px;
+  border-radius: 13px;
+  background: #fff;
+  border: 1px solid #dde6f4;
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.pwa-steps b { color: var(--blue-700); }
+@media (max-width: 520px) {
+  .pwa-mine-card { flex-direction: column; align-items: stretch; gap: 10px; }
+  .pwa-mine-btn { width: 100%; }
+}
+
 
 

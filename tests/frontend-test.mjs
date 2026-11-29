@@ -323,6 +323,11 @@ test('calendar .ics export, product share links, and SEO/PWA assets are valid an
 
   const manifest = JSON.parse(readFileSync(new URL('../delft/manifest.webmanifest', import.meta.url), 'utf8'));
   assert.equal(manifest.short_name, '荷包');
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(Array.isArray(manifest.shortcuts) && manifest.shortcuts.length >= 2);
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /pathname\.startsWith\('\/api\/'\)/);
+  assert.match(sw, /req\.mode === 'navigate'/);
   const robots = readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
   assert.match(robots, /Sitemap: https:\/\/hebaogj\.xyz\/sitemap\.xml/);
   const sitemap = readFileSync(new URL('../sitemap.xml', import.meta.url), 'utf8');
