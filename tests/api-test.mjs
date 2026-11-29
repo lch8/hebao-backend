@@ -740,3 +740,86 @@ test('public Q&A, buyer deal confirmation trust count, and comment moderation wo
   assert.ok(Array.isArray(exp.comments) && exp.comments.some(c=>c.id===q1.data.comment.id));
 });
 
+test('daily news rejects fragmentary literal-translation headlines and falls back from flash to flash-lite',async()=>{
+  const { sanitizeNewsItems, generateDailyNews } = await import('../api/_daily-news.js');
+  const baseBody = 'Steeds meer gemeenten in Nederland openen een lokaal informatiepunt waar bewoners gratis hulp krijgen bij digitale overheidszaken en DigiD.';
+  const makeEntry = (idx, titleZh) => ({
+    candidateIndex: idx,
+    category: '政策与生活',
+    level: 'A2+',
+    titleNl: 'Gemeenten openen meer hulpbalies voor digitale zaken',
+    titleZh,
+    bodyNl: baseBody,
+    bodyZh: '越来越多荷兰市政厅开设本地服务点，免费协助居民办理线上政务和 DigiD。',
+    summaryZh: '荷兰多地增设免费线下数字帮扶点，帮助居民解决 DigiD 与线上政务难题。',
+    vocab: [
+      { nl: 'de gemeente', match: 'gemeenten', zh: '市政厅', note: '办理落户等事务' },
+      { nl: 'gratis', match: 'gratis', zh: '免费的', note: '高频生活词' },
+    ],
+    question: {
+      promptNl: 'Waarbij krijgen bewoners hulp?',
+      options: ['Bij digitale overheidszaken', 'Bij het kopen van een fiets', 'Bij het koken'],
+      answer: 0,
+      whyZh: '原文写明协助办理 digitale overheidszaken。',
+    },
+  });
+  const cands = [
+    { sourceName: 'Rijksoverheid', link: 'https://www.rijksoverheid.nl/a' },
+    { sourceName: 'NOS Nieuws', link: 'https://nos.nl/b' },
+    { sourceName: 'NU.nl', link: 'https://www.nu.nl/c' },
+  ];
+  const filtered = sanitizeNewsItems([
+    makeEntry(0, '数字帮助，支持点'),
+    makeEntry(1, '新规定'),
+    makeEntry(2, '荷兰多地增设线下数字帮扶点，免费助居民办线上政务'),
+  ], cands, '2026-11-29');
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].titleZh, '荷兰多地增设线下数字帮扶点，免费助居民办线上政务');
+
+  // Verify flash -> flash-lite fallback and low-signal RSS stub filtering
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  mock.db.prepare('DELETE FROM delft_daily_news').run();
+  const freshDate = new Date(Date.now() - 3600 * 1000).toUTCString();
+  const rss = `<?xml version="1.0" encoding="UTF-8"?><rss><channel>
+    <item><title>Digitale hulp</title><link>https://www.rijksoverheid.nl/stub</link><pubDate>${freshDate}</pubDate><description>Kort.</description></item>
+    <item><title>NOS Journaal van 20.00 uur</title><link>https://nos.nl/video-stub</link><pubDate>${freshDate}</pubDate><description>Kijk terug naar het laatste journaal van vandaag op tv.</description></item>
+    <item><title>NS zet komend weekend extra bussen in rond Delft</title><link>https://nos.nl/real-1</link><pubDate>${freshDate}</pubDate><description>Door werkzaamheden aan het spoor rijden er bussen tussen Delft en Schiedam.</description></item>
+    <item><title>Gemeenten openen extra hulpbalies voor digitale overheidszaken</title><link>https://www.rijksoverheid.nl/real-2</link><pubDate>${freshDate}</pubDate><description>Bewoners kunnen zonder afspraak langs bij de bibliotheek voor hulp met DigiD en toeslagen.</description></item>
+  </channel></rss>`;
+  const modelsCalled = [];
+  const res = await generateDailyNews({
+    force: true,
+    fetchFn: async (u) => {
+      const s = String(u);
+      if (s.includes('generativelanguage.googleapis.com')) {
+        if (s.includes('gemini-2.5-flash:')) {
+          modelsCalled.push('flash');
+          return new Response('overloaded', { status: 503 });
+        }
+        modelsCalled.push('flash-lite');
+        return Response.json({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  items: [
+                    makeEntry(0, '本周末 Delft 铁路施工，NS 将安排接驳巴士替代'),
+                    makeEntry(1, '荷兰多地增设线下数字帮扶点，免费助居民办线上政务'),
+                  ],
+                }),
+              }],
+            },
+          }],
+        });
+      }
+      return new Response(rss, { status: 200, headers: { 'Content-Type': 'application/xml' } });
+    },
+  });
+  assert.deepEqual(modelsCalled, ['flash', 'flash-lite']);
+  assert.equal(res.count, 2);
+  assert.equal(res.items[0].sourceUrl, 'https://nos.nl/real-1');
+  assert.equal(res.items[1].sourceUrl, 'https://www.rijksoverheid.nl/real-2');
+  delete process.env.GEMINI_API_KEY;
+});
+
+

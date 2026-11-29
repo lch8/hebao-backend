@@ -246,7 +246,25 @@ export function parseRssXml(xml, sourceName) {
   return items;
 }
 
-function sanitizeNewsItems(rawList, candidates, day) {
+function isPoorChineseHeadline(titleZh) {
+  const s = String(titleZh || '').trim();
+  if (s.length < 7) return true;
+  // Reject choppy two-noun literal fragments like "数字帮助，支持点" or "住房，新规定"
+  if (/^[^，,、。；;：:！？!?]{1,6}[，,、]\s*[^，,、。；;：:！？!?]{1,6}$/.test(s)) return true;
+  return false;
+}
+
+function isLowSignalCandidate(item) {
+  const title = String(item?.title || '').trim();
+  const desc = String(item?.description || '').trim();
+  if (!title) return true;
+  if (/^(?:NOS\s+Journaal|Podcast\b|Kijk\s+terug|Liveblog\b|In\s+beeld\b|Video:|Foto's:)/i.test(title)) return true;
+  // Skip terse bureaucratic index stubs lacking concrete story details
+  if (title.length < 22 && desc.length < 30) return true;
+  return false;
+}
+
+export function sanitizeNewsItems(rawList, candidates, day) {
   if (!Array.isArray(rawList)) return [];
   const validLevels = new Set(['A2+', 'B1']);
   const out = [];
@@ -294,7 +312,7 @@ function sanitizeNewsItems(rawList, candidates, day) {
       : null;
 
     const discussPromptZh = String(entry.discussPromptZh || '').trim().slice(0, 60);
-    if (!titleNl || !titleZh || bodyNl.length < 40 || !bodyZh || vocab.length < 2 || !question) continue;
+    if (!titleNl || !titleZh || isPoorChineseHeadline(titleZh) || bodyNl.length < 40 || !bodyZh || vocab.length < 2 || !question) continue;
     usedCandidates.add(idx);
     out.push({
       id: `${day}-${out.length + 1}`,
@@ -350,6 +368,7 @@ function collectFreshCandidates(settled, { now, recentUrls, maxHours = 24 }) {
     });
     const fresh = [];
     for (const item of sorted) {
+      if (isLowSignalCandidate(item)) continue;
       const tKey = item.title.toLowerCase();
       if (seenTitles.has(tKey) || seenLinks.has(item.link) || recentUrls.has(item.link)) continue;
       if (Number.isFinite(item.publishedMs) && item.publishedMs < cutoffMs) continue;
@@ -410,8 +429,8 @@ export async function generateDailyNews({ force = false, fetchFn = fetch, now = 
   }
 
   const targetCount = Math.min(DAILY_NEWS_COUNT, candidates.length);
-  const prompt = `你是一位面向在荷华人与留学生（已有荷兰语 A2/B1 基础）的资深荷兰语老师。当前荷兰日期为 ${day}。
-下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请优先挑选今天发生、最贴近在荷生活、交通、住房、政策、经济、科技教育或社会热点的 ${targetCount} 条（避开暴力凶案、纯球赛比分、八卦），用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
+  const prompt = `你是一位面向在荷华人与留学生（已有荷兰语 A2/B1 基础）的资深中文新闻编辑兼荷兰语老师。当前荷兰日期为 ${day}。
+下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请优先挑选今天发生、**有具体事件或实用生活影响**的 ${targetCount} 条（贴近在荷生活、交通、住房、政策、经济、科技教育或社会热点；避开暴力凶案、纯球赛比分、明星八卦，也**主动跳过含义模糊、缺乏具体事实的简短官样通知**），用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
 
 【候选列表】
 ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + amsterdamTimeStamp(c.publishedMs) : ''}) ${c.title}\n摘要: ${c.description}`).join('\n\n')}
@@ -421,13 +440,13 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
   "items": [
     {
       "candidateIndex": 0,
-      "category": "交通出行（仅从交通出行、政策与生活、经济民生、荷兰社会、科技教育中单选1个，禁止用竖线拼接）",
+      "category": "交通出行（仅从交通出行、政策与生活、经济民生、荷兰社会、科技教育、实用生活中单选1个，禁止用竖线拼接）",
       "level": "A2+" | "B1",
-      "titleNl": "简明荷语标题",
-      "titleZh": "清晰中文标题（24字以内）",
+      "titleNl": "完整清晰的荷语新闻标题（交代主语与动作，避免照搬含糊词组）",
+      "titleZh": "像中文主流媒体编辑写的完整新闻标题（12到24字，必须交代主体+发生了什么，一眼能看懂，严禁生硬直译名词碎片）",
       "bodyNl": "3到4句原创简易荷语正文（约65-95词，句式自然清晰，适合A2+到B1精读）",
       "bodyZh": "与 bodyNl 逐句对应的自然中文译文（完整准确，方便一键翻转对照）",
-      "summaryZh": "1到2句简短中文要点",
+      "summaryZh": "1到2句流畅自然的中文摘要（说清发生了什么及对在荷生活的意义，无翻译腔）",
       "vocab": [
         {
           "nl": "核心荷语词原形（名词带de/het）",
@@ -449,29 +468,40 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
 
 要求：
 1. items 数组输出 ${targetCount} 条，candidateIndex 不能重复且必须在 0..${candidates.length - 1}，优先选择最新发布且来源/主题多样的资讯，A2+ 与 B1 难度尽量均衡；
-2. 每条 vocab 输出 4–5 个正文中实际出现的高频/难词，且每个 match 必须是 bodyNl 中精确存在的连续字符；
-3. bodyZh 必须完整、忠实地翻译 bodyNl 每一句，供用户一键翻转阅读；
-4. question 必须严格有 3 个不同选项，answer 为 0/1/2。`;
+2. 【中文标题红线】titleZh 必须主谓清晰、信息完整、符合中文阅读习惯，严禁逐字直译成令人摸不着头脑的名词碎片（例如 ❌「数字帮助，支持点」❌「新规，租房」❌「周末，铁路」）；必须结合摘要改写成一目了然的新闻标题（例如 ✅「荷兰多地设线下数字帮扶点，协助居民办理网上政务」✅「荷兰拟调整租房补贴门槛，更多中低收入租客受益」✅「NS 本周末多条城际线施工，出行需提前查换乘」）；
+3. 每条 vocab 输出 4–5 个正文中实际出现的高频/难词，且每个 match 必须是 bodyNl 中精确存在的连续字符；
+4. bodyZh 必须完整、忠实地翻译 bodyNl 每一句，供用户一键翻转阅读；
+5. question 必须严格有 3 个不同选项，answer 为 0/1/2。`;
 
-  const response = await fetchFn(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(26000),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.25, maxOutputTokens: 4096 },
-      }),
-    }
-  );
-  if (!response.ok) throw new Error(`Gemini 简报生成失败 (${response.status})`);
-  const data = await response.json();
-  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) throw new Error('Gemini 未返回有效简报内容');
-  const parsed = JSON.parse(rawText);
-  const items = sanitizeNewsItems(parsed.items, candidates, day);
-  if (!items.length) throw new Error('生成的简报内容校验未通过');
+  const callGemini = async (model, extraConfig = {}) => {
+    const resp = await fetchFn(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(24000),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 4096, ...extraConfig },
+        }),
+      }
+    );
+    if (!resp.ok) throw new Error(`Gemini ${model} 简报生成失败 (${resp.status})`);
+    const data = await resp.json();
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) throw new Error(`Gemini ${model} 未返回有效简报内容`);
+    const parsed = JSON.parse(rawText);
+    const items = sanitizeNewsItems(parsed.items, candidates, day);
+    if (!items.length) throw new Error(`Gemini ${model} 生成的简报内容校验未通过`);
+    return items;
+  };
+
+  let items;
+  try {
+    items = await callGemini('gemini-2.5-flash', { thinkingConfig: { thinkingBudget: 0 } });
+  } catch {
+    items = await callGemini('gemini-2.5-flash-lite');
+  }
 
   const nowIso = now.toISOString();
   await sql(
