@@ -825,4 +825,56 @@ test('daily news rejects fragmentary literal-translation headlines and falls bac
   delete process.env.GEMINI_API_KEY;
 });
 
+test('daily 30s survival pulse bank has 30 valid editions, 60 native MP3 clips, and live pulseStats aggregation',async()=>{
+  const { existsSync, statSync } = await import('node:fs');
+  const path = await import('node:path');
+  const { DAILY_PULSE_BANK, pulseEditionForDay, recentPulseDays } = await import('../delft/daily-pulse-bank.js');
+
+  assert.equal(DAILY_PULSE_BANK.length, 30);
+  const audioDir = path.resolve(process.cwd(), 'delft/pulse-audio');
+  const seenIds = new Set();
+  for (const ed of DAILY_PULSE_BANK) {
+    assert.ok(!seenIds.has(ed.id), `duplicate pulse id ${ed.id}`);
+    seenIds.add(ed.id);
+    assert.ok(ed.phrase.nl && ed.phrase.zh && ed.phrase.replyNl && ed.phrase.tipZh);
+    assert.equal(ed.questions.length, 3);
+    assert.equal(ed.questions[0].kind, 'listen');
+    assert.equal(ed.questions[1].kind, 'sign');
+    assert.equal(ed.questions[2].kind, 'culture');
+    for (const q of ed.questions) {
+      assert.equal(q.options.length, 3);
+      assert.ok(q.answer >= 0 && q.answer <= 2);
+      assert.ok(q.whyZh && q.promptZh);
+    }
+    for (const suffix of ['phrase', 'q1']) {
+      const f = path.join(audioDir, `${ed.id}-${suffix}.mp3`);
+      assert.ok(existsSync(f) && statSync(f).size > 2000, `missing/empty MP3: ${f}`);
+    }
+  }
+  const dayEd = pulseEditionForDay('2026-11-29');
+  assert.equal(dayEd.issueLabel, '#001');
+  assert.equal(recentPulseDays(7, new Date('2026-11-29T12:00:00Z')).length, 7);
+
+  // Test pulseStats, learned reaction, and daily comment endpoint
+  mock.db.prepare("INSERT OR IGNORE INTO users(id,verified_email,email_verified,nickname,home_city) VALUES('pulse_u1','p1@tudelft.nl',1,'小荷','delft')").run();
+  const day = '2026-11-29';
+  for (let i = 0; i < 4; i++) {
+    const cid = `pulse_guest_${i}_12345`;
+    await ask('recordQuizStat', 'POST', { quizType: 'pulse_q', itemId: `${day}-q3`, isCorrect: i === 0, choice: i === 0 ? 1 : 0, clientId: cid });
+    await ask('recordQuizStat', 'POST', { quizType: 'pulse_score', itemId: day, isCorrect: i === 0, choice: i === 0 ? 3 : 1, clientId: cid });
+  }
+  const st = (await ask('pulseStats', 'GET', undefined, undefined, { day, qIds: `${day}-q1,${day}-q2,${day}-q3` })).data;
+  assert.equal(st.totalPlayers, 4);
+  assert.deepEqual(st.scoreDist, [0, 3, 0, 1]);
+  assert.equal(st.questionStats[`${day}-q3`].correctPct, 25);
+
+  const learned = await ask('toggleReaction', 'POST', { targetType: 'pulse', targetId: day, kind: 'learned', clientId: 'pulse_guest_9_12345' });
+  assert.equal(learned.status, 200);
+  assert.equal(learned.data.count, 1);
+
+  const cm = await ask('postComment', 'POST', { targetType: 'pulse', targetId: day, content: '第3题退易拉罐压扁真的被机器吐过！' }, 'pulse_u1');
+  assert.equal(cm.status, 201);
+});
+
+
 

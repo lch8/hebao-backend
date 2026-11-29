@@ -6,6 +6,10 @@ import {
   recordQuizStat, getCachedQuizStat, formatQuizStatHint,
   mountCommentThread,
 } from './engage.js';
+import {
+  renderIntegratedMasthead, createDailyPulseModal,
+  playPulseClip, stopPulseAudio, subscribePulseAudio,
+} from './daily-pulse.js';
 
 const ICON_SPEAK = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const ICON_STOP = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
@@ -193,6 +197,18 @@ export function mountDailyNews(root, storage, hooks = {}) {
   const expandedItems = new Set(); // itemIds expanded into full interactive Dutch reader
   const openComments = new Set(); // itemIds with inline comment thread open
   const DAYS_KEY = 'hebao_news_days_v1';
+  let pulsePeekOpen = false;
+  const pulseModal = createDailyPulseModal({
+    storage,
+    ledger,
+    hooks,
+    onStateChange: () => { if (viewMode === 'feed') render(); },
+  });
+  subscribePulseAudio(() => {
+    if (viewMode === 'feed' && root.querySelector('.news-masthead.is-pulse-integrated')) {
+      render();
+    }
+  });
 
   // News saved-vocab inline flashcard state
   let vocabFlash = false;
@@ -429,26 +445,18 @@ export function mountDailyNews(root, storage, hooks = {}) {
     const readSet = new Set(data.newsRead || []);
     const totalCount = edition.items.length;
     const readInEdition = edition.items.filter(it => readSet.has(it.id)).length;
-    const readPct = totalCount ? Math.round((readInEdition / totalCount) * 100) : 0;
     const streak = readStreakDays();
-    const streakText = streak >= 2 ? ` · 连续 ${streak} 天` : '';
 
-    const masthead = `<header class="news-masthead">
-      <div class="news-masthead-main">
-        <div class="news-masthead-copy">
-          <span class="news-masthead-eyebrow">${edition.isStarter ? '今日荷报 · 样刊体验' : `今日荷报 · ${totalCount} 条精选`}${streakText}</span>
-          <strong class="news-masthead-date">${esc(mastheadDate(edition.day))}</strong>
-        </div>
-        <div class="news-masthead-actions">
-          <div class="news-masthead-meter" title="今日精读进度 ${readInEdition}/${totalCount}">
-            <span><b>${readInEdition}</b>/${totalCount}</span>
-            <i aria-hidden="true"><em style="width:${readPct}%"></em></i>
-          </div>
-          <button type="button" class="news-mh-btn" data-news-copy-link>分享</button>
-          <button type="button" class="news-mh-btn gold" data-news-poster>打卡图</button>
-        </div>
-      </div>
-    </header>
+    const masthead = `${renderIntegratedMasthead({
+      mastheadDateText: mastheadDate(edition.day),
+      editionIsStarter: edition.isStarter,
+      totalNews: totalCount,
+      readNews: readInEdition,
+      newsStreak: streak,
+      storage,
+      ledger,
+      phrasePeekOpen: pulsePeekOpen,
+    })}
     ${editions.length > 1 ? `<div class="news-day-strip" role="group" aria-label="切换往期简报">${editions.map((ed, idx) =>
       `<button type="button" class="news-day-pill ${ed.day === edition.day ? 'active' : ''}" data-news-day="${esc(ed.day)}" aria-pressed="${ed.day === edition.day}">${esc(dayLabel(ed.day, idx))}</button>`
     ).join('')}</div>` : ''}`;
@@ -716,6 +724,42 @@ export function mountDailyNews(root, storage, hooks = {}) {
   });
 
   root.addEventListener('click', e => {
+    const pulsePlayBtn = e.target.closest('[data-pulse-play]');
+    if (pulsePlayBtn) {
+      e.stopPropagation();
+      stopSpeech();
+      playPulseClip(pulsePlayBtn.dataset.pulsePlay, {
+        rate: 1,
+        fallbackText: pulsePlayBtn.dataset.pulseText || '',
+      });
+      return;
+    }
+    if (e.target.closest('[data-pulse-peek]')) {
+      e.stopPropagation();
+      pulsePeekOpen = !pulsePeekOpen;
+      render();
+      return;
+    }
+    const pulseSaveBtn = e.target.closest('[data-pulse-save-phrase]');
+    if (pulseSaveBtn) {
+      e.stopPropagation();
+      const saved = ledger.toggleNewsWord({
+        nl: pulseSaveBtn.dataset.pulseSavePhrase,
+        zh: pulseSaveBtn.dataset.pulseSaveZh || '',
+        note: pulseSaveBtn.dataset.pulseSaveNote || '',
+      });
+      hooks.onChange?.();
+      hooks.toast?.(saved ? '已存入生词本' : '已移出生词本');
+      render();
+      return;
+    }
+    if (e.target.closest('[data-pulse-open]')) {
+      e.stopPropagation();
+      stopSpeech();
+      stopPulseAudio();
+      pulseModal.open();
+      return;
+    }
     const likeBtn = e.target.closest('[data-news-like]');
     if (likeBtn) {
       e.stopPropagation();

@@ -37,6 +37,8 @@ export function mountDutch(root, hooks = {}){
     requireAuth: hooks.requireAuth,
     onReport: hooks.onReport,
     toast: hooks.toast,
+    onPulseCompleted: hooks.onPulseCompleted,
+    onSuggestPhrase: hooks.onSuggestPhrase,
     onModeChange:mode=>{
       syncStudyChrome();
       hooks.onNewsModeChange?.(view==='news'?mode:'hidden');

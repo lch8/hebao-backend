@@ -18,19 +18,20 @@ const cityLabels = {
 };
 const funnelEvents = new Set([
   'page_view', 'auth_request', 'auth_success', 'poster_generate', 'study_poster',
-  'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade', 'news_read'
+  'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade', 'news_read', 'daily_pulse'
 ]);
 const reportTargets = new Set(['listing', 'event', 'message', 'comment']);
 const reportReasons = new Set(['疑似诈骗或定金诱导', '虚假或违禁商品', '骚扰或不当言论', '活动信息失实', '其他问题']);
 const feedbackCategories = new Set(['问题反馈', '功能建议', '体验吐槽', '其他']);
-const engagementTypes = new Set(['news', 'city_event', 'listing', 'event', 'a2_q', 'exam_month']);
-const commentTypes = new Set(['news', 'city_event', 'event_q', 'listing_q', 'a2_note']);
+const engagementTypes = new Set(['news', 'city_event', 'listing', 'event', 'a2_q', 'exam_month', 'pulse']);
+const commentTypes = new Set(['news', 'city_event', 'event_q', 'listing_q', 'a2_note', 'pulse']);
 const commentTypeForEngagement = {
   news: 'news',
   city_event: 'city_event',
   listing: 'listing_q',
   event: 'event_q',
   a2_q: 'a2_note',
+  pulse: 'pulse',
 };
 const reactionRules = {
   news: new Set(['like']),
@@ -39,8 +40,9 @@ const reactionRules = {
   listing: new Set(['want']),
   event: new Set(['interest']),
   exam_month: new Set(['plan']),
+  pulse: new Set(['learned']),
 };
-const quizStatTypes = new Set(['news_quiz', 'a2_q']);
+const quizStatTypes = new Set(['news_quiz', 'a2_q', 'pulse_q', 'pulse_score']);
 const profileCities = new Set(['', 'delft', 'den-haag', 'rotterdam', 'amsterdam', 'utrecht', 'eindhoven', 'leiden', 'groningen', 'other']);
 const profileCityLabels = { ...cityLabels, leiden: 'Leiden', groningen: 'Groningen', other: '荷兰其他' };
 
@@ -421,6 +423,26 @@ export default async function handler(request) {
         const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(cleanTargetId).filter(Boolean))].slice(0, 60);
         const stats = await computeQuizStats(quizType, ids);
         return json({ stats });
+      }
+      if (action === 'pulseStats') {
+        const dayKey = cleanTargetId(url.searchParams.get('day'));
+        if (!dayKey) return json({ error: '缺少日期参数' }, 400);
+        const qIds = [...new Set(String(url.searchParams.get('qIds') || '').split(',').map(cleanTargetId).filter(Boolean))].slice(0, 6);
+        const [scoreRows, questionStats] = await Promise.all([
+          sql('SELECT choice, COUNT(*) AS n FROM delft_quiz_stats WHERE quiz_type=? AND item_id=? GROUP BY choice', ['pulse_score', dayKey]),
+          qIds.length ? computeQuizStats('pulse_q', qIds) : Promise.resolve({}),
+        ]);
+        const scoreDist = [0, 0, 0, 0];
+        let totalPlayers = 0;
+        for (const r of scoreRows.rows) {
+          const s = Number(r.choice);
+          const n = Number(r.n || 0);
+          if (Number.isInteger(s) && s >= 0 && s <= 3) {
+            scoreDist[s] += n;
+            totalPlayers += n;
+          }
+        }
+        return json({ day: dayKey, totalPlayers, scoreDist, questionStats });
       }
 
       if (!user) return json({ error: '请先登录' }, 401);
@@ -1385,6 +1407,7 @@ export default async function handler(request) {
       // Polite deduped email alerts on direct replies or host/seller public Q&A
       const ctaByType = {
         news: '/news',
+        pulse: '/news',
         city_event: `/news?activity=${encodeURIComponent(targetId)}`,
         event_q: `/events?event=${encodeURIComponent(targetId)}`,
         listing_q: `/market?item=${encodeURIComponent(targetId)}`,

@@ -375,6 +375,14 @@ async function tab(name, { updateUrl = true } = {}) {
               showModal('feedbackModal');
               $('feedbackContent').focus();
             },
+            onPulseCompleted: () => trackEvent('daily_pulse'),
+            onSuggestPhrase: () => {
+              $('feedbackCategory').value = '功能建议';
+              $('feedbackContent').value = '[每日荷兰通投稿] 我在荷兰常听到的地道表达/冷知识：\n';
+              $('feedbackContact').value = localStorage.getItem('hebao_email') || '';
+              showModal('feedbackModal');
+              $('feedbackContent').focus();
+            },
             onOpenStudyBuddy: subj => {
               const label = subj === 'write' ? '写作互评' : '口语对练';
               tab('events').then(() => openEventForm(null, {
@@ -3476,6 +3484,7 @@ async function loadMine() {
 
     const typeLabels = {
       news: '荷语新闻回复',
+      pulse: '每日荷兰通回复',
       city_event: '城市活动留言',
       event_q: '搭子公开提问',
       listing_q: '闲置公开问答',
