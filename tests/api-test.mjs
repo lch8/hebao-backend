@@ -613,7 +613,8 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
   const live=(await ask('dailyNews')).data;
   assert.equal(live.editions[0].isStarter,false);
   assert.equal(live.editions[0].items.length,6);
-  assert.equal(live.editions[0].items[0].sourceUrl,'https://nos.nl/artikel/1001-ns-dienstregeling');
+  assert.equal(live.editions[0].items[0].sourceUrl,'https://www.rijksoverheid.nl/actueel/nieuws/huurtoeslag');
+  assert.ok(live.editions[0].items.some(it=>it.sourceUrl==='https://nos.nl/artikel/1001-ns-dienstregeling'));
   assert.equal(live.editions[0].items[0].level,'A2+');
   assert.match(live.editions[0].items[0].bodyZh,/12 月起/);
   assert.equal(live.editions[0].items[0].vocab[1].match,'forenzen');
@@ -626,7 +627,7 @@ test('daily Dutch news serves starter fallback initially and cron securely inges
   const autoRefreshed=(await ask('dailyNews')).data;
   assert.equal(autoRefreshed.editions[0].isStarter,false);
   assert.equal(autoRefreshed.editions[0].items.length,6);
-  assert.equal(autoRefreshed.editions[0].items[0].sourceUrl,'https://nos.nl/artikel/1001-ns-dienstregeling');
+  assert.equal(autoRefreshed.editions[0].items[0].sourceUrl,'https://www.rijksoverheid.nl/actueel/nieuws/huurtoeslag');
   assert.equal(geminiCalls,2);
 
   delete process.env.CRON_SECRET;
@@ -1005,6 +1006,69 @@ test('Daily Pulse cloud sync merges multi-device tier progress losslessly and co
   assert.equal(loaded.prep.pulse.days['2026-11-29'].tiers.hard.score, 3);
   assert.equal(loaded.prep.pulse.days['2026-11-28'].tiers.easy.completed, true);
 });
+
+test('daily news RSS extracts official cover thumbnails, filters local accident/crime noise, and ranks nationwide stories first', async () => {
+  const { parseRssXml, isLowSignalCandidate, candidateRelevanceScore, sanitizeNewsItems } = await import('../api/_daily-news.js');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><rss><channel>
+    <item>
+      <title>NS past dienstregeling aan met extra intercity tussen Delft en Schiphol</title>
+      <link>https://nos.nl/artikel/9001-ns</link>
+      <description>Reizigers krijgen snellere verbindingen in de spits.</description>
+      <enclosure url="https://cdn.nos.nl/image/2026/11/29/ns-train.jpg" type="image/jpeg" />
+    </item>
+    <item>
+      <title>Fietser zwaargewond in Tilburg na aanrijding met doorrijder</title>
+      <link>https://nos.nl/artikel/9002-accident</link>
+      <description>De politie zoekt getuigen na de aanrijding.</description>
+      <enclosure url="http://insecure.example/bad.jpg" type="image/jpeg" />
+    </item>
+    <item>
+      <title>Nieuwe aanpak gemeenten voor huurtoeslag en eigen risico</title>
+      <link>https://www.nu.nl/economie/9003-huur</link>
+      <description>Meer huishoudens krijgen automatisch bericht van de Belastingdienst.</description>
+      <media:content url="https://media.nu.nl/m/abc123_wd640.jpg" medium="image" />
+    </item>
+  </channel></rss>`;
+
+  const parsed = parseRssXml(xml, 'NOS Nieuws');
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].imageUrl, 'https://cdn.nos.nl/image/2026/11/29/ns-train.jpg');
+  assert.equal(parsed[1].imageUrl, undefined); // rejects non-HTTPS
+  assert.equal(parsed[2].imageUrl, 'https://media.nu.nl/m/abc123_wd640.jpg');
+
+  assert.equal(isLowSignalCandidate(parsed[0]), false);
+  assert.equal(isLowSignalCandidate(parsed[1]), true);
+  assert.equal(isLowSignalCandidate({ title: 'Steekpartij in winkelstraat, een verdachte aangehouden', description: 'Politie doet onderzoek.' }), true);
+
+  const localScore = candidateRelevanceScore({ title: 'Lokale sporthal in klein dorp krijgt nieuw dak', description: 'Opening volgende maand.' });
+  assert.ok(candidateRelevanceScore(parsed[0]) > localScore);
+  assert.ok(candidateRelevanceScore(parsed[2]) > localScore);
+
+  const sanitized = sanitizeNewsItems([{
+    candidateIndex: 0,
+    category: '交通出行',
+    level: 'A2+',
+    titleNl: 'Extra intercity tussen Delft en Schiphol',
+    titleZh: 'NS 加开代尔夫特直达史基浦城际列车',
+    bodyNl: 'De NS laat vanaf december extra treinen rijden tussen Delft en Schiphol tijdens de drukke spits.',
+    bodyZh: '荷兰铁路 NS 将从 12 月起在高峰期加开代尔夫特直达史基浦机场的列车。',
+    summaryZh: '新班次从 12 月起早晚高峰每小时增开两班，直达机场无需换乘。',
+    vocab: [
+      { nl: 'de spits', match: 'spits', zh: '高峰时段', note: '通勤高峰' },
+      { nl: 'de trein', match: 'treinen', zh: '火车', note: '复数 treinen' },
+    ],
+    question: {
+      promptNl: 'Tussen welke plaatsen rijden extra treinen?',
+      options: ['Delft en Schiphol', 'Groningen en Maastricht', 'Breda en Tilburg'],
+      answer: 0,
+      whyZh: '原文写明区间为 Delft en Schiphol。',
+    },
+  }], parsed, '2026-11-29');
+  assert.equal(sanitized.length, 1);
+  assert.equal(sanitized[0].imageUrl, 'https://cdn.nos.nl/image/2026/11/29/ns-train.jpg');
+});
+
 
 
 

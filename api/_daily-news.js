@@ -220,6 +220,34 @@ function extractTag(block, tag) {
   return match ? decodeXml(match[1]) : '';
 }
 
+function extractRssImageUrl(block) {
+  const candidates = [];
+  const patterns = [
+    /<enclosure\b[^>]*\burl=["']([^"']+)["'][^>]*>/gi,
+    /<media:content\b[^>]*\burl=["']([^"']+)["'][^>]*>/gi,
+    /<media:thumbnail\b[^>]*\burl=["']([^"']+)["'][^>]*>/gi,
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(block)) !== null) {
+      const tag = m[0];
+      const url = decodeXml(m[1]).trim();
+      if (!url) continue;
+      const isImgMime = /type=["']image\//i.test(tag);
+      const isImgExt = /\.(?:jpe?g|png|webp)(?:[?#]|$)/i.test(url);
+      const isKnownCdn = /^https:\/\/(?:cdn\.nos\.nl|media\.nu\.nl|images\.rijksoverheid\.nl)\//i.test(url);
+      if (isImgMime || isImgExt || isKnownCdn) candidates.push(url);
+    }
+  }
+  for (const rawUrl of candidates) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol === 'https:' && u.href.length <= 420) return u.href;
+    } catch {}
+  }
+  return '';
+}
+
 export function parseRssXml(xml, sourceName) {
   const items = [];
   const raw = String(xml || '');
@@ -235,13 +263,14 @@ export function parseRssXml(xml, sourceName) {
     const pubDate = extractTag(block, 'pubDate') || extractTag(block, 'published') || extractTag(block, 'updated');
     const publishedMs = pubDate ? Date.parse(pubDate) : NaN;
     const publishedAt = Number.isFinite(publishedMs) ? new Date(publishedMs).toISOString() : '';
+    const imageUrl = extractRssImageUrl(block);
     let safeLink = '';
     try {
       const u = new URL(link);
       if (u.protocol === 'https:') safeLink = u.href;
     } catch {}
     if (!title || !safeLink) continue;
-    items.push({ title, link: safeLink, description, pubDate, publishedMs, publishedAt, sourceName });
+    items.push({ title, link: safeLink, description, pubDate, publishedMs, publishedAt, sourceName, ...(imageUrl ? { imageUrl } : {}) });
   }
   return items;
 }
@@ -254,14 +283,31 @@ function isPoorChineseHeadline(titleZh) {
   return false;
 }
 
-function isLowSignalCandidate(item) {
+export function isLowSignalCandidate(item) {
   const title = String(item?.title || '').trim();
   const desc = String(item?.description || '').trim();
+  const combined = `${title} ${desc}`;
   if (!title) return true;
   if (/^(?:NOS\s+Journaal|Podcast\b|Kijk\s+terug|Liveblog\b|In\s+beeld\b|Video:|Foto's:)/i.test(title)) return true;
+  // Filter isolated local violent crime, fatal traffic accidents, and petty police blotter items
+  if (/\b(?:steekpartij|schietpartij|dodelijk(?:e)?\s+(?:ongeval|aanrijding)|zwaargewond\b.*\baanrijding|aanrijding\b.*\bzwaargewond|doorrijden\s+na\s+ongeval|overval\s+op\s+een|vechtpartij|dood\s+aangetroffen|celstraf\s+ge[eë]ist|huiselijk\s+geweld)\b/i.test(combined)) {
+    return true;
+  }
   // Skip terse bureaucratic index stubs lacking concrete story details
   if (title.length < 22 && desc.length < 30) return true;
   return false;
+}
+
+export function candidateRelevanceScore(item) {
+  const text = `${item?.title || ''} ${item?.description || ''}`;
+  let score = 0;
+  if (/\b(?:NS|trein|treinen|OVpay|OV-chipkaart|Schiphol|KLM|openbaar\s+vervoer|spoor|dienstregeling)\b/i.test(text)) score += 4;
+  if (/\b(?:huur|huurtoeslag|woning|woningmarkt|hypotheek|belasting|Belastingdienst|toeslag|zorgverzekering|eigen\s+risico|huisarts)\b/i.test(text)) score += 4;
+  if (/\b(?:inflatie|supermarkt|Albert\s+Heijn|Jumbo|boodschappen|energie|gasprijs|stroom|minimumloon|cao|salaris|pensioen|economie)\b/i.test(text)) score += 3;
+  if (/\b(?:KNMI|code\s+(?:geel|oranje|rood)|storm|universiteit|student|studenten|DUO|IND|verblijfsvergunning|onderwijs|AI|ASML|chip)\b/i.test(text)) score += 3;
+  if (/\b(?:kabinet|Tweede\s+Kamer|Nederland|Nederlanders|wet|regels|subsidie|gemeenten|DigiD)\b/i.test(text)) score += 2;
+  if (item?.imageUrl) score += 1;
+  return score;
 }
 
 export function sanitizeNewsItems(rawList, candidates, day) {
@@ -327,6 +373,7 @@ export function sanitizeNewsItems(rawList, candidates, day) {
       question,
       sourceName: cand.sourceName,
       sourceUrl: cand.link,
+      ...(cand.imageUrl ? { imageUrl: cand.imageUrl } : {}),
       ...(discussPromptZh ? { discussPromptZh } : {}),
       ...(cand.publishedAt ? { publishedAt: cand.publishedAt } : {}),
     });
@@ -362,6 +409,8 @@ function collectFreshCandidates(settled, { now, recentUrls, maxHours = 24 }) {
   for (const res of settled) {
     if (res.status !== 'fulfilled' || !Array.isArray(res.value)) continue;
     const sorted = [...res.value].sort((a, b) => {
+      const scoreDiff = candidateRelevanceScore(b) - candidateRelevanceScore(a);
+      if (scoreDiff !== 0) return scoreDiff;
       const ta = Number.isFinite(a.publishedMs) ? a.publishedMs : 0;
       const tb = Number.isFinite(b.publishedMs) ? b.publishedMs : 0;
       return tb - ta;
@@ -430,8 +479,8 @@ export async function generateDailyNews({ force = false, fetchFn = fetch, now = 
   }
 
   const targetCount = Math.min(DAILY_NEWS_COUNT, candidates.length);
-  const prompt = `你是一位面向在荷华人与留学生（已有荷兰语 A2/B1 基础）的资深中文新闻编辑兼荷兰语老师。当前荷兰日期为 ${day}。
-下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请优先挑选今天发生、**有具体事件或实用生活影响**的 ${targetCount} 条（贴近在荷生活、交通、住房、政策、经济、科技教育或社会热点；避开暴力凶案、纯球赛比分、明星八卦，也**主动跳过含义模糊、缺乏具体事实的简短官样通知**），用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
+  const prompt = `你是一位面向在荷华人与留学生（已有荷兰语 A2/B1 基础）的资深中文新闻主编兼荷兰语老师。当前荷兰日期为 ${day}。
+下面是从荷兰主流新闻源（NOS / NU.nl / Rijksoverheid）刚刚抓取的**近 24 小时最新新闻候选**（共 ${candidates.length} 条）。请挑选今天发生、**对在荷生活最具全国影响力或实用价值**的 ${targetCount} 条，用简洁自然的 A2+/B1 荷兰语原创改写成每日精读简报（严禁照抄原文句子），严格输出 JSON：
 
 【候选列表】
 ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + amsterdamTimeStamp(c.publishedMs) : ''}) ${c.title}\n摘要: ${String(c.description || '').slice(0, 220)}`).join('\n\n')}
@@ -444,10 +493,10 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
       "category": "交通出行（仅从交通出行、政策与生活、经济民生、荷兰社会、科技教育、实用生活中单选1个，禁止用竖线拼接）",
       "level": "A2+" | "B1",
       "titleNl": "完整清晰的荷语新闻标题（交代主语与动作，避免照搬含糊词组）",
-      "titleZh": "像中文主流媒体编辑写的完整新闻标题（12到24字，必须交代主体+发生了什么，一眼能看懂，严禁生硬直译名词碎片）",
+      "titleZh": "像中文主流媒体编辑写的完整新闻标题（12到22字，主谓清晰、一眼看懂，严禁生硬直译名词碎片）",
       "bodyNl": "3到4句原创简易荷语正文（约65-95词，句式自然清晰，适合A2+到B1精读）",
       "bodyZh": "与 bodyNl 逐句对应的自然中文译文（完整准确，方便一键翻转对照）",
-      "summaryZh": "1到2句流畅自然的中文摘要（说清发生了什么及对在荷生活的意义，无翻译腔）",
+      "summaryZh": "1句增量导语（24到46字）：严禁重复 titleZh 已经说过的事，严禁写『提醒大家关注变动』『值得关注』等空话，只补充原因、时间、数字或对在荷华人的实际影响",
       "vocab": [
         {
           "nl": "核心荷语词原形（名词带de/het）",
@@ -462,17 +511,17 @@ ${candidates.map((c, i) => `[${i}] (${c.sourceName}${c.publishedMs ? ' · ' + am
         "answer": 0,
         "whyZh": "1句中文答案解析"
       },
-      "discussPromptZh": "1句贴近在荷生活的轻松互动问题（28字以内，供评论区引导）"
+      "discussPromptZh": "1句贴近在荷生活的轻松互动问题（24字以内，如『你办过 NS Dal Voordeel 吗？』）"
     }
   ]
 }
 
 要求：
-1. items 数组输出 ${targetCount} 条，candidateIndex 不能重复且必须在 0..${candidates.length - 1}，优先选择最新发布且来源/主题多样的资讯，A2+ 与 B1 难度尽量均衡；
-2. 【中文标题红线】titleZh 必须主谓清晰、信息完整、符合中文阅读习惯，严禁逐字直译成令人摸不着头脑的名词碎片（例如 ❌「数字帮助，支持点」❌「新规，租房」❌「周末，铁路」）；必须结合摘要改写成一目了然的新闻标题（例如 ✅「荷兰多地设线下数字帮扶点，协助居民办理网上政务」✅「荷兰拟调整租房补贴门槛，更多中低收入租客受益」✅「NS 本周末多条城际线施工，出行需提前查换乘」）；
-3. 每条 vocab 输出 4–5 个正文中实际出现的高频/难词，且每个 match 必须是 bodyNl 中精确存在的连续字符；
-4. bodyZh 必须完整、忠实地翻译 bodyNl 每一句，供用户一键翻转阅读；
-5. question 必须严格有 3 个不同选项，answer 为 0/1/2。`;
+1. 【选材与头条排序红线】items[0] 必须是今天**对全荷华人影响最大、最具全国性或实用性**的新闻（如全国政策、房租补贴、NS/公交出行、物价通胀、医保税务、高校签证、全国天气或科技大事件）；主动淘汰单一小城局部事故、暴力凶案、单起车祸、纯球赛比分、明星八卦及空洞官样通知；
+2. 【分类精准红线】「交通出行」仅限铁路/公交/航班/高速路况/出行政策，单起交通事故不得归为「交通出行」；
+3. 【中文标题红线】titleZh 必须主谓清晰、信息完整，严禁逐字直译成名词碎片（如 ❌「数字帮助，支持点」❌「新规，租房」）；
+4. 【摘要增量红线】summaryZh 必须提供标题之外的新信息（原因/数字/时间/实用提示），绝不照抄 titleZh，也绝不加『提醒相关人员关注……变动』这类套话；
+5. items 数组输出 ${targetCount} 条，candidateIndex 不能重复且必须在 0..${candidates.length - 1}，主题与来源尽量多样，A2+ 与 B1 难度均衡；每条 vocab 输出 4–5 个正文中实际出现的高频/难词（match 必须精确出现在 bodyNl 中）；question 严格 3 个选项，answer 为 0/1/2。`;
 
   const callGemini = async (model, timeoutMs, extraConfig = {}) => {
     const resp = await fetchFn(

@@ -40,19 +40,30 @@ function categoryMeta(raw) {
   return { key: 'society', label: first.slice(0, 10) || '荷兰社会', icon: CAT_ICONS.society };
 }
 
+function shortSourceName(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^NOS\b/i.test(s)) return 'NOS';
+  if (/^NU\.nl/i.test(s)) return 'NU.nl';
+  if (/^Rijksoverheid/i.test(s)) return '荷兰政府';
+  if (/^NS\b/i.test(s)) return 'NS';
+  if (/^KNMI\b/i.test(s)) return 'KNMI';
+  if (/^OVpay\b/i.test(s)) return 'OVpay';
+  return s.split(/\s*[·|]\s*/)[0].slice(0, 14);
+}
+
+function firstDutchSentence(bodyNl) {
+  const s = String(bodyNl || '').trim();
+  if (!s) return '';
+  const m = s.match(/^[^.!?]+[.!?]/);
+  return (m ? m[0] : s).trim();
+}
+
 function dayLabel(dayStr, index) {
   const m = String(dayStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return dayStr;
   const base = `${Number(m[2])}月${Number(m[3])}日`;
   return index === 0 ? `${base} · 最新` : base;
-}
-
-function mastheadDate(dayStr) {
-  const m = String(dayStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return dayStr || '今日简报';
-  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
-  const wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dt.getUTCDay()] || '';
-  return `${Number(m[2])}月${Number(m[3])}日 ${wk}`;
 }
 
 function amsterdamDayOf(date) {
@@ -181,9 +192,15 @@ export function annotateDutchBody(bodyNl, vocab = [], itemId = '', showGloss = f
 
 export function mountDailyNews(root, storage, hooks = {}) {
   const ledger = openPrepLedger(storage);
+  const DAYS_KEY = 'hebao_news_days_v1';
+  const LANG_KEY = 'hebao_news_lang_v1';
+
   let editions = [];
   let selectedDay = '';
   let viewMode = 'feed'; // 'feed' | 'city' | 'vocab'
+  let langMode = 'zh'; // 'zh' (中文速览) | 'nl' (荷语先读)
+  try { if (storage?.getItem(LANG_KEY) === 'nl') langMode = 'nl'; } catch {}
+
   let cityCount = 0;
   let loading = false;
   let loadError = '';
@@ -193,10 +210,12 @@ export function mountDailyNews(root, storage, hooks = {}) {
   const flippedItems = new Set(); // itemIds currently flipped to Chinese
   const glossedItems = new Map(); // itemId -> boolean
   const inspectedWord = new Map(); // itemId -> vocabIndex
-  const openDrawers = new Map(); // itemId -> 'vocab' | 'quiz' | '' (mobile progressive disclosure)
-  const expandedItems = new Set(); // itemIds expanded into full interactive Dutch reader
-  const openComments = new Set(); // itemIds with inline comment thread open
-  const DAYS_KEY = 'hebao_news_days_v1';
+
+  // Immersive Reading Sheet state
+  let readerItemId = '';
+  let readerVocabOpen = false;
+  let readerCommentsOpen = false;
+
   let pulsePeekOpen = false;
   const pulseModal = createDailyPulseModal({
     storage,
@@ -209,6 +228,16 @@ export function mountDailyNews(root, storage, hooks = {}) {
       render();
     }
   });
+
+  // Mount dedicated Immersive Reading Sheet overlay on document.body
+  document.getElementById('newsReaderModal')?.remove();
+  const readerOverlay = document.createElement('div');
+  readerOverlay.id = 'newsReaderModal';
+  readerOverlay.className = 'overlay news-sheet-overlay';
+  readerOverlay.hidden = true;
+  readerOverlay.innerHTML = '<div class="modal news-sheet-modal" role="dialog" aria-modal="true" aria-labelledby="newsSheetTitle"></div>';
+  document.body.appendChild(readerOverlay);
+  const readerDialog = readerOverlay.querySelector('.news-sheet-modal');
 
   // News saved-vocab inline flashcard state
   let vocabFlash = false;
@@ -247,27 +276,29 @@ export function mountDailyNews(root, storage, hooks = {}) {
     } catch {}
   }
 
-  function syncSocialButtons(itemId) {
+  function syncSocialUI(itemId) {
     const eng = getCachedEngagement('news', itemId);
     const likes = Number(eng.reactions?.like || 0);
     const liked = eng.mine.has('like');
     const cCount = Number(eng.comments || 0);
-    root.querySelectorAll(`[data-news-like="${CSS.escape(itemId)}"]`).forEach(btn => {
-      btn.classList.toggle('active', liked);
-      btn.setAttribute('aria-pressed', String(liked));
-      if (btn.classList.contains('news-foot-btn')) {
-        btn.innerHTML = `${ICON_THUMB}<span>${likes > 0 ? `赞 ${likes}` : '赞'}</span>`;
-      } else {
-        btn.innerHTML = `${ICON_THUMB}${likes > 0 ? `<span>${likes}</span>` : ''}`;
+    // Sync inside open Reading Sheet
+    if (readerItemId === itemId && !readerOverlay.hidden) {
+      const likeBtn = readerDialog.querySelector(`[data-news-like="${CSS.escape(itemId)}"]`);
+      if (likeBtn) {
+        likeBtn.classList.toggle('active', liked);
+        likeBtn.setAttribute('aria-pressed', String(liked));
+        likeBtn.innerHTML = `${ICON_THUMB}<span>${likes > 0 ? `赞 ${likes}` : '赞'}</span>`;
       }
-    });
-    root.querySelectorAll(`[data-news-open-comments="${CSS.escape(itemId)}"], [data-news-toggle-comments="${CSS.escape(itemId)}"]`).forEach(btn => {
-      if (btn.classList.contains('news-foot-btn')) {
-        btn.innerHTML = `${ICON_CHAT}<span>${cCount > 0 ? `评论 ${cCount}` : '评论'}</span>`;
-      } else {
-        btn.innerHTML = `${ICON_CHAT}${cCount > 0 ? `<span>${cCount}</span>` : ''}`;
+      const cmtBtn = readerDialog.querySelector(`[data-reader-toggle-comments="${CSS.escape(itemId)}"]`);
+      if (cmtBtn) {
+        cmtBtn.innerHTML = `${ICON_CHAT}<span>${cCount > 0 ? `评论 ${cCount}` : '评论'}</span>`;
       }
-    });
+    }
+    // Re-sync compact feed stat badge if visible
+    const statWrap = root.querySelector(`[data-news-stat-wrap="${CSS.escape(itemId)}"]`);
+    if (statWrap) {
+      statWrap.innerHTML = `${likes > 0 ? `<span class="news-mini-stat">👍 ${likes}</span>` : ''}${cCount > 0 ? `<span class="news-mini-stat">💬 ${cCount}</span>` : ''}`;
+    }
   }
 
   async function loadEngagementForEdition() {
@@ -275,7 +306,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
     const ids = (edition?.items || []).map(it => it.id).filter(Boolean);
     if (!ids.length) return;
     await fetchEngagementBatch('news', ids);
-    for (const id of ids) syncSocialButtons(id);
+    for (const id of ids) syncSocialUI(id);
   }
 
   if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -290,7 +321,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
 
   function stopSpeech() {
     speakingKey = '';
-    window.speechSynthesis?.cancel();
+    try { window.speechSynthesis?.cancel(); } catch {}
   }
 
   function speakDutch(text, rate = 0.92, key = '') {
@@ -300,7 +331,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
     if (!voice) return false;
     if (key && speakingKey === key) {
       stopSpeech();
-      render();
+      renderAll();
       return true;
     }
     synth.cancel();
@@ -310,10 +341,10 @@ export function mountDailyNews(root, storage, hooks = {}) {
     u.rate = rate;
     speakingKey = key;
     ttsNotice = { id: '', text: '' };
-    u.onend = () => { if (speakingKey === key) { speakingKey = ''; render(); } };
-    u.onerror = () => { if (speakingKey === key) { speakingKey = ''; render(); } };
+    u.onend = () => { if (speakingKey === key) { speakingKey = ''; renderAll(); } };
+    u.onerror = () => { if (speakingKey === key) { speakingKey = ''; renderAll(); } };
     synth.speak(u);
-    if (key) render();
+    if (key) renderAll();
     return true;
   }
 
@@ -344,12 +375,396 @@ export function mountDailyNews(root, storage, hooks = {}) {
 
   function setMode(next) {
     const target = ['feed', 'city', 'vocab'].includes(next) ? next : 'feed';
-    if (target !== 'feed') stopSpeech();
+    if (target !== 'feed') { stopSpeech(); closeReader(); }
     if (target !== 'vocab') vocabFlash = false;
     viewMode = target;
     render();
     hooks.onModeChange?.(viewMode);
   }
+
+  function openReader(itemId, { vocabIdx = -1, openComments = false } = {}) {
+    const edition = currentEdition();
+    if (!edition?.items?.some(it => it.id === itemId)) return;
+    stopSpeech();
+    stopPulseAudio();
+    readerItemId = itemId;
+    readerVocabOpen = false;
+    readerCommentsOpen = Boolean(openComments);
+    if (vocabIdx >= 0) {
+      flippedItems.delete(itemId);
+      inspectedWord.set(itemId, vocabIdx);
+    }
+    readerDialog.style.transform = '';
+    readerDialog.style.transition = '';
+    readerOverlay.hidden = false;
+    renderReader();
+    const scrollBody = readerDialog.querySelector('.news-sheet-body');
+    if (scrollBody) scrollBody.scrollTop = 0;
+    if (openComments) {
+      requestAnimationFrame(() => {
+        readerDialog.querySelector('#newsSheetCommentsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+  }
+
+  function closeReader() {
+    if (readerOverlay.hidden) return;
+    stopSpeech();
+    readerItemId = '';
+    readerDialog.style.transform = '';
+    readerDialog.style.transition = '';
+    readerOverlay.hidden = true;
+    render();
+  }
+
+  function renderAll() {
+    render();
+    if (!readerOverlay.hidden && readerItemId) renderReader();
+  }
+
+  function renderReader() {
+    const edition = currentEdition();
+    const items = edition?.items || [];
+    const idx = items.findIndex(it => it.id === readerItemId);
+    if (idx < 0) { closeReader(); return; }
+
+    const item = items[idx];
+    const data = ledger.read();
+    const savedSet = new Set((data.newsWords || []).map(w => w.nl.toLowerCase()));
+    const readSet = new Set(data.newsRead || []);
+    const isRead = readSet.has(item.id);
+    const cat = categoryMeta(item.category);
+    const answered = quizAnswers.get(item.id);
+    const isFlipped = flippedItems.has(item.id);
+    const showGloss = isGlossed(item.id);
+    const activeIdx = inspectedWord.has(item.id) ? inspectedWord.get(item.id) : -1;
+    const activeVocab = activeIdx >= 0 ? (item.vocab || [])[activeIdx] : null;
+    const slowKey = `${item.id}:slow`;
+    const normKey = `${item.id}:norm`;
+    const vocabList = item.vocab || [];
+    const eng = getCachedEngagement('news', item.id);
+    const likeCount = Number(eng.reactions?.like || 0);
+    const liked = eng.mine.has('like');
+    const commentCount = Number(eng.comments || 0);
+    const freshStamp = formatFreshTime(item.publishedAt);
+    const srcShort = shortSourceName(item.sourceName);
+    const numLabel = `${String(idx + 1).padStart(2, '0')}/${String(items.length).padStart(2, '0')}`;
+    const prevItem = idx > 0 ? items[idx - 1] : null;
+    const nextItem = idx < items.length - 1 ? items[idx + 1] : null;
+
+    const popHtml = activeVocab && !isFlipped ? (() => {
+      const saved = savedSet.has(activeVocab.nl.toLowerCase());
+      return `<div class="news-word-pop" role="region" aria-label="词汇注释">
+        <div class="news-word-pop-copy">
+          <strong lang="nl">${esc(activeVocab.nl)}</strong>
+          <span>${esc(activeVocab.zh)}</span>
+          ${activeVocab.note ? `<small>${esc(activeVocab.note)}</small>` : ''}
+        </div>
+        <div class="news-vocab-btns">
+          <button type="button" class="word-icon-btn" data-news-speak="${esc(activeVocab.nl)}" data-news-rate="0.9" data-news-notice-id="${esc(item.id)}" title="朗读" aria-label="朗读 ${esc(activeVocab.nl)}">${ICON_SPEAK}</button>
+          <button type="button" class="word-icon-btn ${saved ? 'saved' : ''}" data-news-word="${esc(activeVocab.nl)}" data-news-zh="${esc(activeVocab.zh)}" data-news-note="${esc(activeVocab.note || '')}" aria-pressed="${saved}" title="${saved ? '移出生词本' : '加入生词本'}" aria-label="${saved ? '移出生词本' : '加入生词本'} ${esc(activeVocab.nl)}">${saved ? '★' : '☆'}</button>
+          <button type="button" class="word-icon-btn" data-news-pop-close="${esc(item.id)}" title="关闭" aria-label="关闭词汇提示">✕</button>
+        </div>
+      </div>`;
+    })() : '';
+
+    const vocabHtml = vocabList.map(v => {
+      const saved = savedSet.has(v.nl.toLowerCase());
+      return `<div class="news-vocab-chip">
+        <div class="news-vocab-main"><strong lang="nl">${esc(v.nl)}</strong><span>${esc(v.zh)}</span>${v.note ? `<small>${esc(v.note)}</small>` : ''}</div>
+        <div class="news-vocab-btns">
+          <button type="button" class="word-icon-btn" data-news-speak="${esc(v.nl)}" data-news-rate="0.9" data-news-notice-id="${esc(item.id)}" title="朗读词汇" aria-label="朗读 ${esc(v.nl)}">${ICON_SPEAK}</button>
+          <button type="button" class="word-icon-btn ${saved ? 'saved' : ''}" data-news-word="${esc(v.nl)}" data-news-zh="${esc(v.zh)}" data-news-note="${esc(v.note || '')}" aria-pressed="${saved}" title="${saved ? '移出生词本' : '加入新闻生词本'}" aria-label="${saved ? '移出生词本' : '加入新闻生词本'} ${esc(v.nl)}">${saved ? '★' : '☆'}</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    const q = item.question;
+    const letters = ['A', 'B', 'C', 'D'];
+    const qStatText = answered
+      ? formatQuizStatHint(getCachedQuizStat('news_quiz', item.id), { userChoice: answered.choice, userCorrect: answered.correct, noun: '荷友' })
+      : '';
+    const quizHtml = q ? `<section class="news-sheet-quiz">
+      <p class="news-quiz-q"><span class="pill">1 题快测</span> <span lang="nl">${esc(q.promptNl)}</span></p>
+      <div class="news-quiz-opts">${q.options.map((opt, oi) => {
+        const picked = answered?.choice === oi;
+        const isRight = answered && oi === q.answer;
+        const isWrong = answered && picked && oi !== q.answer;
+        return `<button type="button" class="news-opt-btn ${isRight ? 'correct' : isWrong ? 'wrong' : ''}" data-news-quiz="${esc(item.id)}" data-news-opt="${oi}" ${answered ? 'disabled' : ''} lang="nl"><b class="opt-letter" aria-hidden="true">${letters[oi] || oi + 1}</b><span>${esc(opt)}</span></button>`;
+      }).join('')}</div>
+      ${answered ? `<p class="news-quiz-fb ${answered.correct ? 'ok' : 'miss'}"><strong>${answered.correct ? '✓ 理解准确' : '✗ 再看关键句'}</strong> · ${esc(q.whyZh)}${qStatText ? `<span class="news-quiz-stat"> · ${esc(qStatText)}</span>` : ''}</p>` : ''}
+    </section>` : '';
+
+    const readerBody = isFlipped
+      ? `<p class="news-body-zh">${esc(item.bodyZh || item.summaryZh)}</p>`
+      : `<p class="news-body-nl" lang="nl">${annotateDutchBody(item.bodyNl, vocabList, item.id, showGloss, activeIdx)}</p>`;
+
+    const coverHtml = item.imageUrl
+      ? `<div class="news-sheet-cover"><img src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()" /></div>`
+      : '';
+
+    readerDialog.innerHTML = `
+      <div class="news-sheet-head">
+        <div class="news-sheet-meta">
+          <span class="news-sheet-idx">${numLabel}</span>
+          <span class="news-cat-dot tone-${cat.key}" aria-hidden="true"></span>
+          <span class="news-cat-txt">${esc(cat.label)}</span>
+          <span class="news-meta-sep" aria-hidden="true">·</span>
+          <span class="news-lvl-txt">${esc(item.level || 'A2+')}</span>
+          ${item.sourceUrl ? `<a class="news-sheet-src" href="${esc(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(srcShort || '原文')} ↗</a>` : ''}
+        </div>
+        <button type="button" class="modal-x" data-reader-close aria-label="关闭精读">✕</button>
+      </div>
+      <div class="news-sheet-body">
+        ${coverHtml}
+        <h2 id="newsSheetTitle" class="news-sheet-nl" lang="nl">${esc(item.titleNl)}</h2>
+        <div class="news-sheet-sub">
+          <p class="news-sheet-zh">${esc(item.titleZh)}</p>
+          ${freshStamp ? `<span class="news-sheet-time">${esc(freshStamp)}</span>` : ''}
+        </div>
+        <div class="news-reader ${isFlipped ? 'is-flipped' : ''} ${showGloss && !isFlipped ? 'is-glossed' : ''}">
+          <div class="news-reader-bar">
+            <span class="news-reader-hint">${isFlipped ? '中文译文对照' : '点蓝色划线词查释义'}</span>
+            <div class="news-reader-tools" role="group" aria-label="阅读辅助开关">
+              <button type="button" class="reader-pill ${showGloss && !isFlipped ? 'active' : ''}" data-news-gloss="${esc(item.id)}" aria-pressed="${showGloss && !isFlipped}" ${isFlipped ? 'disabled' : ''}>词注</button>
+              <button type="button" class="reader-pill ${isFlipped ? 'active' : ''}" data-news-flip="${esc(item.id)}" aria-pressed="${isFlipped}">${isFlipped ? '原文' : '译文'}</button>
+            </div>
+          </div>
+          <div class="news-reader-face">${readerBody}</div>
+        </div>
+        ${popHtml}
+        <div class="news-sheet-audio">
+          <button type="button" class="soft-btn news-tts-btn ${speakingKey === slowKey ? 'is-playing' : ''}" data-news-speak="${esc(item.bodyNl)}" data-news-rate="0.82" data-news-speak-key="${esc(slowKey)}" data-news-notice-id="${esc(item.id)}">${speakingKey === slowKey ? `${ICON_STOP} 停止` : `${ICON_SPEAK} 慢速朗读`}</button>
+          <button type="button" class="outline-btn news-tts-btn ${speakingKey === normKey ? 'is-playing' : ''}" data-news-speak="${esc(item.bodyNl)}" data-news-rate="0.98" data-news-speak-key="${esc(normKey)}" data-news-notice-id="${esc(item.id)}">${speakingKey === normKey ? `${ICON_STOP} 停止` : `${ICON_SPEAK} 原速`}</button>
+        </div>
+        ${ttsNotice.id === item.id && ttsNotice.text ? `<p class="news-tts-msg" role="status">${esc(ttsNotice.text)}</p>` : ''}
+        ${quizHtml}
+        ${vocabList.length ? `<details class="news-sheet-vocab" ${readerVocabOpen ? 'open' : ''}>
+          <summary data-reader-vocab-toggle>核心词汇 · ${vocabList.length} 个（点 ☆ 存入生词本）</summary>
+          <div class="news-vocab-grid">${vocabHtml}</div>
+        </details>` : ''}
+        <div class="news-sheet-social">
+          <button type="button" class="news-foot-btn ${liked ? 'active' : ''}" data-news-like="${esc(item.id)}" aria-pressed="${liked}">${ICON_THUMB}<span>${likeCount > 0 ? `赞 ${likeCount}` : '赞'}</span></button>
+          <button type="button" class="news-foot-btn ${readerCommentsOpen ? 'active' : ''}" data-reader-toggle-comments="${esc(item.id)}" aria-expanded="${readerCommentsOpen}">${ICON_CHAT}<span>${commentCount > 0 ? `评论 ${commentCount}` : '评论'}</span></button>
+        </div>
+        ${readerCommentsOpen ? '<div id="newsSheetCommentsSlot" class="news-comments-slot"></div>' : ''}
+      </div>
+      <div class="news-sheet-foot">
+        <button type="button" class="outline-btn news-nav-btn" ${prevItem ? `data-reader-jump="${esc(prevItem.id)}"` : 'disabled'}>← 上一篇</button>
+        <button type="button" class="news-read-mark-btn ${isRead ? 'is-done' : ''}" data-reader-mark-read="${esc(item.id)}">${isRead ? '✓ 已读' : '标为已读'}</button>
+        ${nextItem
+          ? `<button type="button" class="primary-btn news-nav-btn" data-reader-jump="${esc(nextItem.id)}">下一篇 (${String(idx + 2).padStart(2, '0')}) →</button>`
+          : `<button type="button" class="primary-btn news-nav-btn" data-reader-finish="${esc(item.id)}">完成精读 ✓</button>`}
+      </div>
+    `;
+
+    if (readerCommentsOpen) {
+      const slot = readerDialog.querySelector('#newsSheetCommentsSlot');
+      if (slot) {
+        mountCommentThread(slot, {
+          targetType: 'news',
+          targetId: item.id,
+          engagementType: 'news',
+          targetLabel: item.titleZh,
+          promptText: item.discussPromptZh || '',
+          emptyText: '还没有评论，聊聊你的看法或学到的词吧',
+          placeholder: '写一句看法或在荷体验…',
+          submitLabel: '发送',
+          variant: 'compact',
+          requireAuth: hooks.requireAuth,
+          onReport: hooks.onReport,
+          toast: hooks.toast,
+          onCountChange: () => syncSocialUI(item.id),
+        });
+      }
+    }
+  }
+
+  // Real mobile swipe-down-to-close on Immersive Reading Sheet
+  let dragStartY = 0;
+  let dragDeltaY = 0;
+  let dragging = false;
+  readerDialog.addEventListener('touchstart', e => {
+    const body = readerDialog.querySelector('.news-sheet-body');
+    if (e.touches.length !== 1 || (body && body.scrollTop > 0)) return;
+    dragStartY = e.touches[0].clientY;
+    dragDeltaY = 0;
+    dragging = true;
+    readerDialog.style.transition = 'none';
+  }, { passive: true });
+  readerDialog.addEventListener('touchmove', e => {
+    if (!dragging) return;
+    const body = readerDialog.querySelector('.news-sheet-body');
+    const dy = e.touches[0].clientY - dragStartY;
+    if (dy > 0 && (!body || body.scrollTop <= 0)) {
+      dragDeltaY = dy;
+      readerDialog.style.transform = `translateY(${Math.min(dy * 0.72, 240)}px)`;
+    } else if (dy < -8) {
+      dragging = false;
+      readerDialog.style.transform = '';
+      readerDialog.style.transition = '';
+    }
+  }, { passive: true });
+  readerDialog.addEventListener('touchend', () => {
+    if (!dragging) return;
+    dragging = false;
+    readerDialog.style.transition = 'transform .2s ease';
+    if (dragDeltaY > 72) closeReader();
+    else readerDialog.style.transform = '';
+    dragDeltaY = 0;
+  }, { passive: true });
+
+  readerOverlay.addEventListener('click', e => {
+    if (e.target === readerOverlay || e.target.closest('[data-reader-close]')) {
+      closeReader();
+      return;
+    }
+    const jumpBtn = e.target.closest('[data-reader-jump]');
+    if (jumpBtn) {
+      openReader(jumpBtn.dataset.readerJump);
+      return;
+    }
+    const finishBtn = e.target.closest('[data-reader-finish]');
+    if (finishBtn) {
+      const id = finishBtn.dataset.readerFinish;
+      ledger.markNewsRead(id);
+      recordReadToday();
+      hooks.onChange?.();
+      hooks.onNewsRead?.();
+      hooks.toast?.('今日荷语精读已打卡！');
+      closeReader();
+      return;
+    }
+    const markBtn = e.target.closest('[data-reader-mark-read]');
+    if (markBtn) {
+      const id = markBtn.dataset.readerMarkRead;
+      ledger.markNewsRead(id);
+      recordReadToday();
+      hooks.onChange?.();
+      hooks.onNewsRead?.();
+      renderAll();
+      hooks.toast?.('已标为已读');
+      return;
+    }
+    if (e.target.closest('[data-reader-vocab-toggle]')) {
+      readerVocabOpen = !readerVocabOpen;
+      return;
+    }
+    const toggleCmt = e.target.closest('[data-reader-toggle-comments]');
+    if (toggleCmt) {
+      readerCommentsOpen = !readerCommentsOpen;
+      renderReader();
+      if (readerCommentsOpen) {
+        readerDialog.querySelector('#newsSheetCommentsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      return;
+    }
+    const likeBtn = e.target.closest('[data-news-like]');
+    if (likeBtn) {
+      const id = likeBtn.dataset.newsLike;
+      const prev = getCachedEngagement('news', id);
+      const willLike = !prev.mine.has('like');
+      toggleReaction('news', id, 'like').then(() => syncSocialUI(id)).catch(err => {
+        syncSocialUI(id);
+        hooks.toast?.(err.message || '操作失败');
+      });
+      syncSocialUI(id);
+      if (willLike) hooks.toast?.('已赞');
+      return;
+    }
+    const flipBtn = e.target.closest('[data-news-flip]');
+    if (flipBtn) {
+      const id = flipBtn.dataset.newsFlip;
+      if (flippedItems.has(id)) flippedItems.delete(id);
+      else { flippedItems.add(id); inspectedWord.delete(id); }
+      renderReader();
+      return;
+    }
+    const glossBtn = e.target.closest('[data-news-gloss]');
+    if (glossBtn && !glossBtn.disabled) {
+      const id = glossBtn.dataset.newsGloss;
+      const next = !isGlossed(id);
+      glossedItems.set(id, next);
+      defaultGloss = next;
+      try { storage?.setItem('hebao_news_gloss', next ? '1' : '0'); } catch {}
+      renderReader();
+      return;
+    }
+    const inspectBtn = e.target.closest('[data-news-inspect]');
+    if (inspectBtn) {
+      const id = inspectBtn.dataset.newsInspect;
+      const idx = Number(inspectBtn.dataset.vocabIdx);
+      if (inspectedWord.get(id) === idx) inspectedWord.delete(id);
+      else inspectedWord.set(id, idx);
+      renderReader();
+      return;
+    }
+    const closePop = e.target.closest('[data-news-pop-close]');
+    if (closePop) {
+      inspectedWord.delete(closePop.dataset.newsPopClose);
+      renderReader();
+      return;
+    }
+    const speakBtn = e.target.closest('[data-news-speak]');
+    if (speakBtn) {
+      const noticeId = speakBtn.dataset.newsNoticeId || '';
+      const ok = speakDutch(speakBtn.dataset.newsSpeak, Number(speakBtn.dataset.newsRate) || 0.92, speakBtn.dataset.newsSpeakKey || '');
+      if (!ok) {
+        ttsNotice = { id: noticeId, text: '当前设备未检测到荷兰语语音包，可使用「词注」或「译文」精读。' };
+        renderReader();
+      }
+      return;
+    }
+    const wordBtn = e.target.closest('[data-news-word]');
+    if (wordBtn) {
+      const saved = ledger.toggleNewsWord({
+        nl: wordBtn.dataset.newsWord,
+        zh: wordBtn.dataset.newsZh,
+        note: wordBtn.dataset.newsNote,
+      });
+      hooks.onChange?.();
+      hooks.toast?.(saved ? '已存入生词本' : '已移出生词本');
+      renderAll();
+      return;
+    }
+    const optBtn = e.target.closest('[data-news-quiz]');
+    if (optBtn && !optBtn.disabled) {
+      const itemId = optBtn.dataset.newsQuiz;
+      const choice = Number(optBtn.dataset.newsOpt);
+      const edition = currentEdition();
+      const item = edition?.items?.find(it => it.id === itemId);
+      if (!item?.question) return;
+      const correct = choice === item.question.answer;
+      quizAnswers.set(itemId, { choice, correct });
+      ledger.markNewsRead(itemId);
+      recordReadToday();
+      hooks.onChange?.();
+      hooks.onNewsRead?.();
+      renderAll();
+      recordQuizStat('news_quiz', itemId, correct, choice).then(stat => {
+        const hint = formatQuizStatHint(stat, { userChoice: choice, userCorrect: correct, noun: '荷友' });
+        if (!hint) return;
+        const fb = readerDialog.querySelector('.news-quiz-fb');
+        if (fb && !fb.querySelector('.news-quiz-stat')) {
+          const span = document.createElement('span');
+          span.className = 'news-quiz-stat';
+          span.textContent = ` · ${hint}`;
+          fb.appendChild(span);
+        }
+      });
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (readerOverlay.hidden) return;
+    if (e.key === 'Escape') { closeReader(); return; }
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const edition = currentEdition();
+    const items = edition?.items || [];
+    const idx = items.findIndex(it => it.id === readerItemId);
+    if (e.key === 'ArrowRight' && idx >= 0 && idx < items.length - 1) openReader(items[idx + 1].id);
+    else if (e.key === 'ArrowLeft' && idx > 0) openReader(items[idx - 1].id);
+  });
 
   function startVocabFlash(words, shuffle = false) {
     vocabDeck = [...words];
@@ -441,206 +856,120 @@ export function mountDailyNews(root, storage, hooks = {}) {
       return `<div class="empty-state"><h3>今日简报准备中</h3><p>每日荷兰时间早 7:00 更新。</p></div>`;
     }
 
-    const savedSet = new Set((data.newsWords || []).map(w => w.nl.toLowerCase()));
     const readSet = new Set(data.newsRead || []);
-    const dayStrip = editions.length > 1
+    const readInEdition = edition.items.filter(it => readSet.has(it.id)).length;
+    const isNlFirst = langMode === 'nl';
+
+    const leftToolbar = editions.length > 1
       ? `<div class="news-day-strip" role="group" aria-label="切换往期简报">${editions.map((ed, idx) =>
           `<button type="button" class="news-day-pill ${ed.day === edition.day ? 'active' : ''}" data-news-day="${esc(ed.day)}" aria-pressed="${ed.day === edition.day}">${esc(dayLabel(ed.day, idx))}</button>`
         ).join('')}</div>`
-      : '';
+      : `<span class="news-progress-label">${readInEdition > 0 ? `今日已读 ${readInEdition}/${edition.items.length}` : `今日精选 ${edition.items.length} 条`}</span>`;
+
+    const feedToolbar = `<div class="news-feed-toolbar">
+      ${leftToolbar}
+      <div class="news-lang-switch" role="group" aria-label="卡片标题语言模式">
+        <button type="button" class="${!isNlFirst ? 'active' : ''}" data-news-lang="zh" aria-pressed="${!isNlFirst}">中</button>
+        <button type="button" class="${isNlFirst ? 'active' : ''}" data-news-lang="nl" aria-pressed="${isNlFirst}">NL</button>
+      </div>
+    </div>`;
 
     const cards = edition.items.map((item, idx) => {
       const cat = categoryMeta(item.category);
       const isLead = idx === 0;
-      const isExpanded = expandedItems.has(item.id);
       const isRead = readSet.has(item.id);
-      const answered = quizAnswers.get(item.id);
-      const isFlipped = flippedItems.has(item.id);
-      const showGloss = isGlossed(item.id);
-      const activeIdx = inspectedWord.has(item.id) ? inspectedWord.get(item.id) : -1;
-      const activeVocab = activeIdx >= 0 ? (item.vocab || [])[activeIdx] : null;
-      const slowKey = `${item.id}:slow`;
-      const normKey = `${item.id}:norm`;
       const freshStamp = formatFreshTime(item.publishedAt);
-      const drawer = openDrawers.get(item.id) || (answered ? 'quiz' : '');
+      const srcShort = shortSourceName(item.sourceName);
+      const timeSource = [freshStamp, srcShort].filter(Boolean).join(' · ');
       const vocabList = item.vocab || [];
       const vocabCountItem = vocabList.length;
-      const numLabel = String(idx + 1).padStart(2, '0');
-      const teaser = item.summaryZh || item.bodyZh || '';
+      const teaserZh = item.summaryZh || item.bodyZh || '';
+      const teaserNl = firstDutchSentence(item.bodyNl);
       const eng = getCachedEngagement('news', item.id);
       const likeCount = Number(eng.reactions?.like || 0);
-      const liked = eng.mine.has('like');
       const commentCount = Number(eng.comments || 0);
-      const commentsOpen = openComments.has(item.id);
+      const statBadges = `<span class="news-mini-stats" data-news-stat-wrap="${esc(item.id)}">${likeCount > 0 ? `<span class="news-mini-stat">👍 ${likeCount}</span>` : ''}${commentCount > 0 ? `<span class="news-mini-stat">💬 ${commentCount}</span>` : ''}</span>`;
+      const kw0 = vocabList[0];
 
-      const catBadge = `<span class="news-cat-badge tone-${cat.key}">${cat.icon}<span>${esc(cat.label)}</span></span>`;
-      const sourceText = `${freshStamp ? `${freshStamp} · ` : ''}${item.sourceName || '原文'}`;
-      const sourceLinkHtml = item.sourceUrl
-        ? `<a class="news-source-pill" href="${esc(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(sourceText)} ↗</a>`
-        : `<span class="news-fresh-meta">${esc(freshStamp || `#${numLabel}`)}</span>`;
+      if (isLead) {
+        const leadCover = item.imageUrl
+          ? `<div class="news-lead-cover">
+              <img src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()" />
+              ${srcShort ? `<span class="news-cover-credit">${esc(srcShort)}</span>` : ''}
+            </div>`
+          : '';
+        const leadKw = !isNlFirst && kw0
+          ? `<button type="button" class="news-kw-chip" data-news-open-word="${esc(item.id)}" data-vocab-idx="0" title="点开精读并查看该词用法">
+              <i class="kw-badge">词</i><b lang="nl">${esc(kw0.nl)}</b><span>${esc(shortGlossZh(kw0.zh))}</span>
+            </button>`
+          : `<span class="news-study-count">${vocabCountItem} 词 · 1 题</span>`;
+        const discussBar = item.discussPromptZh
+          ? `<button type="button" class="news-discuss-hook" data-news-open-comments="${esc(item.id)}">${ICON_CHAT}<span>${esc(item.discussPromptZh)}</span><em>去聊聊 →</em></button>`
+          : '';
 
-      const compactSocial = `<div class="news-social-group">
-        <button type="button" class="news-act-btn ${liked ? 'active' : ''}" data-news-like="${esc(item.id)}" aria-pressed="${liked}" aria-label="点赞这篇资讯" title="赞">${ICON_THUMB}${likeCount > 0 ? `<span>${likeCount}</span>` : ''}</button>
-        <button type="button" class="news-act-btn" data-news-open-comments="${esc(item.id)}" aria-label="查看或发表评论" title="评论">${ICON_CHAT}${commentCount > 0 ? `<span>${commentCount}</span>` : ''}</button>
-      </div>`;
-
-      if (!isExpanded) {
-        const previewChips = vocabList.slice(0, 3).map((v, vi) =>
-          `<button type="button" class="news-preview-word" data-news-expand-word="${esc(item.id)}" data-vocab-idx="${vi}" lang="nl">${esc(v.nl)}</button>`
-        ).join('');
-
-        if (isLead) {
-          return `<article class="news-card is-lead tone-${cat.key} ${isRead ? 'is-read' : ''}" data-news-card-toggle="${esc(item.id)}" tabindex="0" role="region" aria-label="${esc(item.titleZh)}">
-            <div class="news-lead-grid">
-              <div class="news-lead-body">
-                <div class="news-card-head">
-                  <div class="news-tags">
-                    <span class="news-lead-tag">头条 ${numLabel}</span>
-                    ${catBadge}
-                    <span class="pill gray">${esc(item.level || 'A2+')}</span>
-                    ${isRead ? '<span class="pill news-read-pill">✓ 已读</span>' : ''}
-                  </div>
-                  ${sourceLinkHtml}
-                </div>
-                <h3 class="news-headline-zh">${esc(item.titleZh)}</h3>
-                <p class="news-headline-nl" lang="nl">${esc(item.titleNl)}</p>
-                ${teaser ? `<p class="news-teaser">${esc(teaser)}</p>` : ''}
-                ${previewChips ? `<div class="news-preview-words" aria-label="核心词汇预览">${previewChips}</div>` : ''}
-                <div class="news-card-cta-row">
-                  <button type="button" class="news-open-btn primary" data-news-expand="${esc(item.id)}">开始荷语精读 →</button>
-                  <button type="button" class="soft-btn news-tts-btn ${speakingKey === slowKey ? 'is-playing' : ''}" data-news-speak="${esc(item.bodyNl)}" data-news-rate="0.82" data-news-speak-key="${esc(slowKey)}" data-news-notice-id="${esc(item.id)}">${speakingKey === slowKey ? `${ICON_STOP} 停止` : `${ICON_SPEAK} 听荷语`}</button>
-                  ${compactSocial}
-                </div>
-                ${ttsNotice.id === item.id && ttsNotice.text ? `<p class="news-tts-msg" role="status">${esc(ttsNotice.text)}</p>` : ''}
+        return `<article class="news-card is-lead ${item.imageUrl ? 'has-cover' : ''} tone-${cat.key} ${isRead ? 'is-read' : ''}" data-news-open="${esc(item.id)}" tabindex="0" role="button" aria-label="精读：${esc(item.titleZh)}">
+          ${leadCover}
+          <div class="news-lead-content">
+            <div class="news-meta-line">
+              <div class="news-meta-left">
+                <span class="news-lead-pill">头条</span>
+                <span class="news-cat-dot tone-${cat.key}" aria-hidden="true"></span>
+                <span class="news-cat-txt">${esc(cat.label)}</span>
+                <span class="news-meta-sep" aria-hidden="true">·</span>
+                <span class="news-lvl-txt">${esc(item.level || 'A2+')}</span>
+                ${isRead ? '<span class="news-read-tag">✓ 已读</span>' : ''}
               </div>
-              <div class="news-lead-visual tone-${cat.key}" aria-hidden="true">
-                <div class="news-visual-emblem">${cat.icon}</div>
-                <span class="news-visual-num">${numLabel}</span>
-                <div class="news-visual-meta">
-                  <strong>${esc(cat.label)}</strong>
-                  <span>${esc(item.level || 'A2+')} · 约 1 分钟精读</span>
-                </div>
+              <span class="news-time-txt">${esc(timeSource)}</span>
+            </div>
+            ${isNlFirst
+              ? `<h3 class="news-headline-lead is-nl" lang="nl">${esc(item.titleNl)}</h3>
+                 ${teaserNl ? `<p class="news-teaser is-nl" lang="nl">${esc(teaserNl)}</p>` : ''}`
+              : `<h3 class="news-headline-lead">${esc(item.titleZh)}</h3>
+                 ${teaserZh ? `<p class="news-teaser">${esc(teaserZh)}</p>` : ''}`}
+            <div class="news-lead-foot">
+              ${leadKw}
+              <div class="news-foot-right">
+                ${statBadges}
+                <span class="news-read-cta">精读 →</span>
               </div>
             </div>
-          </article>`;
-        }
-
-        return `<article class="news-card is-brief tone-${cat.key} ${isRead ? 'is-read' : ''}" data-news-card-toggle="${esc(item.id)}" tabindex="0" role="region" aria-label="${esc(item.titleZh)}">
-          <div class="news-card-head">
-            <div class="news-tags">
-              <span class="news-brief-num">${numLabel}</span>
-              ${catBadge}
-              <span class="pill gray">${esc(item.level || 'A2+')}</span>
-              ${isRead ? '<span class="pill news-read-pill">✓</span>' : ''}
-            </div>
-            <span class="news-brief-source">${esc(freshStamp || item.sourceName || '')}</span>
-          </div>
-          <h3 class="news-headline-zh">${esc(item.titleZh)}</h3>
-          <p class="news-headline-nl" lang="nl">${esc(item.titleNl)}</p>
-          ${teaser ? `<p class="news-brief-teaser">${esc(teaser)}</p>` : ''}
-          <div class="news-brief-foot">
-            ${compactSocial}
-            <button type="button" class="news-open-link" data-news-expand="${esc(item.id)}">展开精读 ${ICON_CHEVRON}</button>
+            ${discussBar}
           </div>
         </article>`;
       }
 
-      const popHtml = activeVocab && !isFlipped ? (() => {
-        const saved = savedSet.has(activeVocab.nl.toLowerCase());
-        return `<div class="news-word-pop" role="region" aria-label="词汇注释">
-          <div class="news-word-pop-copy">
-            <strong lang="nl">${esc(activeVocab.nl)}</strong>
-            <span>${esc(activeVocab.zh)}</span>
-            ${activeVocab.note ? `<small>${esc(activeVocab.note)}</small>` : ''}
-          </div>
-          <div class="news-vocab-btns">
-            <button type="button" class="word-icon-btn" data-news-speak="${esc(activeVocab.nl)}" data-news-rate="0.9" data-news-notice-id="${esc(item.id)}" title="朗读" aria-label="朗读 ${esc(activeVocab.nl)}">${ICON_SPEAK}</button>
-            <button type="button" class="word-icon-btn ${saved ? 'saved' : ''}" data-news-word="${esc(activeVocab.nl)}" data-news-zh="${esc(activeVocab.zh)}" data-news-note="${esc(activeVocab.note || '')}" aria-pressed="${saved}" title="${saved ? '移出生词本' : '加入生词本'}" aria-label="${saved ? '移出生词本' : '加入生词本'} ${esc(activeVocab.nl)}">${saved ? '★' : '☆'}</button>
-            <button type="button" class="word-icon-btn" data-news-pop-close="${esc(item.id)}" title="关闭" aria-label="关闭词汇提示">✕</button>
-          </div>
-        </div>`;
-      })() : '';
-
-      const vocabHtml = vocabList.map(v => {
-        const saved = savedSet.has(v.nl.toLowerCase());
-        return `<div class="news-vocab-chip">
-          <div class="news-vocab-main"><strong lang="nl">${esc(v.nl)}</strong><span>${esc(v.zh)}</span>${v.note ? `<small>${esc(v.note)}</small>` : ''}</div>
-          <div class="news-vocab-btns">
-            <button type="button" class="word-icon-btn" data-news-speak="${esc(v.nl)}" data-news-rate="0.9" data-news-notice-id="${esc(item.id)}" title="朗读词汇" aria-label="朗读 ${esc(v.nl)}">${ICON_SPEAK}</button>
-            <button type="button" class="word-icon-btn ${saved ? 'saved' : ''}" data-news-word="${esc(v.nl)}" data-news-zh="${esc(v.zh)}" data-news-note="${esc(v.note || '')}" aria-pressed="${saved}" title="${saved ? '移出生词本' : '加入新闻生词本'}" aria-label="${saved ? '移出生词本' : '加入新闻生词本'} ${esc(v.nl)}">${saved ? '★' : '☆'}</button>
-          </div>
-        </div>`;
-      }).join('');
-
-      const q = item.question;
-      const letters = ['A', 'B', 'C', 'D'];
-      const qStatText = answered
-        ? formatQuizStatHint(getCachedQuizStat('news_quiz', item.id), { userChoice: answered.choice, userCorrect: answered.correct, noun: '荷友' })
+      const thumbHtml = item.imageUrl
+        ? `<div class="news-brief-thumb"><img src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()" /></div>`
         : '';
-      const quizHtml = q ? `<div class="news-quiz ${drawer === 'quiz' ? 'is-open' : ''}">
-        <p class="news-quiz-q"><span class="pill">快测</span> <span lang="nl">${esc(q.promptNl)}</span></p>
-        <div class="news-quiz-opts">${q.options.map((opt, oi) => {
-          const picked = answered?.choice === oi;
-          const isRight = answered && oi === q.answer;
-          const isWrong = answered && picked && oi !== q.answer;
-          return `<button type="button" class="news-opt-btn ${isRight ? 'correct' : isWrong ? 'wrong' : ''}" data-news-quiz="${esc(item.id)}" data-news-opt="${oi}" ${answered ? 'disabled' : ''} lang="nl"><b class="opt-letter" aria-hidden="true">${letters[oi] || oi + 1}</b><span>${esc(opt)}</span></button>`;
-        }).join('')}</div>
-        ${answered ? `<p class="news-quiz-fb ${answered.correct ? 'ok' : 'miss'}"><strong>${answered.correct ? '✓ 理解准确' : '✗ 再看关键句'}</strong> · ${esc(q.whyZh)}${qStatText ? `<span class="news-quiz-stat"> · ${esc(qStatText)}</span>` : ''}</p>` : ''}
-      </div>` : '';
 
-      const readerBody = isFlipped
-        ? `<p class="news-body-zh">${esc(item.bodyZh || item.summaryZh)}</p>`
-        : `<p class="news-body-nl" lang="nl">${annotateDutchBody(item.bodyNl, vocabList, item.id, showGloss, activeIdx)}</p>`;
-
-      return `<article class="news-card is-expanded tone-${cat.key} ${isRead ? 'is-read' : ''}" data-news-expanded="${esc(item.id)}">
-        <div class="news-card-head is-expanded-head">
-          <div class="news-tags">
-            ${catBadge}
-            <span class="pill gray">${esc(item.level || 'A2+')}</span>
-            ${isRead ? '<span class="pill news-read-pill">✓ 已读</span>' : ''}
-          </div>
-          <button type="button" class="news-collapse-btn" data-news-collapse="${esc(item.id)}" aria-expanded="true">收起 ${ICON_CHEVRON}</button>
-        </div>
-        <h3 class="news-expanded-nl" lang="nl">${esc(item.titleNl)}</h3>
-        <div class="news-expanded-sub">
-          <p class="news-title-zh">${esc(item.titleZh)}</p>
-          ${sourceLinkHtml}
-        </div>
-        <div class="news-card-split">
-          <div class="news-main-col">
-            <div class="news-reader ${isFlipped ? 'is-flipped' : ''} ${showGloss && !isFlipped ? 'is-glossed' : ''}">
-              <div class="news-reader-bar">
-                <span class="news-reader-hint">${isFlipped ? '中文译文' : '点划线词可查释义'}</span>
-                <div class="news-reader-tools" role="group" aria-label="阅读辅助开关">
-                  <button type="button" class="reader-pill ${showGloss && !isFlipped ? 'active' : ''}" data-news-gloss="${esc(item.id)}" aria-pressed="${showGloss && !isFlipped}" ${isFlipped ? 'disabled' : ''}>词注</button>
-                  <button type="button" class="reader-pill ${isFlipped ? 'active' : ''}" data-news-flip="${esc(item.id)}" aria-pressed="${isFlipped}">${isFlipped ? '原文' : '译文'}</button>
-                </div>
+      return `<article class="news-card is-brief ${item.imageUrl ? 'has-thumb' : ''} tone-${cat.key} ${isRead ? 'is-read' : ''}" data-news-open="${esc(item.id)}" tabindex="0" role="button" aria-label="精读：${esc(item.titleZh)}">
+        <div class="news-brief-row">
+          <div class="news-brief-copy">
+            <div class="news-meta-line">
+              <div class="news-meta-left">
+                <span class="news-cat-dot tone-${cat.key}" aria-hidden="true"></span>
+                <span class="news-cat-txt">${esc(cat.label)}</span>
+                <span class="news-meta-sep" aria-hidden="true">·</span>
+                <span class="news-lvl-txt">${esc(item.level || 'A2+')}</span>
+                ${isRead ? '<span class="news-read-tag">✓ 已读</span>' : ''}
               </div>
-              <div class="news-reader-face">${readerBody}</div>
+              <span class="news-time-txt">${esc(timeSource)}</span>
             </div>
-            ${popHtml}
-            <div class="news-audio-bar">
-              <div class="news-tts-group">
-                <button type="button" class="soft-btn news-tts-btn ${speakingKey === slowKey ? 'is-playing' : ''}" data-news-speak="${esc(item.bodyNl)}" data-news-rate="0.82" data-news-speak-key="${esc(slowKey)}" data-news-notice-id="${esc(item.id)}">${speakingKey === slowKey ? `${ICON_STOP} 停止` : `${ICON_SPEAK} 慢速`}</button>
-                <button type="button" class="outline-btn news-tts-btn ${speakingKey === normKey ? 'is-playing' : ''}" data-news-speak="${esc(item.bodyNl)}" data-news-rate="0.98" data-news-speak-key="${esc(normKey)}" data-news-notice-id="${esc(item.id)}">${speakingKey === normKey ? `${ICON_STOP} 停止` : `${ICON_SPEAK} 原速`}</button>
-              </div>
-              <div class="news-drawer-toggles">
-                ${vocabCountItem ? `<button type="button" class="news-drawer-btn ${drawer === 'vocab' ? 'active' : ''}" data-news-drawer="${esc(item.id)}" data-drawer-kind="vocab" aria-expanded="${drawer === 'vocab'}">词汇 (${vocabCountItem}) ${ICON_CHEVRON}</button>` : ''}
-                ${q ? `<button type="button" class="news-drawer-btn ${drawer === 'quiz' ? 'active' : ''} ${answered ? (answered.correct ? 'done-ok' : 'done-miss') : ''}" data-news-drawer="${esc(item.id)}" data-drawer-kind="quiz" aria-expanded="${drawer === 'quiz'}">${answered ? (answered.correct ? '✓ 快测' : '快测解析') : '快测'} ${ICON_CHEVRON}</button>` : ''}
+            ${isNlFirst
+              ? `<h3 class="news-headline-brief is-nl" lang="nl">${esc(item.titleNl)}</h3>
+                 ${teaserNl ? `<p class="news-brief-teaser is-nl" lang="nl">${esc(teaserNl)}</p>` : ''}`
+              : `<h3 class="news-headline-brief">${esc(item.titleZh)}</h3>
+                 ${teaserZh ? `<p class="news-brief-teaser">${esc(teaserZh)}</p>` : ''}`}
+            <div class="news-brief-foot">
+              <span class="news-study-count">${vocabCountItem} 词 · 1 题</span>
+              <div class="news-foot-right">
+                ${statBadges}
+                <span class="news-read-cta">精读 →</span>
               </div>
             </div>
-            ${ttsNotice.id === item.id && ttsNotice.text ? `<p class="news-tts-msg" role="status">${esc(ttsNotice.text)}</p>` : ''}
           </div>
-          <div class="news-side-col ${drawer ? `open-${drawer}` : ''}">
-            ${vocabCountItem ? `<div class="news-vocab-section ${drawer === 'vocab' ? 'is-open' : ''}"><h4>核心词汇 · ${vocabCountItem}</h4><div class="news-vocab-grid">${vocabHtml}</div></div>` : ''}
-            ${quizHtml}
-          </div>
+          ${thumbHtml}
         </div>
-        <div class="news-expanded-foot">
-          <button type="button" class="news-foot-btn ${liked ? 'active' : ''}" data-news-like="${esc(item.id)}" aria-pressed="${liked}">${ICON_THUMB}<span>${likeCount > 0 ? `赞 ${likeCount}` : '赞'}</span></button>
-          <button type="button" class="news-foot-btn ${commentsOpen ? 'active' : ''}" data-news-toggle-comments="${esc(item.id)}" aria-expanded="${commentsOpen}">${ICON_CHAT}<span>${commentCount > 0 ? `评论 ${commentCount}` : '评论'}</span></button>
-        </div>
-        ${commentsOpen ? `<div class="news-comments-slot" data-news-comments-slot="${esc(item.id)}"></div>` : ''}
       </article>`;
     }).join('');
 
@@ -657,34 +986,9 @@ export function mountDailyNews(root, storage, hooks = {}) {
       </button>
     </div>`;
 
-    return `${dayStrip}
+    return `${feedToolbar}
       <div class="news-list">${cards}</div>
       ${exploreStrip}`;
-  }
-
-  function mountOpenCommentSlots() {
-    const edition = currentEdition();
-    if (!edition) return;
-    root.querySelectorAll('[data-news-comments-slot]').forEach(slot => {
-      const id = slot.dataset.newsCommentsSlot;
-      const item = edition.items.find(it => it.id === id);
-      if (!item) return;
-      mountCommentThread(slot, {
-        targetType: 'news',
-        targetId: id,
-        engagementType: 'news',
-        targetLabel: item.titleZh,
-        promptText: item.discussPromptZh || '',
-        emptyText: '还没有评论，聊聊你的看法或学到的词吧',
-        placeholder: '写一句看法或在荷体验…',
-        submitLabel: '发送',
-        variant: 'compact',
-        requireAuth: hooks.requireAuth,
-        onReport: hooks.onReport,
-        toast: hooks.toast,
-        onCountChange: () => syncSocialButtons(id),
-      });
-    });
   }
 
   function render() {
@@ -705,16 +1009,14 @@ export function mountDailyNews(root, storage, hooks = {}) {
       </nav>
       ${viewMode === 'city' ? '' : viewMode === 'vocab' ? renderVocabView(data) : renderFeedView(data)}
     </div>`;
-    if (viewMode === 'feed') mountOpenCommentSlots();
   }
 
   root.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const card = e.target.closest('[data-news-card-toggle]');
+    const card = e.target.closest('[data-news-open]');
     if (card && e.target === card) {
       e.preventDefault();
-      expandedItems.add(card.dataset.newsCardToggle);
-      render();
+      openReader(card.dataset.newsOpen);
     }
   });
 
@@ -755,42 +1057,26 @@ export function mountDailyNews(root, storage, hooks = {}) {
       pulseModal.open();
       return;
     }
-    const likeBtn = e.target.closest('[data-news-like]');
-    if (likeBtn) {
+    const langBtn = e.target.closest('[data-news-lang]');
+    if (langBtn) {
+      const next = langBtn.dataset.newsLang === 'nl' ? 'nl' : 'zh';
+      if (next !== langMode) {
+        langMode = next;
+        try { storage?.setItem(LANG_KEY, langMode); } catch {}
+        render();
+      }
+      return;
+    }
+    const openWordBtn = e.target.closest('[data-news-open-word]');
+    if (openWordBtn) {
       e.stopPropagation();
-      const id = likeBtn.dataset.newsLike;
-      const prev = getCachedEngagement('news', id);
-      const willLike = !prev.mine.has('like');
-      toggleReaction('news', id, 'like').then(() => {
-        syncSocialButtons(id);
-      }).catch(err => {
-        syncSocialButtons(id);
-        hooks.toast?.(err.message || '操作失败');
-      });
-      // Instant optimistic update
-      syncSocialButtons(id);
-      if (willLike) hooks.toast?.('已赞');
+      openReader(openWordBtn.dataset.newsOpenWord, { vocabIdx: Number(openWordBtn.dataset.vocabIdx) });
       return;
     }
     const openCommentBtn = e.target.closest('[data-news-open-comments]');
     if (openCommentBtn) {
       e.stopPropagation();
-      const id = openCommentBtn.dataset.newsOpenComments;
-      expandedItems.add(id);
-      openComments.add(id);
-      render();
-      root.querySelector(`[data-news-comments-slot="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      return;
-    }
-    const toggleCommentBtn = e.target.closest('[data-news-toggle-comments]');
-    if (toggleCommentBtn) {
-      const id = toggleCommentBtn.dataset.newsToggleComments;
-      if (openComments.has(id)) openComments.delete(id);
-      else openComments.add(id);
-      render();
-      if (openComments.has(id)) {
-        root.querySelector(`[data-news-comments-slot="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
+      openReader(openCommentBtn.dataset.newsOpenComments, { openComments: true });
       return;
     }
     const modeBtn = e.target.closest('[data-news-mode]');
@@ -801,81 +1087,14 @@ export function mountDailyNews(root, storage, hooks = {}) {
     const dayBtn = e.target.closest('[data-news-day]');
     if (dayBtn) {
       stopSpeech();
+      closeReader();
       selectedDay = dayBtn.dataset.newsDay;
-      expandedItems.clear();
-      openComments.clear();
       render();
       loadEngagementForEdition();
       return;
     }
     if (e.target.closest('[data-news-retry]')) {
       ensureLoaded(true);
-      return;
-    }
-    const expandWordBtn = e.target.closest('[data-news-expand-word]');
-    if (expandWordBtn) {
-      const id = expandWordBtn.dataset.newsExpandWord;
-      const idx = Number(expandWordBtn.dataset.vocabIdx);
-      expandedItems.add(id);
-      flippedItems.delete(id);
-      if (Number.isInteger(idx) && idx >= 0) inspectedWord.set(id, idx);
-      render();
-      return;
-    }
-    const expandBtn = e.target.closest('[data-news-expand]');
-    if (expandBtn) {
-      expandedItems.add(expandBtn.dataset.newsExpand);
-      render();
-      return;
-    }
-    const collapseBtn = e.target.closest('[data-news-collapse]');
-    if (collapseBtn) {
-      const id = collapseBtn.dataset.newsCollapse;
-      expandedItems.delete(id);
-      openComments.delete(id);
-      if (speakingKey.startsWith(`${id}:`)) stopSpeech();
-      render();
-      return;
-    }
-    const drawerBtn = e.target.closest('[data-news-drawer]');
-    if (drawerBtn) {
-      const id = drawerBtn.dataset.newsDrawer;
-      const kind = drawerBtn.dataset.drawerKind;
-      openDrawers.set(id, openDrawers.get(id) === kind ? '' : kind);
-      render();
-      return;
-    }
-    const flipBtn = e.target.closest('[data-news-flip]');
-    if (flipBtn) {
-      const id = flipBtn.dataset.newsFlip;
-      if (flippedItems.has(id)) flippedItems.delete(id);
-      else { flippedItems.add(id); inspectedWord.delete(id); }
-      render();
-      return;
-    }
-    const glossBtn = e.target.closest('[data-news-gloss]');
-    if (glossBtn && !glossBtn.disabled) {
-      const id = glossBtn.dataset.newsGloss;
-      const next = !isGlossed(id);
-      glossedItems.set(id, next);
-      defaultGloss = next;
-      try { storage?.setItem('hebao_news_gloss', next ? '1' : '0'); } catch {}
-      render();
-      return;
-    }
-    const inspectBtn = e.target.closest('[data-news-inspect]');
-    if (inspectBtn) {
-      const id = inspectBtn.dataset.newsInspect;
-      const idx = Number(inspectBtn.dataset.vocabIdx);
-      if (inspectedWord.get(id) === idx) inspectedWord.delete(id);
-      else inspectedWord.set(id, idx);
-      render();
-      return;
-    }
-    const closePop = e.target.closest('[data-news-pop-close]');
-    if (closePop) {
-      inspectedWord.delete(closePop.dataset.newsPopClose);
-      render();
       return;
     }
     const speakBtn = e.target.closest('[data-news-speak]');
@@ -942,34 +1161,6 @@ export function mountDailyNews(root, storage, hooks = {}) {
       hooks.onCopyText?.(text, '分享链接已复制');
       return;
     }
-    const optBtn = e.target.closest('[data-news-quiz]');
-    if (optBtn) {
-      const itemId = optBtn.dataset.newsQuiz;
-      const choice = Number(optBtn.dataset.newsOpt);
-      const edition = currentEdition();
-      const item = edition?.items?.find(it => it.id === itemId);
-      if (!item?.question) return;
-      const correct = choice === item.question.answer;
-      quizAnswers.set(itemId, { choice, correct });
-      openDrawers.set(itemId, 'quiz');
-      ledger.markNewsRead(itemId);
-      recordReadToday();
-      hooks.onChange?.();
-      hooks.onNewsRead?.();
-      render();
-      recordQuizStat('news_quiz', itemId, correct, choice).then(stat => {
-        const hint = formatQuizStatHint(stat, { userChoice: choice, userCorrect: correct, noun: '荷友' });
-        if (!hint) return;
-        const card = root.querySelector(`[data-news-expanded="${CSS.escape(itemId)}"] .news-quiz-fb`);
-        if (card && !card.querySelector('.news-quiz-stat')) {
-          const span = document.createElement('span');
-          span.className = 'news-quiz-stat';
-          span.textContent = ` · ${hint}`;
-          card.appendChild(span);
-        }
-      });
-      return;
-    }
     if (e.target.closest('[data-news-poster]')) {
       const edition = currentEdition();
       if (!edition || !hooks.onSharePoster) return;
@@ -996,10 +1187,9 @@ export function mountDailyNews(root, storage, hooks = {}) {
       });
       return;
     }
-    const cardToggle = e.target.closest('[data-news-card-toggle]');
-    if (cardToggle && !e.target.closest('a, button')) {
-      expandedItems.add(cardToggle.dataset.newsCardToggle);
-      render();
+    const openCard = e.target.closest('[data-news-open]');
+    if (openCard && !e.target.closest('a, button')) {
+      openReader(openCard.dataset.newsOpen);
     }
   });
 
@@ -1016,7 +1206,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
       const next = Number(count) || 0;
       if (next !== cityCount) { cityCount = next; render(); }
     },
-    refresh: () => render(),
+    refresh: () => renderAll(),
     pause: stopSpeech,
   };
 }
