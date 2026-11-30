@@ -1,5 +1,6 @@
 import { amsterdamInput, cities, eventPlace, eventPosterNote } from './city-events.js';
 import { isFreeActivity, relativeDayBadge, resolveTone, timeRange } from './activity-view.js';
+import { SURVIVAL_DAYS, SURVIVAL_STATS, buildSurvivalChallengeUrl, parseSeedMeta, sanitizeChallengerName } from './nl-survival-bank.js';
 import qrcode from './vendor/qrcode.mjs';
 import { activityLink, eventShareLink, posterDestination, resolveSiteOrigin } from './site-config.js';
 
@@ -785,4 +786,244 @@ export async function createActivityPoster(event, { wantCount = 0, now = new Dat
   drawQrBox(ctx, qr, qx, qy, cell, margin);
   return { canvas, url: shareUrl };
 }
+
+export async function createSurvivalPoster({
+  seed,
+  name = '',
+  role,
+  days = 1,
+  stats = {},
+  ending,
+  lastCard = null,
+  lastChoice = null,
+  vsComparison = null,
+  unlockedCount = 1,
+  totalEndings = 12,
+  now = new Date(),
+} = {}) {
+  const meta = parseSeedMeta(seed, now);
+  const playerLabel = sanitizeChallengerName(name) || '在荷幸存者';
+  const shareUrl = buildSurvivalChallengeUrl({
+    seed: meta.seed,
+    name: sanitizeChallengerName(name),
+    days,
+    endingId: ending?.id,
+    role: role?.id,
+  });
+  const hostLabel = new URL(resolveSiteOrigin()).hostname;
+  const isFail = ending?.kind === 'fail';
+  const isSecret = ending?.kind === 'secret';
+  const accent = isSecret ? '#C68A18' : isFail ? '#C25637' : '#1F7A5A';
+
+  const cleanText = str => String(str || '').replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\s]+/u, '').trim();
+  const titleStr = `【${ending?.title || '在荷生存报告'}】`;
+  const subStr = `${playerLabel} · ${cleanText(role?.name || '在荷新人')} · 存活 ${days} / ${SURVIVAL_DAYS} 天`;
+  const epitaphStr = String(ending?.epitaph || '');
+  const momentTitle = isFail ? '压死骆驼的最后一根稻草' : isSecret ? '触发隐藏结局的关键一击' : '本局最难忘的在荷瞬间';
+  const momentBadge = lastCard ? cleanText(lastCard.badge) : '';
+  const momentPrompt = lastCard?.prompt ? String(lastCard.prompt) : '';
+  const momentChoice = lastChoice?.label ? `选择：${lastChoice.label}` : '';
+
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = `800 44px ${font}`;
+  const titleLines = lines(probe, titleStr, 650, 2);
+  const headerH = Math.max(236, 136 + (titleLines.length - 1) * 56 + 96);
+
+  let cursorY = headerH + 30;
+  const pkH = vsComparison ? 78 : 0;
+  const pkY = cursorY;
+  if (vsComparison) cursorY += pkH + 24;
+
+  probe.font = `500 24px ${font}`;
+  const epiLines = lines(probe, epitaphStr, 824, 3);
+  const statCardY = cursorY;
+  const epiBlockH = epiLines.length * 36;
+  const statGridTopOffset = 34 + epiBlockH + 28;
+  const statCardH = statGridTopOffset + 2 * 74 + 22;
+  cursorY = statCardY + statCardH + 26;
+
+  probe.font = `500 22px ${font}`;
+  const promptLines = momentPrompt ? lines(probe, momentPrompt, 824, 2) : [];
+  probe.font = `600 21px ${font}`;
+  const choiceLines = momentChoice ? lines(probe, momentChoice, 824, 1) : [];
+  const momentY = cursorY;
+  const hasMoment = promptLines.length > 0;
+  const momentH = hasMoment ? (68 + promptLines.length * 33 + (choiceLines.length ? 36 : 0) + 22) : 0;
+  if (hasMoment) cursorY += momentH + 24;
+
+  const qr = makeQr(shareUrl);
+  const cell = 4, margin = 4;
+  const qrSize = (qr.getModuleCount() + margin * 2) * cell;
+  const footerY = Math.max(headerH + 540, cursorY + 12);
+  const totalHeight = Math.max(1060, footerY + Math.max(qrSize + 64, 218));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1000;
+  canvas.height = totalHeight;
+  await document.fonts?.ready?.catch?.(() => {});
+  const ctx = canvas.getContext('2d');
+
+  // Warm archive paper backdrop
+  ctx.fillStyle = '#F7F6F2';
+  ctx.fillRect(0, 0, 1000, totalHeight);
+
+  // Header
+  drawDelftHeader(ctx, 1000, headerH);
+  ctx.fillStyle = '#F1D99B';
+  ctx.font = `600 22px ${font}`;
+  text(ctx, `荷包 · 在荷生存结案报告 · ${meta.label}`, 56, 68, 650, 1);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 44px ${font}`;
+  titleLines.forEach((l, i) => ctx.fillText(l, 56, 134 + i * 56));
+
+  const subY = 134 + (titleLines.length - 1) * 56 + 48;
+  ctx.fillStyle = '#D5E4F7';
+  ctx.font = `500 23px ${font}`;
+  text(ctx, subStr, 56, subY, 660, 1);
+
+  // Tilted official rubber stamp on top-right
+  const stampText = ending?.stamp || (isFail ? '在荷阵亡' : '通关封神');
+  ctx.save();
+  ctx.translate(838, Math.round(headerH / 2) - 4);
+  ctx.rotate(-0.11);
+  const sw = 186, sh = 74;
+  rRect(ctx, -sw / 2, -sh / 2, sw, sh, 12);
+  ctx.fillStyle = isFail ? 'rgba(194, 86, 55, 0.24)' : 'rgba(217, 181, 102, 0.22)';
+  ctx.fill();
+  ctx.strokeStyle = isFail ? '#FFB49E' : '#F4D582';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  rRect(ctx, -sw / 2 + 6, -sh / 2 + 6, sw - 12, sh - 12, 8);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = isFail ? '#FFD9CD' : '#FFEAB0';
+  ctx.font = `800 28px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(stampText, 0, 10);
+  ctx.restore();
+  ctx.textAlign = 'left';
+
+  // Friend PK verdict banner
+  if (vsComparison) {
+    rRect(ctx, 56, pkY, 888, pkH, 16);
+    if (vsComparison.outcome === 'win') {
+      ctx.fillStyle = '#FFF6DF';
+      ctx.fill();
+      ctx.strokeStyle = '#E8C56E';
+    } else if (vsComparison.outcome === 'lose') {
+      ctx.fillStyle = '#FCEEE9';
+      ctx.fill();
+      ctx.strokeStyle = '#E6B2A1';
+    } else {
+      ctx.fillStyle = '#EEF4FD';
+      ctx.fill();
+      ctx.strokeStyle = '#C4D7F2';
+    }
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    drawSparkIcon(ctx, 94, pkY + pkH / 2, 12, vsComparison.outcome === 'lose' ? '#C25637' : '#C68A18');
+    ctx.fillStyle = vsComparison.outcome === 'lose' ? '#9B3C22' : '#6F4405';
+    ctx.font = `700 25px ${font}`;
+    text(ctx, `同剧本 PK 战果 · ${vsComparison.headline}`, 120, pkY + 48, 800, 1);
+  }
+
+  // Epitaph + 2x2 Final Stats Card
+  rRect(ctx, 56, statCardY, 888, statCardH, 18);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#DCE4F0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.save();
+  rRect(ctx, 56, statCardY, 888, statCardH, 18);
+  ctx.clip();
+  ctx.fillStyle = accent;
+  ctx.fillRect(56, statCardY, 888, 6);
+  ctx.restore();
+
+  ctx.fillStyle = '#1E2F47';
+  ctx.font = `500 24px ${font}`;
+  epiLines.forEach((l, i) => ctx.fillText(l, 88, statCardY + 48 + i * 36));
+
+  const gridTop = statCardY + statGridTopOffset;
+  const colW = 394;
+  SURVIVAL_STATS.forEach((st, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const sx = 88 + col * (colW + 36);
+    const sy = gridTop + row * 74;
+    const val = Math.max(0, Math.min(100, Math.round(Number(stats[st.key]) || 0)));
+    const barColor = val <= 15 ? '#C25637' : st.color;
+
+    ctx.fillStyle = '#334560';
+    ctx.font = `700 21px ${font}`;
+    ctx.fillText(st.label, sx, sy + 20);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = val <= 15 ? '#C25637' : '#111E33';
+    ctx.font = `800 22px ${font}`;
+    ctx.fillText(`${val}`, sx + colW, sy + 20);
+    ctx.textAlign = 'left';
+
+    rRect(ctx, sx, sy + 32, colW, 14, 7);
+    ctx.fillStyle = '#EAEFF7';
+    ctx.fill();
+    if (val > 0) {
+      rRect(ctx, sx, sy + 32, Math.max(14, Math.round((colW * val) / 100)), 14, 7);
+      ctx.fillStyle = barColor;
+      ctx.fill();
+    }
+  });
+
+  // Key moment quote card
+  if (hasMoment) {
+    rRect(ctx, 56, momentY, 888, momentH, 16);
+    ctx.fillStyle = '#FBF8F1';
+    ctx.fill();
+    ctx.strokeStyle = '#E6DEC9';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = isFail ? '#B04628' : '#1C4B8F';
+    ctx.font = `700 21px ${font}`;
+    text(ctx, `${momentTitle}${momentBadge ? ` · ${momentBadge}` : ''}`, 88, momentY + 40, 824, 1);
+
+    ctx.fillStyle = '#2B3E58';
+    ctx.font = `500 22px ${font}`;
+    promptLines.forEach((l, i) => ctx.fillText(l, 88, momentY + 78 + i * 33));
+
+    if (choiceLines.length) {
+      const cy = momentY + 78 + promptLines.length * 33 + 6;
+      ctx.fillStyle = '#6A7B92';
+      ctx.font = `600 20px ${font}`;
+      ctx.fillText(choiceLines[0], 88, cy);
+    }
+  }
+
+  // Footer with PK QR code
+  const qx = 944 - qrSize, qy = footerY + 24;
+  ctx.strokeStyle = '#D9E1EE';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(56, footerY);
+  ctx.lineTo(944, footerY);
+  ctx.stroke();
+
+  const footerTextW = qx - 84;
+  ctx.fillStyle = '#14386E';
+  ctx.font = `700 28px ${font}`;
+  text(ctx, '微信长按识别 · 60秒同剧本 PK', 56, footerY + 60, footerTextW, 1);
+  ctx.fillStyle = '#334560';
+  ctx.font = `600 22px ${font}`;
+  text(ctx, `${playerLabel}活了 ${days} 天，看你在荷兰能撑几天？`, 56, footerY + 106, footerTextW, 1);
+  ctx.fillStyle = '#617087';
+  ctx.font = `500 18px ${font}`;
+  text(ctx, `荷包 · ${hostLabel} · 已解锁 ${unlockedCount}/${totalEndings} 种奇葩结局`, 56, footerY + 148, footerTextW, 1);
+
+  drawQrBox(ctx, qr, qx, qy, cell, margin);
+  return { canvas, url: shareUrl };
+}
+
 

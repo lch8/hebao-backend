@@ -4,6 +4,7 @@ import path from 'node:path';
 import { sql } from './_delft-db.js';
 import { cities, cityEvents } from '../delft/city-events.js';
 import { DEFAULT_SITE_ORIGIN } from '../delft/site-config.js';
+import { parseSurvivalChallenge, SURVIVAL_DAYS } from '../delft/nl-survival-bank.js';
 
 let cachedHtml = '';
 let cachedFeed = null;
@@ -161,6 +162,31 @@ export async function resolveShareMeta({
   }
 
   const cleanPath = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (cleanPath === '/play' || searchParams.has('sim')) {
+    const parsed = parseSurvivalChallenge(searchParams);
+    const playUrl = new URL('/play', cleanOrigin);
+    for (const k of ['sim', 'vs', 'vd', 've', 'vr']) {
+      if (searchParams.get(k)) playUrl.searchParams.set(k, searchParams.get(k));
+    }
+    if (parsed.challenger) {
+      const c = parsed.challenger;
+      const status = c.ending.kind === 'fail'
+        ? `撑到第 ${c.days}/${SURVIVAL_DAYS} 天阵亡（${c.ending.title}）`
+        : `通关解锁【${c.ending.title}】`;
+      return {
+        title: `${c.name}在《在荷生存模拟器》${status}，你能活过 TA 吗？· 荷包`,
+        description: `60 秒同剧本 PK（${parsed.label}）：左右滑卡应对妖风、NS 晚点、Paracetamol 与 €1.35 Tikkie，看看你在荷兰能活几天！`,
+        url: playUrl.href,
+        image: defaultImage,
+      };
+    }
+    return {
+      title: '《在荷生存模拟器》60 秒体验荷兰真实修罗场 · 荷包',
+      description: '左右滑卡撑过 12 天：妖风冰雹、NS 铁轨落叶、Huisarts 万能 Paracetamol、€1.35 Tikkie… 解锁 12 种奇葩在荷结局并拉好友同剧本 PK！',
+      url: playUrl.href,
+      image: defaultImage,
+    };
+  }
   if (cleanPath === '/market' || cleanPath === '/sell') {
     return {
       title: '在荷闲置与搬家清仓海报工具 · 荷包',

@@ -40,6 +40,10 @@ export function mountDutch(root, hooks = {}){
     toast: hooks.toast,
     onPulseCompleted: hooks.onPulseCompleted,
     onSuggestPhrase: hooks.onSuggestPhrase,
+    onShareSurvivalPoster: spec => hooks.onShareSurvivalPoster?.(spec),
+    onSurvivalStart: info => hooks.onSurvivalStart?.(info),
+    onSurvivalComplete: info => hooks.onSurvivalComplete?.(info),
+    getNickname: () => hooks.getNickname?.() || '',
     onModeChange:mode=>{
       syncStudyChrome();
       hooks.onNewsModeChange?.(view==='news'?mode:'hidden');
@@ -427,6 +431,7 @@ export function mountDutch(root, hooks = {}){
     pauseMedia,
     syncCloud,
     setCityCount: n => news.setCityCount(n),
+    openSurvival: opts => news.openSurvival(opts),
     openView: (next, opts) => {
       if (next === 'city') setView('city', 'city', opts);
       else if (next === 'vocab') setView('news', 'vocab', opts);

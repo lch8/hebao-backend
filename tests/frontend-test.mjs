@@ -614,3 +614,86 @@ test('city activity poster share copy highlights live want count and poster trig
   assert.match(detailHtml, /data-share-activity="forro-amare-2026-12-02">生成约伴海报<\/button>/);
 });
 
+test('Netherlands Survival Simulator bank, deterministic daily deck, 12 endings, PK URL codec and /play OG meta work end to end', async () => {
+  const bank = await import('../delft/nl-survival-bank.js');
+  const {
+    SURVIVAL_DAYS, SURVIVAL_CARDS, SURVIVAL_ENDING_LIST, SURVIVAL_ENDINGS, SURVIVAL_ROLES,
+    buildSurvivalDeck, applySurvivalChoice, checkMidRunEnding, resolveVictoryEnding,
+    buildSurvivalChallengeUrl, parseSurvivalChallenge, compareSurvivalRuns, buildSurvivalShareCopy,
+  } = bank;
+
+  assert.ok(SURVIVAL_CARDS.length >= 45, `expected >= 45 cards, got ${SURVIVAL_CARDS.length}`);
+  assert.equal(SURVIVAL_ENDING_LIST.length, 12);
+  assert.equal(SURVIVAL_ROLES.length, 3);
+
+  const seenIds = new Set();
+  for (const card of SURVIVAL_CARDS) {
+    assert.ok(card.id && !seenIds.has(card.id), `duplicate/empty card id: ${card.id}`);
+    seenIds.add(card.id);
+    assert.ok(card.prompt && card.badge);
+    assert.ok(card.left?.label && card.left?.outcome && card.right?.label && card.right?.outcome);
+  }
+
+  // Deterministic deck for same daily seed & no duplicate consecutive categories
+  const deckA = buildSurvivalDeck('d20261130', SURVIVAL_DAYS);
+  const deckB = buildSurvivalDeck('d20261130', SURVIVAL_DAYS);
+  assert.equal(deckA.length, 12);
+  assert.deepEqual(deckA.map(c => c.id), deckB.map(c => c.id));
+  const dutchCards = deckA.filter(c => c.cat === 'dutch' || c.nlPhrase);
+  assert.ok(dutchCards.length >= 2 && dutchCards.length <= 4, `expected 2-4 Dutch gem cards, got ${dutchCards.length}`);
+  for (let i = 1; i < deckA.length; i++) {
+    assert.notEqual(deckA[i].cat, deckA[i - 1].cat, 'consecutive cards should vary category');
+  }
+
+  // Stat clamping, fail endings, secret overdrive endings, and victory resolution
+  assert.deepEqual(applySurvivalChoice({ money: 10, sanity: 95, dutch: 50, energy: 50 }, { money: -25, sanity: 20 }), {
+    money: 0, sanity: 100, dutch: 50, energy: 50,
+  });
+  assert.equal(checkMidRunEnding({ money: 0, sanity: 50, dutch: 50, energy: 50 })?.id, 'broke');
+  assert.equal(checkMidRunEnding({ money: 50, sanity: 0, dutch: 50, energy: 50 })?.id, 'emo');
+  assert.equal(checkMidRunEnding({ money: 50, sanity: 50, dutch: 0, energy: 50 })?.id, 'isolated');
+  assert.equal(checkMidRunEnding({ money: 50, sanity: 50, dutch: 50, energy: 0 })?.id, 'burnout');
+  assert.equal(checkMidRunEnding({ money: 50, sanity: 50, dutch: 100, energy: 50 })?.id, 'pure_dutch');
+  assert.equal(checkMidRunEnding({ money: 100, sanity: 50, dutch: 50, energy: 50 })?.id, 'tax_audit');
+  assert.equal(resolveVictoryEnding({ money: 60, sanity: 60, dutch: 60, energy: 60 }).id, 'all_rounder');
+  assert.equal(resolveVictoryEnding({ money: 82, sanity: 45, dutch: 50, energy: 48 }).id, 'tikkie_master');
+  assert.equal(resolveVictoryEnding({ money: 20, sanity: 50, dutch: 50, energy: 50 }).id, 'barely_alive');
+
+  // Compact PK URL round-trip + Head-to-Head comparison + Share copy
+  const pkUrl = buildSurvivalChallengeUrl({
+    seed: 'd20261130', name: '小林', days: 8, endingId: 'emo', role: 'student', origin: 'https://hebaogj.xyz',
+  });
+  assert.ok(pkUrl.startsWith('https://hebaogj.xyz/play?'));
+  assert.ok(pkUrl.length < 95, `PK URL should stay compact for QR: ${pkUrl}`);
+  const parsed = parseSurvivalChallenge(new URL(pkUrl).searchParams, new Date('2026-11-30T12:00:00Z'));
+  assert.equal(parsed.seed, 'd20261130');
+  assert.equal(parsed.mode, 'daily');
+  assert.equal(parsed.challenger?.name, '小林');
+  assert.equal(parsed.challenger?.days, 8);
+  assert.equal(parsed.challenger?.ending.id, 'emo');
+
+  const winCmp = compareSurvivalRuns({ days: 12, ending: SURVIVAL_ENDINGS.all_rounder }, parsed.challenger);
+  assert.equal(winCmp.outcome, 'win');
+  assert.match(winCmp.headline, /赢了小林/);
+
+  const copy = buildSurvivalShareCopy({
+    seed: 'd20261130', name: '阿明', days: 12, ending: SURVIVAL_ENDINGS.all_rounder,
+    role: SURVIVAL_ROLES[2], lastCard: deckA[0], vsComparison: winCmp, origin: 'https://hebaogj.xyz',
+    now: new Date('2026-11-30T12:00:00Z'),
+  });
+  assert.match(copy, /在荷生存模拟器/);
+  assert.match(copy, /在荷六边形战士/);
+  assert.match(copy, /https:\/\/hebaogj\.xyz\/play\?/);
+
+  // Dynamic OG metadata for /play challenger link & clean route mapping
+  assert.equal(pageFromLocation({ pathname: '/play', search: '?sim=d20261130' }), 'dutch');
+  const og = await resolveShareMeta({
+    pathname: '/play',
+    searchParams: new URL(pkUrl).searchParams,
+    origin: 'https://hebaogj.xyz',
+  });
+  assert.match(og.title, /小林在《在荷生存模拟器》撑到第 8\/12 天阵亡/);
+  assert.match(og.title, /连夜退房买机票/);
+});
+
+

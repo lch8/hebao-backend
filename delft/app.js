@@ -1,6 +1,7 @@
 // Hebao frontend: zero framework bloat, GDPR-friendly first-party funnel, WeChat WebView ready.
 import { readDraft, writeDraft, deleteDraft } from './draft-store.js';
-import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy } from './poster.js';
+import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy, createSurvivalPoster } from './poster.js';
+import { parseSurvivalChallenge } from './nl-survival-bank.js';
 import { downloadCalendarIcs } from './ics.js';
 import { marketProducts, itemPrice, favoriteKey } from './market-view.js';
 import {
@@ -468,6 +469,31 @@ async function tab(name, { updateUrl = true } = {}) {
                 });
               } catch (error) {
                 toast(error?.message || '打卡图生成失败，请重试');
+              }
+            },
+            getNickname: () => localStorage.getItem('hebao_nickname') || '',
+            onSurvivalStart: () => trackEvent('nl_survival_start'),
+            onSurvivalComplete: () => trackEvent('nl_survival_complete'),
+            onShareSurvivalPoster: async spec => {
+              try {
+                const { canvas } = await createSurvivalPoster(spec);
+                trackEvent('nl_survival_poster');
+                $('posterHeading').textContent = spec.vsComparison ? '在荷生存 PK 战报海报' : '在荷生存结案报告';
+                $('eventShareText').value = spec.shareCopy || '';
+                $('eventShareText').hidden = true;
+                $('copyEventShare').textContent = spec.vsComparison
+                  ? (spec.vsComparison.outcome === 'win' ? '复制反杀战书' : '复制战报发群')
+                  : '复制战书发群';
+                $('copyEventShare').hidden = !spec.shareCopy;
+                await presentPosterModal(canvas, {
+                  fileName: `荷包-在荷生存-${spec.ending?.id || 'report'}.jpg`,
+                  altText: `在荷生存结案报告：${spec.ending?.title || ''}`,
+                  isListingPoster: false,
+                  shareTitle: `我在《在荷生存模拟器》解锁【${spec.ending?.title || '结案报告'}】· 荷包`,
+                  hintText: '保存海报发微信群拉好友同剧本 PK，也可复制下方战书。',
+                });
+              } catch (error) {
+                toast(error?.message || '结案海报生成失败，请重试');
               }
             },
             gradeWriting: async payload => {
@@ -4444,12 +4470,20 @@ async function applyRoute() {
   if (location.href !== current || state.activeTab !== name) return;
 
   const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
+  const wantsSurvival = cleanPath === '/play' || query.has('sim');
   if (name === 'dutch') {
     const reqView = query.get('view');
     if (wantsCityInfo) {
       dutchView?.openView?.('city');
       activeActivity = routeActivity;
       renderCityEvents();
+    } else if (wantsSurvival) {
+      dutchView?.openView?.('news', { silent: true });
+      const challenge = parseSurvivalChallenge(query);
+      dutchView?.openSurvival?.({
+        seed: challenge.seed,
+        challenger: challenge.challenger,
+      });
     } else if (cleanPath === '/news') {
       dutchView?.openView?.('news');
     } else if (['news', 'city', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {
