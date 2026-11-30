@@ -13,7 +13,7 @@ const ICON_SPARK_INLINE = '<svg class="ui-ico eng-ico" viewBox="0 0 24 24" aria-
 const ICON_SHARE_INLINE = '<svg class="ui-ico eng-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>';
 const ICON_PIN_INLINE = '<svg class="ui-ico pick-pin-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.7-6-10.5a6 6 0 1 1 12 0C18 15.3 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2"/></svg>';
 
-function timeRange(event) {
+export function timeRange(event) {
   const start = amsterdamInput(event.startsAt);
   if (!event.endsAt) return start.slice(11);
   const end = amsterdamInput(event.endsAt);
@@ -64,7 +64,7 @@ function compactVenue(event, includeCity) {
   return place || eventPlace(event, includeCity);
 }
 
-function resolveTone(event) {
+export function resolveTone(event) {
   if (['gold', 'clay', 'blue', 'sage'].includes(event?.tone)) return event.tone;
   const cat = String(event?.category || '');
   if (/市集|节日|亲子|手作/.test(cat)) return 'gold';
@@ -109,7 +109,7 @@ export function activityCard(event, {includeCity, href, eager = false, wantCount
     ${image ? `<div class="pick-photo" data-activity-photo><img src="${esc(image)}" alt="${esc(event.imageAlt || '')}" loading="${eager ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" width="360" height="240"></div>` : ''}
     <div class="pick-actions">
       <button type="button" class="pick-want-btn ${wanted ? 'active' : ''}" data-want-activity="${esc(event.id)}" aria-pressed="${wanted}">${ICON_SPARK_INLINE}<span>${wantLabel}</span></button>
-      <button type="button" class="pick-share-btn" data-share-activity="${esc(event.id)}" aria-label="分享「${esc(event.title)}」" title="分享活动链接">${ICON_SHARE_INLINE}</button>
+      <button type="button" class="pick-share-btn" data-share-activity="${esc(event.id)}" aria-label="生成「${esc(event.title)}」约伴海报" title="生成约伴海报发微信群">${ICON_SHARE_INLINE}<span>海报</span></button>
       <button type="button" class="pick-meetup-btn" data-city-meetup="${esc(event.id)}">约人一起去 →</button>
     </div>
   </article>`;
@@ -132,9 +132,9 @@ function activityDetails(event, started, {wantCount = 0, wanted = false} = {}) {
     ${event.description || event.summary ? `<p class="activity-description">${esc(event.description || event.summary)}</p>` : ''}
     <div class="activity-buttons"><a class="primary-btn" href="${esc(event.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看官方详情 ↗</a>
       ${started ? '' : `<button type="button" class="outline-btn pick-want-btn ${wanted ? 'active' : ''}" data-want-activity="${esc(event.id)}" aria-pressed="${wanted}">${ICON_SPARK_INLINE}<span>${wantLabel}</span></button>`}
-      ${started ? '' : `<button type="button" class="outline-btn" type="button" data-city-meetup="${esc(event.id)}">约人一起去</button>`}
-      ${started ? '' : `<button type="button" class="outline-btn" type="button" data-calendar-activity="${esc(event.id)}">加入日历</button>`}
-      <button type="button" class="outline-btn" type="button" data-share-activity="${esc(event.id)}">分享链接</button>
+      ${started ? '' : `<button type="button" class="outline-btn" data-city-meetup="${esc(event.id)}">约人一起去</button>`}
+      ${started ? '' : `<button type="button" class="outline-btn" data-calendar-activity="${esc(event.id)}">加入日历</button>`}
+      <button type="button" class="outline-btn" data-share-activity="${esc(event.id)}">生成约伴海报</button>
     </div>
     ${!started ? `<div class="activity-want-nudge" id="activityWantNudge" ${wantCount > 0 ? '' : 'hidden'}><span>已有 <b data-nudge-count>${wantCount}</b> 位荷友对这场活动感兴趣</span><button type="button" class="text-btn" data-city-meetup="${esc(event.id)}">顺手发个同城搭子局 →</button></div>` : ''}
     <p class="source-byline">${esc(event.sourceName)} · ${esc(event.checkedOn)} 核对</p>

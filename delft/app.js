@@ -1,6 +1,6 @@
 // Hebao frontend: zero framework bloat, GDPR-friendly first-party funnel, WeChat WebView ready.
 import { readDraft, writeDraft, deleteDraft } from './draft-store.js';
-import { createPoster, createEventPoster, createStudyPoster } from './poster.js';
+import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy } from './poster.js';
 import { downloadCalendarIcs } from './ics.js';
 import { marketProducts, itemPrice, favoriteKey } from './market-view.js';
 import {
@@ -1290,8 +1290,9 @@ $('copyPosterCopy')?.addEventListener('click', () => {
   catch (error) { toast(error.message); }
 });
 
-let posterUrl = '', posterFile;
-function presentPosterModal(canvas, { fileName, altText, isListingPoster, hintText }) {
+let posterUrl = '', posterFile, posterShareTitle = '荷包 · 分享海报';
+function presentPosterModal(canvas, { fileName, altText, isListingPoster, hintText, shareTitle }) {
+  posterShareTitle = shareTitle || '荷包 · 分享海报';
   // In WeChat WebView, data:image/jpeg guarantees native long-press "Save Image / Forward to Chat",
   // whereas blob: URLs and <a download> are frequently blocked by XWeb/WKWebView.
   if (isWeChat) {
@@ -1301,7 +1302,8 @@ function presentPosterModal(canvas, { fileName, altText, isListingPoster, hintTe
     $('downloadPoster').hidden = true;
     $('sharePoster').hidden = true;
     $('copyPosterCopy').hidden = !isListingPoster;
-    $('posterHint').textContent = '长按上方海报图片即可保存或转发给朋友' + (isListingPoster ? '，再点下方复制配套文案。' : '。');
+    const hasCopyBtn = isListingPoster || !$('copyEventShare').hidden;
+    $('posterHint').textContent = '长按上方海报即可保存或转发到微信群' + (hasCopyBtn ? '，也可点下方复制配套文案。' : '。');
     showModal('posterModal');
     return Promise.resolve();
   }
@@ -1364,7 +1366,7 @@ $('btnPoster').addEventListener('click', async () => {
 
 $('sharePoster').addEventListener('click', async () => {
   if (!posterFile) return;
-  try { await navigator.share({ files: [posterFile], title: '荷包 · 分享海报' }); }
+  try { await navigator.share({ files: [posterFile], title: posterShareTitle }); }
   catch (error) { if (error.name !== 'AbortError') toast('当前环境不支持直接拉起分享，请长按图片或下载保存'); }
 });
 
@@ -2347,7 +2349,7 @@ $('panel-dutch').addEventListener('click', e => {
     const id = wantBtn.dataset.wantActivity;
     toggleReaction('city_event', id, 'want').then(res => {
       syncCityWantDom(id);
-      toast(res.active ? `已标记想去（${res.count} 人想去），可顺手点「约人一起去」组个小局` : '已取消想去标记');
+      toast(res.active ? `已标记想去（${res.count} 人想去），点「海报」发微信群更好凑搭子` : '已取消想去标记');
     }).catch(err => {
       syncCityWantDom(id);
       toast(err.message || '操作失败');
@@ -2409,12 +2411,7 @@ $('panel-dutch').addEventListener('click', e => {
   const event = feedEvents.find(ev => ev.id === (button.dataset.shareActivity || button.dataset.cityMeetup));
   if (!event) return;
   if (button.hasAttribute('data-share-activity')) {
-    $('activityShareTitle').textContent = event.title;
-    $('activityShareUrl').value = activityLink(event.id);
-    $('activityShareStatus').textContent = '';
-    $('nativeActivityShare').hidden = isWeChat || typeof navigator.share !== 'function';
-    showModal('activityShare');
-    $('copyActivity').focus();
+    openActivityPoster(event, button);
   } else if (Date.parse(event.startsAt) > Date.now()) {
     openEventForm(event);
   } else {
@@ -2422,6 +2419,38 @@ $('panel-dutch').addEventListener('click', e => {
     toast('这场活动已经开始');
   }
 });
+
+async function openActivityPoster(event, button) {
+  if (button?.dataset.busy === '1') return;
+  if (button) { button.dataset.busy = '1'; button.disabled = true; }
+  try {
+    const wantCount = Number(getCachedEngagement('city_event', event.id).reactions?.want || 0);
+    const { canvas, url } = await createActivityPoster(event, { wantCount });
+    trackEvent('activity_poster');
+    const cityName = cities[event.city] || '荷兰';
+    $('eventShareText').value = activityShareCopy(event, { wantCount, url });
+    $('eventShareText').hidden = true;
+    $('copyEventShare').textContent = '复制约伴文案';
+    $('copyEventShare').hidden = false;
+    $('posterHeading').textContent = '城市活动约伴海报';
+    await presentPosterModal(canvas, {
+      fileName: `荷包-${cityName}-活动约伴海报.jpg`,
+      altText: `${event.title} 约伴分享海报与扫码链接`,
+      isListingPoster: false,
+      shareTitle: `${event.title} · 荷包`,
+      hintText: '保存海报发微信群找人一起去，也可复制下方约伴文案。',
+    });
+  } catch {
+    $('activityShareTitle').textContent = event.title;
+    $('activityShareUrl').value = activityLink(event.id);
+    $('activityShareStatus').textContent = '';
+    $('nativeActivityShare').hidden = isWeChat || typeof navigator.share !== 'function';
+    showModal('activityShare');
+    $('copyActivity').focus();
+  } finally {
+    if (button) { delete button.dataset.busy; button.disabled = false; }
+  }
+}
 
 function selectActivityLink() {
   const input = $('activityShareUrl');

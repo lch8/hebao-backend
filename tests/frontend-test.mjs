@@ -572,3 +572,45 @@ test('fused Buddy + Mutual Aid plaza filters buddy/help/direction accurately and
   assert.match(helpOg.title, /Delft 同城互助/);
   assert.match(helpOg.description, /请喝咖啡奶茶/);
 });
+
+test('city activity poster share copy highlights live want count and poster trigger labels render cleanly', async () => {
+  const { activityShareCopy } = await import('../delft/poster.js');
+  const now = new Date('2026-11-30T11:00:00Z');
+  const event = {
+    id: 'forro-amare-2026-12-02',
+    city: 'den-haag',
+    category: '社交',
+    tone: 'clay',
+    title: 'Forró 社交舞 · 零基础也能参加',
+    summary: '一小时入门工作坊，随后自由跳舞',
+    startsAt: '2026-12-02T19:00:00+01:00',
+    endsAt: '2026-12-02T23:00:00+01:00',
+    place: 'Amare · Kunstenplein · Den Haag',
+    fee: '免费 · 自由入场',
+    price: '免费 · 自由入场',
+    sourceName: 'Amare Den Haag',
+    sourceUrl: 'https://www.amare.nl/',
+    checkedOn: '2026-11-28',
+  };
+
+  const withWants = activityShareCopy(event, { wantCount: 2, now });
+  assert.match(withWants, /有人一起去吗？【Den Haag · 社交】Forró 社交舞/);
+  assert.match(withWants, /12 月 2 日/);
+  assert.match(withWants, /19:00–23:00/);
+  assert.match(withWants, /已有 2 人标记想去/);
+  assert.match(withWants, /https:\/\/hebaogj\.xyz\/events\?activity=forro-amare-2026-12-02/);
+
+  const zeroWants = activityShareCopy(event, { wantCount: 0, now });
+  assert.match(zeroWants, /标记想去一起组队/);
+  assert.doesNotMatch(zeroWants, /已有 0 人/);
+
+  const startedCopy = activityShareCopy(event, { wantCount: 3, now: new Date('2026-12-03T00:00:00Z') });
+  assert.doesNotMatch(startedCopy, /有人一起去吗/);
+  assert.match(startedCopy, /查看活动详情：https:\/\/hebaogj\.xyz\/events\?activity=forro-amare-2026-12-02/);
+
+  const cardHtml = activityCard(event, { includeCity: true, href: '/news?activity=forro-amare-2026-12-02', wantCount: 2, now });
+  assert.match(cardHtml, /data-share-activity="forro-amare-2026-12-02"[^>]*>.*<span>海报<\/span>/);
+  const detailHtml = activityDetailContent(event, { ready: true, failed: false, now, wantCount: 2 });
+  assert.match(detailHtml, /data-share-activity="forro-amare-2026-12-02">生成约伴海报<\/button>/);
+});
+

@@ -1,9 +1,17 @@
-import { cities, eventPlace, eventPosterNote } from './city-events.js';
+import { amsterdamInput, cities, eventPlace, eventPosterNote } from './city-events.js';
+import { isFreeActivity, relativeDayBadge, resolveTone, timeRange } from './activity-view.js';
 import qrcode from './vendor/qrcode.mjs';
-import { eventShareLink, posterDestination, resolveSiteOrigin } from './site-config.js';
+import { activityLink, eventShareLink, posterDestination, resolveSiteOrigin } from './site-config.js';
 
 const statusNames = { reserved: '已预订', sold: '已售出' };
 const font = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+const activityWeekdays = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Europe/Amsterdam', weekday: 'short' });
+const tonePalette = {
+  gold: { accent: '#C68A18', soft: '#FDF4E1', ink: '#855809' },
+  clay: { accent: '#C25637', soft: '#FCEEE9', ink: '#9B3C22' },
+  sage: { accent: '#1F7A5A', soft: '#E8F5EF', ink: '#166146' },
+  blue: { accent: '#1C4B8F', soft: '#EAF1FC', ink: '#14386E' },
+};
 
 function rRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -38,20 +46,57 @@ export function posterLayout(count) {
   return { columns, gap, left, width, photoHeight, cardHeight, top, footerTop, height: footerTop + 210 };
 }
 
+const NO_START_PUNCT = /^[，。；：、！？）】》」』.,;:!?)]$/;
+
+function tokenizePosterText(value) {
+  const raw = String(value || '').replace(/\s+/g, ' ').trim().match(/[A-Za-z0-9À-ÿ'’-]+|\s+|./gu) || [];
+  const tokens = [];
+  for (const part of raw) {
+    if (NO_START_PUNCT.test(part) && tokens.length && !/^\s+$/.test(tokens[tokens.length - 1])) {
+      tokens[tokens.length - 1] += part;
+    } else {
+      tokens.push(part);
+    }
+  }
+  return tokens;
+}
+
 function lines(ctx, value, maxWidth, maxLines = 1) {
-  const result = []; let line = '';
-  for (const character of String(value || '').replace(/\s+/g, ' ')) {
-    if (ctx.measureText(line + character).width > maxWidth && line) {
-      result.push(line); line = '';
-      if (result.length === maxLines) {
-        let last = result.pop();
-        while (last && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
-        result.push(last + '…'); return result;
+  const result = [];
+  let line = '';
+  const pushOverflow = () => {
+    let last = result.pop() || '';
+    last = last.trimEnd();
+    while (last && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1).trimEnd();
+    result.push(last + '…');
+    return result;
+  };
+  for (const token of tokenizePosterText(value)) {
+    if (!line && /^\s+$/.test(token)) continue;
+    if (ctx.measureText(line + token).width <= maxWidth) {
+      line += token;
+      continue;
+    }
+    if (line) {
+      result.push(line.trimEnd());
+      line = '';
+      if (result.length === maxLines) return pushOverflow();
+      if (/^\s+$/.test(token)) continue;
+    }
+    if (ctx.measureText(token).width <= maxWidth) {
+      line = token;
+    } else {
+      for (const ch of token) {
+        if (ctx.measureText(line + ch).width > maxWidth && line) {
+          result.push(line.trimEnd());
+          line = '';
+          if (result.length === maxLines) return pushOverflow();
+        }
+        line += ch;
       }
     }
-    line += character;
   }
-  if (line) result.push(line);
+  if (line.trim()) result.push(line.trimEnd());
   return result;
 }
 
@@ -61,14 +106,14 @@ function text(ctx, value, x, y, width, maxLines = 1, lineHeight = 34) {
   return wrapped.length;
 }
 
-function loadImage(src) {
+function loadImage(src, timeoutMs = 8000) {
   return new Promise(resolve => {
     if (!src) return resolve(null);
     const image = new Image();
     if (!src.startsWith('data:')) image.crossOrigin = 'anonymous';
     let settled = false;
     const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
-    const timer = setTimeout(() => finish(null), 8000);
+    const timer = setTimeout(() => finish(null), timeoutMs);
     image.onload = () => finish(image); image.onerror = () => finish(null); image.src = src;
   });
 }
@@ -358,3 +403,386 @@ export async function createStudyPoster({
   drawQrBox(ctx, qr, qx, qy, cell, margin);
   return { canvas, url: shareUrl };
 }
+
+function drawSparkIcon(ctx, cx, cy, r, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.quadraticCurveTo(cx, cy, cx + r, cy);
+  ctx.quadraticCurveTo(cx, cy, cx, cy + r);
+  ctx.quadraticCurveTo(cx, cy, cx - r, cy);
+  ctx.quadraticCurveTo(cx, cy, cx, cy - r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawClockIcon(ctx, cx, cy, r, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.55);
+  ctx.lineTo(cx, cy);
+  ctx.lineTo(cx + r * 0.45, cy + r * 0.25);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPinIcon(ctx, cx, cy, r, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.22, r * 0.72, Math.PI * 0.88, Math.PI * 0.12, false);
+  ctx.lineTo(cx, cy + r * 1.05);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.22, r * 0.24, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTicketIcon(ctx, cx, cy, r, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = 'round';
+  rRect(ctx, cx - r, cy - r * 0.72, r * 2, r * 1.44, 4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.25, cy - r * 0.72);
+  ctx.lineTo(cx - r * 0.25, cy + r * 0.72);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function activityShareCopy(event, { wantCount = 0, url, now = new Date() } = {}) {
+  const shareUrl = url || activityLink(event.id);
+  const safeWant = Math.max(0, Math.floor(Number(wantCount) || 0));
+  const started = Date.parse(event.startsAt) <= now.getTime();
+  const cityName = cities[event.city] || '荷兰';
+  const local = amsterdamInput(event.startsAt);
+  const month = Number(local.slice(5, 7));
+  const day = Number(local.slice(8, 10));
+  const weekday = activityWeekdays.format(new Date(event.startsAt));
+  const tag = [cityName, event.category].filter(Boolean).join(' · ');
+  const feeLine = String(event.fee || event.price || '').trim();
+  const head = started
+    ? `【${tag}】${event.title}`
+    : `有人一起去吗？【${tag}】${event.title}`;
+  const tail = started
+    ? `查看活动详情：${shareUrl}`
+    : (safeWant > 0
+      ? `✨ 已有 ${safeWant} 人标记想去，点这里看详情 / 一起凑搭子：${shareUrl}`
+      : `✨ 点这里看详情 / 标记想去一起组队：${shareUrl}`);
+  return [
+    head,
+    `🗓 ${month} 月 ${day} 日 ${weekday} · ${timeRange(event)}（荷兰时间）`,
+    `📍 ${eventPlace(event, true)}`,
+    feeLine ? `🎫 ${feeLine}` : '',
+    tail,
+  ].filter(Boolean).join('\n');
+}
+
+export async function createActivityPoster(event, { wantCount = 0, now = new Date() } = {}) {
+  const shareUrl = activityLink(event.id);
+  const hostLabel = new URL(resolveSiteOrigin()).hostname;
+  const safeWant = Math.max(0, Math.floor(Number(wantCount) || 0));
+  const started = Date.parse(event.startsAt) <= now.getTime();
+  const local = amsterdamInput(event.startsAt);
+  const month = Number(local.slice(5, 7));
+  const day = local.slice(8, 10);
+  const weekday = activityWeekdays.format(new Date(event.startsAt));
+  const cityName = cities[event.city] || '荷兰';
+  const tone = resolveTone(event);
+  const palette = tonePalette[tone] || tonePalette.blue;
+  const rel = started ? null : relativeDayBadge(event.startsAt, now);
+  const free = isFreeActivity(event);
+
+  const dateTimeLine = `${month} 月 ${Number(day)} 日 ${weekday} · ${timeRange(event)}（荷兰时间）`;
+  const placeLine = eventPlace(event, true);
+  const feeBadge = String(event.fee || event.price || '').trim();
+  const extraPrice = String(event.price || '').trim();
+  const showExtraPrice = Boolean(extraPrice && extraPrice !== feeBadge);
+  const summaryText = String(event.summary || '').trim();
+  const descText = String(event.description || '').trim();
+  const showDesc = Boolean(descText && descText !== summaryText);
+
+  const coverImg = event.imageUrl && /^https:\/\//.test(event.imageUrl)
+    ? await loadImage(event.imageUrl, 2500)
+    : null;
+
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = `700 42px ${font}`;
+  const titleLines = lines(probe, event.title, 724, 3);
+  probe.font = `500 24px ${font}`;
+  const summaryLines = summaryText ? lines(probe, summaryText, 724, 2) : [];
+
+  const titleStartY = 130;
+  const summaryStartY = titleStartY + (titleLines.length - 1) * 54 + 44;
+  const headerTextBottom = summaryLines.length
+    ? summaryStartY + (summaryLines.length - 1) * 34 + 38
+    : titleStartY + (titleLines.length - 1) * 54 + 44;
+  const headerH = Math.max(242, headerTextBottom);
+
+  let cursorY = headerH + 30;
+  const bannerH = started ? 0 : 76;
+  const bannerY = cursorY;
+  if (!started) cursorY += bannerH + 26;
+
+  const photoY = cursorY;
+  const photoH = coverImg ? 300 : 0;
+  if (coverImg) cursorY += photoH + 26;
+
+  probe.font = `700 27px ${font}`;
+  const timeLines = lines(probe, dateTimeLine, 770, 2);
+  probe.font = `500 25px ${font}`;
+  const placeLines = lines(probe, placeLine, 770, 2);
+
+  const cardY = cursorY;
+  const cardPadTop = 34;
+  const rowGap = 24;
+  const timeBlockH = timeLines.length * 38;
+  const placeBlockH = placeLines.length * 35;
+  const feeBlockH = feeBadge ? 44 : 0;
+  const cardH = cardPadTop + timeBlockH + rowGap + placeBlockH + (feeBadge ? rowGap + feeBlockH : 0) + 30;
+  cursorY = cardY + cardH + 34;
+
+  probe.font = `500 23px ${font}`;
+  const descLines = showDesc ? lines(probe, descText, 880, 3) : [];
+  const descY = cursorY;
+  if (descLines.length) cursorY += descLines.length * 36 + 18;
+
+  const sourceLine = event.sourceName
+    ? `信息来源：${event.sourceName}${event.checkedOn ? ` · ${event.checkedOn} 核对` : ''}`
+    : '';
+  const sourceY = cursorY + 6;
+  if (sourceLine) cursorY += 32;
+
+  const qr = makeQr(shareUrl);
+  const cell = 4, margin = 4;
+  const qrSize = (qr.getModuleCount() + margin * 2) * cell;
+  const footerY = Math.max(headerH + 460, cursorY + 24);
+  const totalHeight = Math.max(1020, footerY + Math.max(qrSize + 66, 218));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1000;
+  canvas.height = totalHeight;
+  await document.fonts?.ready?.catch?.(() => {});
+  const ctx = canvas.getContext('2d');
+
+  // Warm paper backdrop
+  ctx.fillStyle = '#F7F6F2';
+  ctx.fillRect(0, 0, 1000, totalHeight);
+
+  // Delft Cobalt header with canal gold hairline
+  drawDelftHeader(ctx, 1000, headerH);
+
+  // Signature calendar date tile
+  const calX = 56, calY = Math.round((headerH - 148) / 2), calW = 132, calH = 148;
+  ctx.save();
+  ctx.shadowColor = 'rgba(6, 18, 38, 0.28)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 8;
+  rRect(ctx, calX, calY, calW, calH, 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  rRect(ctx, calX, calY, calW, calH, 20);
+  ctx.clip();
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(calX, calY, calW, 44);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 22px ${font}`;
+  ctx.fillText(`${month}月`, calX + calW / 2, calY + 30);
+  ctx.fillStyle = '#111E33';
+  ctx.font = `800 54px ${font}`;
+  ctx.fillText(day, calX + calW / 2, calY + 105);
+  ctx.fillStyle = '#5F7189';
+  ctx.font = `600 18px ${font}`;
+  ctx.fillText(weekday, calX + calW / 2, calY + 134);
+  ctx.textAlign = 'left';
+
+  // Header right column: eyebrow, optional relative badge, title, summary
+  const rx = 216;
+  let eyebrowMaxW = 724;
+  if (rel) {
+    ctx.font = `700 20px ${font}`;
+    const pillW = Math.ceil(ctx.measureText(rel.text).width) + 32;
+    const pillH = 36;
+    const px = 944 - pillW;
+    const py = 48;
+    rRect(ctx, px, py, pillW, pillH, 18);
+    if (rel.urgent) {
+      ctx.fillStyle = '#FFE4A3';
+      ctx.fill();
+      ctx.fillStyle = '#7A4600';
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#F3F7FE';
+    }
+    ctx.textAlign = 'center';
+    ctx.fillText(rel.text, px + pillW / 2, py + 25);
+    ctx.textAlign = 'left';
+    eyebrowMaxW = px - rx - 14;
+  }
+
+  ctx.fillStyle = '#F1D99B';
+  ctx.font = `600 22px ${font}`;
+  text(ctx, `荷包 · ${cityName} 城市活动${event.category ? ` · ${event.category}` : ''}`, rx, 74, eyebrowMaxW, 1);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 42px ${font}`;
+  titleLines.forEach((l, i) => ctx.fillText(l, rx, titleStartY + i * 54));
+
+  if (summaryLines.length) {
+    ctx.fillStyle = '#D3E2F7';
+    ctx.font = `500 24px ${font}`;
+    summaryLines.forEach((l, i) => ctx.fillText(l, rx, summaryStartY + i * 34));
+  }
+
+  // Social proof / companion callout banner
+  if (!started) {
+    rRect(ctx, 56, bannerY, 888, bannerH, 16);
+    if (safeWant > 0) {
+      ctx.fillStyle = '#FFF7E3';
+      ctx.fill();
+      ctx.strokeStyle = '#E8C97E';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      drawSparkIcon(ctx, 94, bannerY + bannerH / 2, 13, '#C68A18');
+      ctx.fillStyle = '#7C4D07';
+      ctx.font = `700 26px ${font}`;
+      text(ctx, `已有 ${safeWant} 位在荷朋友标记「想去」 · 扫码一起结伴去`, 122, bannerY + 47, 800, 1);
+    } else {
+      ctx.fillStyle = '#EDF4FD';
+      ctx.fill();
+      ctx.strokeStyle = '#C6D8F3';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      drawSparkIcon(ctx, 94, bannerY + bannerH / 2, 13, '#1C4B8F');
+      ctx.fillStyle = '#14386E';
+      ctx.font = `700 26px ${font}`;
+      text(ctx, '找同城搭子一起去 · 扫码标记「想去」或一键发起约伴', 122, bannerY + 47, 800, 1);
+    }
+  }
+
+  // Optional CORS-safe official activity image
+  if (coverImg) {
+    coverRounded(ctx, coverImg, 56, photoY, 888, photoH, 16);
+    rRect(ctx, 56, photoY, 888, photoH, 16);
+    ctx.strokeStyle = '#DCE4F0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Structured event info card with tone-colored left accent stripe
+  rRect(ctx, 56, cardY, 888, cardH, 16);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#DCE4F0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.save();
+  rRect(ctx, 56, cardY, 888, cardH, 16);
+  ctx.clip();
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(56, cardY, 8, cardH);
+  ctx.restore();
+
+  let rowY = cardY + cardPadTop;
+  // Time row
+  drawClockIcon(ctx, 102, rowY + 14, 12, palette.accent);
+  ctx.fillStyle = '#111E33';
+  ctx.font = `700 27px ${font}`;
+  timeLines.forEach((l, i) => ctx.fillText(l, 132, rowY + 24 + i * 38));
+  rowY += timeBlockH + rowGap;
+
+  // Venue row
+  drawPinIcon(ctx, 102, rowY + 13, 12, '#4A6282');
+  ctx.fillStyle = '#334560';
+  ctx.font = `500 25px ${font}`;
+  placeLines.forEach((l, i) => ctx.fillText(l, 132, rowY + 22 + i * 35));
+  rowY += placeBlockH + rowGap;
+
+  // Fee pill row
+  if (feeBadge) {
+    drawTicketIcon(ctx, 102, rowY + 20, 12, free ? '#16694D' : '#7D520E');
+    ctx.font = `700 22px ${font}`;
+    const pillPadX = 20;
+    const pillTextW = Math.min(ctx.measureText(feeBadge).width, 680);
+    const pillW = Math.ceil(pillTextW) + pillPadX * 2;
+    const pillH = 42;
+    rRect(ctx, 132, rowY, pillW, pillH, 10);
+    ctx.fillStyle = free ? '#E6F5EE' : '#FAF2DF';
+    ctx.fill();
+    ctx.fillStyle = free ? '#16694D' : '#7D520E';
+    text(ctx, feeBadge, 132 + pillPadX, rowY + 29, 680, 1);
+
+    if (showExtraPrice) {
+      const extraX = 132 + pillW + 16;
+      const availW = 918 - extraX;
+      if (availW >= 180) {
+        ctx.fillStyle = '#5F7189';
+        ctx.font = `500 21px ${font}`;
+        text(ctx, extraPrice, extraX, rowY + 28, availW, 1);
+      }
+    }
+  }
+
+  // Editorial description & source attribution
+  if (descLines.length) {
+    ctx.fillStyle = '#445771';
+    ctx.font = `500 23px ${font}`;
+    descLines.forEach((l, i) => ctx.fillText(l, 60, descY + 16 + i * 36));
+  }
+  if (sourceLine) {
+    ctx.fillStyle = '#798BA3';
+    ctx.font = `500 18px ${font}`;
+    text(ctx, sourceLine, 60, sourceY + 14, 880, 1);
+  }
+
+  // Footer with scannable QR code
+  const qx = 944 - qrSize, qy = footerY + 26;
+  ctx.strokeStyle = '#D9E1EE';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(56, footerY);
+  ctx.lineTo(944, footerY);
+  ctx.stroke();
+
+  const footerTextW = qx - 84;
+  ctx.fillStyle = '#14386E';
+  ctx.font = `700 28px ${font}`;
+  text(ctx, started ? '扫码查看官方活动详情' : '微信长按识别 / 扫码一起去', 56, footerY + 62, footerTextW, 1);
+  ctx.fillStyle = '#334560';
+  ctx.font = `600 22px ${font}`;
+  text(ctx, `荷包 · ${hostLabel}`, 56, footerY + 108, footerTextW, 1);
+  ctx.fillStyle = '#617087';
+  ctx.font = `500 19px ${font}`;
+  text(ctx, started ? '查看完整日程、地址与官方信息' : '扫码看实时「想去」人数、留言拼伴或一键约伴', 56, footerY + 150, footerTextW, 2, 28);
+
+  drawQrBox(ctx, qr, qx, qy, cell, margin);
+  return { canvas, url: shareUrl };
+}
+
