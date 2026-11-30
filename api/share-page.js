@@ -4,7 +4,8 @@ import path from 'node:path';
 import { sql } from './_delft-db.js';
 import { cities, cityEvents } from '../delft/city-events.js';
 import { DEFAULT_SITE_ORIGIN } from '../delft/site-config.js';
-import { parseSurvivalChallenge, SURVIVAL_DAYS } from '../delft/nl-survival-bank.js';
+import { sanitizeRoomCode, tavernRoomLink } from '../delft/tavern-rules.js';
+import { queryTavernRoomSummary } from './_tavern.js';
 
 let cachedHtml = '';
 let cachedFeed = null;
@@ -79,6 +80,7 @@ export async function resolveShareMeta({
   origin = DEFAULT_SITE_ORIGIN,
   getListing,
   getEvent,
+  getTavernRoom,
   feedEvents = cityEvents,
 }) {
   const cleanOrigin = String(origin || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '');
@@ -162,28 +164,32 @@ export async function resolveShareMeta({
   }
 
   const cleanPath = String(pathname || '/').replace(/\/+$/, '') || '/';
-  if (cleanPath === '/play' || searchParams.has('sim')) {
-    const parsed = parseSurvivalChallenge(searchParams);
-    const playUrl = new URL('/play', cleanOrigin);
-    for (const k of ['sim', 'vs', 'vd', 've', 'vr']) {
-      if (searchParams.get(k)) playUrl.searchParams.set(k, searchParams.get(k));
-    }
-    if (parsed.challenger) {
-      const c = parsed.challenger;
-      const status = c.ending.kind === 'fail'
-        ? `撑到第 ${c.days}/${SURVIVAL_DAYS} 天阵亡（${c.ending.title}）`
-        : `通关解锁【${c.ending.title}】`;
+  const roomCode = sanitizeRoomCode(searchParams.get('room'));
+  if (cleanPath === '/play' || roomCode) {
+    const playUrl = roomCode ? tavernRoomLink(roomCode, cleanOrigin) : `${cleanOrigin}/play`;
+    const summary = roomCode && getTavernRoom ? await getTavernRoom(roomCode).catch(() => null) : null;
+    if (summary) {
+      if (summary.phase === 'finished' && summary.winnerName) {
+        return {
+          title: `👑 ${summary.winnerName} 拿下《运河骗子酒馆》赌神！点进来开下一局 · 荷包`,
+          description: `房间号 ${summary.code}（激战 ${summary.round} 轮）· 2–4 人实时在线吹牛牌 + 黑甘草盲盒轮盘，免下载 3 秒入座！`,
+          url: playUrl,
+          image: defaultImage,
+        };
+      }
       return {
-        title: `${c.name}在《在荷生存模拟器》${status}，你能活过 TA 吗？· 荷包`,
-        description: `60 秒同剧本 PK（${parsed.label}）：左右滑卡应对妖风、NS 晚点、Paracetamol 与 €1.35 Tikkie，看看你在荷兰能活几天！`,
-        url: playUrl.href,
+        title: `🃏 ${summary.hostName} 邀你进《运河骗子酒馆》开打（${summary.playerCount}/${summary.maxPlayers} 人）· 荷包`,
+        description: `房间号 ${summary.code} · 郁金香/自行车/奶酪/万能王冠实时吹牛出牌，抓包就喝黑甘草 6 杯轮盘！点进来 3 秒入座。`,
+        url: playUrl,
         image: defaultImage,
       };
     }
     return {
-      title: '《在荷生存模拟器》60 秒体验荷兰真实修罗场 · 荷包',
-      description: '左右滑卡撑过 12 天：妖风冰雹、NS 铁轨落叶、Huisarts 万能 Paracetamol、€1.35 Tikkie… 解锁 12 种奇葩在荷结局并拉好友同剧本 PK！',
-      url: playUrl.href,
+      title: roomCode
+        ? `🃏 邀请你加入《运河骗子酒馆》房间 ${roomCode} · 荷包`
+        : '🃏 《运河骗子酒馆》2–4 人实时在线吹牛牌 · 荷包',
+      description: '郁金香 / 自行车 / 奶酪 / 国王王冠实时在线吹牛出牌，掀桌抓包 + 黑甘草 6 杯盲盒轮盘！微信点开 3 秒开局。',
+      url: playUrl,
       image: defaultImage,
     };
   }
@@ -359,6 +365,7 @@ export default async function handler(req, res) {
       origin,
       getListing: id => withTimeout(queryListingFromDb(id)),
       getEvent: id => withTimeout(queryEventFromDb(id)),
+      getTavernRoom: code => withTimeout(queryTavernRoomSummary(code)),
       feedEvents: getCuratedFeed(),
     });
 

@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/share-page.js": {
-      "includeFiles": "delft/{index.html,events-feed.json,city-events.js,site-config.js,nl-survival-bank.js}"
+      "includeFiles": "delft/{index.html,events-feed.json,city-events.js,site-config.js,tavern-rules.js}"
     }
   },
   "headers": [

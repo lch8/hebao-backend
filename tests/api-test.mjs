@@ -1112,6 +1112,105 @@ test('daily news RSS extracts official cover thumbnails, filters local accident/
   assert.equal(sanitized[0].imageUrl, 'https://cdn.nos.nl/image/2026/11/29/ns-train.jpg');
 });
 
+test('Amsterdam Canal Tavern real-time PvP enforces hidden hands, bluff resolution, 6-cup licorice roulette and instant rematch', async () => {
+  const p1 = 'tv_host_alice';
+  const p2 = 'tv_guest_bob';
+
+  // 1. Create room + Join + Add/Remove Bot + Start
+  const created = await ask('tavernCreate', 'POST', { pid: p1, name: '小明' });
+  assert.equal(created.status, 200);
+  const code = created.data.room.code;
+  assert.match(code, /^[A-Z0-9]{4}$/);
+  assert.equal(created.data.room.phase, 'lobby');
+  assert.equal(created.data.room.isHost, true);
+
+  const joined = await ask('tavernJoin', 'POST', { code, pid: p2, name: '小红' });
+  assert.equal(joined.status, 200);
+  assert.equal(joined.data.room.players.length, 2);
+
+  const withBot = await ask('tavernAddBot', 'POST', { code, pid: p1 });
+  assert.equal(withBot.data.room.players.length, 3);
+  const botId = withBot.data.room.players.find(p => p.isBot).id;
+  const noBot = await ask('tavernRemoveBot', 'POST', { code, pid: p1, botId });
+  assert.equal(noBot.data.room.players.length, 2);
+
+  const started = await ask('tavernStart', 'POST', { code, pid: p1 });
+  assert.equal(started.status, 200);
+  let room = started.data.room;
+  assert.equal(room.phase, 'playing');
+  assert.equal(room.myHand.length, 5);
+
+  // 2. Anti-cheat check: neither player ever receives opponent's hand or hidden roulette bullet
+  for (const pl of room.players) {
+    assert.equal(pl.hand, undefined);
+    assert.equal(pl.bullet, undefined);
+  }
+
+  // 3. Emote taunt works in real time
+  const emoted = await ask('tavernEmote', 'POST', { code, pid: p1, emoteId: 'lekker' });
+  assert.equal(emoted.status, 200);
+  assert.equal(emoted.data.room.players.find(p => p.id === p1).emote.text, '这波很 Lekker');
+
+  // 4. Play rounds until one player hits Black Licorice and game finishes
+  let safety = 0;
+  while (room.phase !== 'finished' && safety++ < 25) {
+    if (room.phase === 'playing') {
+      const actor = room.activePlayerId;
+      const played = await ask('tavernPlay', 'POST', { code, pid: actor, indices: [0] });
+      assert.equal(played.status, 200);
+      room = played.data.room;
+      // Face-down played cards MUST remain hidden while phase === 'playing'
+      assert.equal(room.lastPlay.cards, undefined);
+
+      // Next player immediately challenges LIAR!
+      const challenger = room.activePlayerId;
+      const called = await ask('tavernCallLiar', 'POST', { code, pid: challenger });
+      assert.equal(called.status, 200);
+      room = called.data.room;
+      assert.equal(room.phase, 'reveal');
+      assert.equal(room.reveal.cards.length, 1);
+      const expectedLiar = room.reveal.cards.some(c => c !== room.targetCard && c !== 'crown');
+      assert.equal(room.reveal.wasLiar, expectedLiar);
+    }
+    if (room.phase === 'reveal') {
+      const step = await ask('tavernNext', 'POST', { code, pid: p1 });
+      assert.equal(step.status, 200);
+      room = step.data.room;
+      assert.equal(room.phase, 'penalty');
+    }
+    if (room.phase === 'penalty') {
+      const loserId = room.penalty.playerId;
+      const drank = await ask('tavernDrink', 'POST', { code, pid: loserId });
+      assert.equal(drank.status, 200);
+      room = drank.data.room;
+    }
+    if (room.phase === 'round_end') {
+      const nextR = await ask('tavernNext', 'POST', { code, pid: p1 });
+      assert.equal(nextR.status, 200);
+      room = nextR.data.room;
+    }
+  }
+
+  assert.equal(room.phase, 'finished');
+  assert.ok(room.winnerId === p1 || room.winnerId === p2);
+  const winner = room.players.find(p => p.id === room.winnerId);
+  assert.equal(winner.alive, true);
+  assert.equal(winner.wins, 1);
+
+  // 5. Polling with matching version returns compact unchanged response
+  const pollSame = await ask('tavernRoom', 'GET', undefined, undefined, { code, pid: p1, v: String(room.version) });
+  assert.equal(pollSame.data.unchanged, true);
+
+  // 6. Instant rematch in same room resets alive & cups while preserving cumulative wins
+  const rematch = await ask('tavernRematch', 'POST', { code, pid: p2 });
+  assert.equal(rematch.status, 200);
+  assert.equal(rematch.data.room.phase, 'playing');
+  assert.equal(rematch.data.room.round, 1);
+  assert.ok(rematch.data.room.players.every(p => p.alive && p.pulled === 0));
+  assert.equal(rematch.data.room.players.find(p => p.id === winner.id).wins, 1);
+});
+
+
 
 
 

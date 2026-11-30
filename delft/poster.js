@@ -1,6 +1,6 @@
 import { amsterdamInput, cities, eventPlace, eventPosterNote } from './city-events.js';
 import { isFreeActivity, relativeDayBadge, resolveTone, timeRange } from './activity-view.js';
-import { SURVIVAL_DAYS, SURVIVAL_STATS, buildSurvivalChallengeUrl, parseSeedMeta, sanitizeChallengerName } from './nl-survival-bank.js';
+import { TAVERN_CARDS, TAVERN_MAX_PLAYERS, sanitizeRoomCode, sanitizePlayerName, tavernRoomLink } from './tavern-rules.js';
 import qrcode from './vendor/qrcode.mjs';
 import { activityLink, eventShareLink, posterDestination, resolveSiteOrigin } from './site-config.js';
 
@@ -787,74 +787,99 @@ export async function createActivityPoster(event, { wantCount = 0, now = new Dat
   return { canvas, url: shareUrl };
 }
 
-export async function createSurvivalPoster({
-  seed,
-  name = '',
-  role,
-  days = 1,
-  stats = {},
-  ending,
-  lastCard = null,
-  lastChoice = null,
-  vsComparison = null,
-  unlockedCount = 1,
-  totalEndings = 12,
-  now = new Date(),
+function drawTavernSuit(ctx, suitId, cx, cy, r, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (suitId === 'tulip') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + r * 0.25);
+    ctx.bezierCurveTo(cx - r * 0.9, cy + r * 0.15, cx - r * 0.85, cy - r * 0.65, cx - r * 0.45, cy - r * 0.85);
+    ctx.lineTo(cx - r * 0.15, cy - r * 0.42);
+    ctx.lineTo(cx, cy - r * 0.95);
+    ctx.lineTo(cx + r * 0.15, cy - r * 0.42);
+    ctx.lineTo(cx + r * 0.45, cy - r * 0.85);
+    ctx.bezierCurveTo(cx + r * 0.85, cy - r * 0.65, cx + r * 0.9, cy + r * 0.15, cx, cy + r * 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + r * 0.25);
+    ctx.lineTo(cx, cy + r * 0.95);
+    ctx.stroke();
+  } else if (suitId === 'bike') {
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.56, cy + r * 0.28, r * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + r * 0.56, cy + r * 0.28, r * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.56, cy + r * 0.28);
+    ctx.lineTo(cx - r * 0.08, cy - r * 0.26);
+    ctx.lineTo(cx + r * 0.45, cy - r * 0.26);
+    ctx.lineTo(cx + r * 0.56, cy + r * 0.28);
+    ctx.moveTo(cx - r * 0.08, cy - r * 0.26);
+    ctx.lineTo(cx + r * 0.02, cy + r * 0.28);
+    ctx.lineTo(cx - r * 0.56, cy + r * 0.28);
+    ctx.moveTo(cx + r * 0.35, cy - r * 0.52);
+    ctx.lineTo(cx + r * 0.55, cy - r * 0.52);
+    ctx.stroke();
+  } else if (suitId === 'cheese') {
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.85, cy + r * 0.55);
+    ctx.lineTo(cx + r * 0.85, cy + r * 0.55);
+    ctx.lineTo(cx + r * 0.85, cy - r * 0.2);
+    ctx.lineTo(cx - r * 0.25, cy - r * 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFF8E6';
+    ctx.beginPath(); ctx.arc(cx - r * 0.05, cy + r * 0.18, r * 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + r * 0.42, cy + r * 0.26, r * 0.13, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + r * 0.22, cy - r * 0.12, r * 0.11, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.82, cy + r * 0.52);
+    ctx.lineTo(cx - r * 0.92, cy - r * 0.36);
+    ctx.lineTo(cx - r * 0.34, cy + r * 0.05);
+    ctx.lineTo(cx, cy - r * 0.68);
+    ctx.lineTo(cx + r * 0.34, cy + r * 0.05);
+    ctx.lineTo(cx + r * 0.92, cy - r * 0.36);
+    ctx.lineTo(cx + r * 0.82, cy + r * 0.52);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export async function createTavernPoster({
+  mode = 'invite', // 'invite' | 'result'
+  code = '',
+  hostName = '房主',
+  winnerName = '',
+  round = 1,
+  players = [],
 } = {}) {
-  const meta = parseSeedMeta(seed, now);
-  const playerLabel = sanitizeChallengerName(name) || '在荷幸存者';
-  const shareUrl = buildSurvivalChallengeUrl({
-    seed: meta.seed,
-    name: sanitizeChallengerName(name),
-    days,
-    endingId: ending?.id,
-    role: role?.id,
-  });
+  const cleanCode = sanitizeRoomCode(code);
+  const shareUrl = tavernRoomLink(cleanCode);
   const hostLabel = new URL(resolveSiteOrigin()).hostname;
-  const isFail = ending?.kind === 'fail';
-  const isSecret = ending?.kind === 'secret';
-  const accent = isSecret ? '#C68A18' : isFail ? '#C25637' : '#1F7A5A';
-
-  const cleanText = str => String(str || '').replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\s]+/u, '').trim();
-  const titleStr = `【${ending?.title || '在荷生存报告'}】`;
-  const subStr = `${playerLabel} · ${cleanText(role?.name || '在荷新人')} · 存活 ${days} / ${SURVIVAL_DAYS} 天`;
-  const epitaphStr = String(ending?.epitaph || '');
-  const momentTitle = isFail ? '压死骆驼的最后一根稻草' : isSecret ? '触发隐藏结局的关键一击' : '本局最难忘的在荷瞬间';
-  const momentBadge = lastCard ? cleanText(lastCard.badge) : '';
-  const momentPrompt = lastCard?.prompt ? String(lastCard.prompt) : '';
-  const momentChoice = lastChoice?.label ? `选择：${lastChoice.label}` : '';
-
-  const probe = document.createElement('canvas').getContext('2d');
-  probe.font = `800 44px ${font}`;
-  const titleLines = lines(probe, titleStr, 650, 2);
-  const headerH = Math.max(236, 136 + (titleLines.length - 1) * 56 + 96);
-
-  let cursorY = headerH + 30;
-  const pkH = vsComparison ? 78 : 0;
-  const pkY = cursorY;
-  if (vsComparison) cursorY += pkH + 24;
-
-  probe.font = `500 24px ${font}`;
-  const epiLines = lines(probe, epitaphStr, 824, 3);
-  const statCardY = cursorY;
-  const epiBlockH = epiLines.length * 36;
-  const statGridTopOffset = 34 + epiBlockH + 28;
-  const statCardH = statGridTopOffset + 2 * 74 + 22;
-  cursorY = statCardY + statCardH + 26;
-
-  probe.font = `500 22px ${font}`;
-  const promptLines = momentPrompt ? lines(probe, momentPrompt, 824, 2) : [];
-  probe.font = `600 21px ${font}`;
-  const choiceLines = momentChoice ? lines(probe, momentChoice, 824, 1) : [];
-  const momentY = cursorY;
-  const hasMoment = promptLines.length > 0;
-  const momentH = hasMoment ? (68 + promptLines.length * 33 + (choiceLines.length ? 36 : 0) + 22) : 0;
-  if (hasMoment) cursorY += momentH + 24;
+  const isResult = mode === 'result';
+  const safeHost = sanitizePlayerName(hostName) || '好友';
+  const safeWinner = sanitizePlayerName(winnerName) || players.find(p => p.alive)?.name || safeHost;
 
   const qr = makeQr(shareUrl);
   const cell = 4, margin = 4;
   const qrSize = (qr.getModuleCount() + margin * 2) * cell;
-  const footerY = Math.max(headerH + 540, cursorY + 12);
+
+  const headerH = 246;
+  const suitsY = headerH + 34;
+  const suitsH = 196;
+  const bodyCardY = isResult ? headerH + 34 : suitsY + suitsH + 26;
+  const rowCount = isResult ? Math.max(1, Math.min(4, players.length)) : 0;
+  const bodyCardH = isResult ? (76 + rowCount * 84 + 22) : 230;
+  const footerY = Math.max(810, bodyCardY + bodyCardH + 38);
   const totalHeight = Math.max(1060, footerY + Math.max(qrSize + 64, 218));
 
   const canvas = document.createElement('canvas');
@@ -863,146 +888,161 @@ export async function createSurvivalPoster({
   await document.fonts?.ready?.catch?.(() => {});
   const ctx = canvas.getContext('2d');
 
-  // Warm archive paper backdrop
+  // Warm paper backdrop
   ctx.fillStyle = '#F7F6F2';
   ctx.fillRect(0, 0, 1000, totalHeight);
 
-  // Header
+  // Deep Delft Tavern Header
   drawDelftHeader(ctx, 1000, headerH);
   ctx.fillStyle = '#F1D99B';
   ctx.font = `600 22px ${font}`;
-  text(ctx, `荷包 · 在荷生存结案报告 · ${meta.label}`, 56, 68, 650, 1);
+  ctx.fillText(isResult ? `荷包 · 运河骗子酒馆 · 结算战报` : `荷包 · 运河骗子酒馆 · 实时在线 PK`, 56, 68);
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `800 44px ${font}`;
-  titleLines.forEach((l, i) => ctx.fillText(l, 56, 134 + i * 56));
+  ctx.font = `800 46px ${font}`;
+  const mainTitle = isResult ? `【${safeWinner}】称霸本桌！` : `${safeHost} 邀你开一局吹牛牌！`;
+  text(ctx, mainTitle, 56, 138, 660, 1);
 
-  const subY = 134 + (titleLines.length - 1) * 56 + 48;
   ctx.fillStyle = '#D5E4F7';
   ctx.font = `500 23px ${font}`;
-  text(ctx, subStr, 56, subY, 660, 1);
+  const subLine = isResult
+    ? `激战 ${round} 轮 · 房间号 ${cleanCode} · 扫码进房再来一局`
+    : `2–4 人实时同屏开打 · 已入座 ${players.length || 1}/${TAVERN_MAX_PLAYERS} 人`;
+  text(ctx, subLine, 56, 190, 660, 1);
 
-  // Tilted official rubber stamp on top-right
-  const stampText = ending?.stamp || (isFail ? '在荷阵亡' : '通关封神');
-  ctx.save();
-  ctx.translate(838, Math.round(headerH / 2) - 4);
-  ctx.rotate(-0.11);
-  const sw = 186, sh = 74;
-  rRect(ctx, -sw / 2, -sh / 2, sw, sh, 12);
-  ctx.fillStyle = isFail ? 'rgba(194, 86, 55, 0.24)' : 'rgba(217, 181, 102, 0.22)';
-  ctx.fill();
-  ctx.strokeStyle = isFail ? '#FFB49E' : '#F4D582';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  rRect(ctx, -sw / 2 + 6, -sh / 2 + 6, sw - 12, sh - 12, 8);
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.fillStyle = isFail ? '#FFD9CD' : '#FFEAB0';
-  ctx.font = `800 28px ${font}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(stampText, 0, 10);
-  ctx.restore();
-  ctx.textAlign = 'left';
-
-  // Friend PK verdict banner
-  if (vsComparison) {
-    rRect(ctx, 56, pkY, 888, pkH, 16);
-    if (vsComparison.outcome === 'win') {
-      ctx.fillStyle = '#FFF6DF';
-      ctx.fill();
-      ctx.strokeStyle = '#E8C56E';
-    } else if (vsComparison.outcome === 'lose') {
-      ctx.fillStyle = '#FCEEE9';
-      ctx.fill();
-      ctx.strokeStyle = '#E6B2A1';
-    } else {
-      ctx.fillStyle = '#EEF4FD';
-      ctx.fill();
-      ctx.strokeStyle = '#C4D7F2';
-    }
-    ctx.lineWidth = 1.5;
+  // Right Badge: Room Code Ticket (invite) or Golden Champion Stamp (result)
+  if (isResult) {
+    ctx.save();
+    ctx.translate(838, 122);
+    ctx.rotate(-0.11);
+    rRect(ctx, -96, -38, 192, 76, 12);
+    ctx.fillStyle = 'rgba(217, 181, 102, 0.24)';
+    ctx.fill();
+    ctx.strokeStyle = '#F4D582';
+    ctx.lineWidth = 3;
     ctx.stroke();
-    drawSparkIcon(ctx, 94, pkY + pkH / 2, 12, vsComparison.outcome === 'lose' ? '#C25637' : '#C68A18');
-    ctx.fillStyle = vsComparison.outcome === 'lose' ? '#9B3C22' : '#6F4405';
-    ctx.font = `700 25px ${font}`;
-    text(ctx, `同剧本 PK 战果 · ${vsComparison.headline}`, 120, pkY + 48, 800, 1);
+    rRect(ctx, -90, -32, 180, 64, 8);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#FFEAB0';
+    ctx.font = `800 28px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('运河赌神', 0, 10);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  } else {
+    rRect(ctx, 738, 56, 206, 132, 18);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(241, 217, 155, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F1D99B';
+    ctx.font = `700 20px ${font}`;
+    ctx.fillText('房间号', 841, 96);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 44px ${font}`;
+    ctx.fillText(cleanCode || 'PLAY', 841, 152);
+    ctx.textAlign = 'left';
   }
 
-  // Epitaph + 2x2 Final Stats Card
-  rRect(ctx, 56, statCardY, 888, statCardH, 18);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.strokeStyle = '#DCE4F0';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  if (!isResult) {
+    // 4-Card Dutch Suit Visual Showcase
+    const suits = [TAVERN_CARDS.tulip, TAVERN_CARDS.bike, TAVERN_CARDS.cheese, TAVERN_CARDS.crown];
+    const gap = 20;
+    const cardW = (888 - gap * 3) / 4;
+    suits.forEach((s, idx) => {
+      const cx = 56 + idx * (cardW + gap);
+      rRect(ctx, cx, suitsY, cardW, suitsH, 18);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.strokeStyle = s.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
-  ctx.save();
-  rRect(ctx, 56, statCardY, 888, statCardH, 18);
-  ctx.clip();
-  ctx.fillStyle = accent;
-  ctx.fillRect(56, statCardY, 888, 6);
-  ctx.restore();
+      rRect(ctx, cx + 12, suitsY + 12, cardW - 24, 108, 12);
+      ctx.fillStyle = s.bg;
+      ctx.fill();
 
-  ctx.fillStyle = '#1E2F47';
-  ctx.font = `500 24px ${font}`;
-  epiLines.forEach((l, i) => ctx.fillText(l, 88, statCardY + 48 + i * 36));
+      drawTavernSuit(ctx, s.id, cx + cardW / 2, suitsY + 66, 30, s.color);
 
-  const gridTop = statCardY + statGridTopOffset;
-  const colW = 394;
-  SURVIVAL_STATS.forEach((st, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const sx = 88 + col * (colW + 36);
-    const sy = gridTop + row * 74;
-    const val = Math.max(0, Math.min(100, Math.round(Number(stats[st.key]) || 0)));
-    const barColor = val <= 15 ? '#C25637' : st.color;
-
-    ctx.fillStyle = '#334560';
-    ctx.font = `700 21px ${font}`;
-    ctx.fillText(st.label, sx, sy + 20);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = val <= 15 ? '#C25637' : '#111E33';
-    ctx.font = `800 22px ${font}`;
-    ctx.fillText(`${val}`, sx + colW, sy + 20);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#111E33';
+      ctx.font = `800 24px ${font}`;
+      ctx.fillText(s.name, cx + cardW / 2, suitsY + 152);
+      ctx.fillStyle = s.color;
+      ctx.font = `700 16px ${font}`;
+      ctx.fillText(s.wild ? '万能癞子 ×2' : `共 ${s.count} 张`, cx + cardW / 2, suitsY + 180);
+    });
     ctx.textAlign = 'left';
 
-    rRect(ctx, sx, sy + 32, colW, 14, 7);
-    ctx.fillStyle = '#EAEFF7';
+    // Crisp 3-step Rules & Current Lobby Card
+    rRect(ctx, 56, bodyCardY, 888, bodyCardH, 18);
+    ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    if (val > 0) {
-      rRect(ctx, sx, sy + 32, Math.max(14, Math.round((colW * val) / 100)), 14, 7);
-      ctx.fillStyle = barColor;
-      ctx.fill();
-    }
-  });
-
-  // Key moment quote card
-  if (hasMoment) {
-    rRect(ctx, 56, momentY, 888, momentH, 16);
-    ctx.fillStyle = '#FBF8F1';
-    ctx.fill();
-    ctx.strokeStyle = '#E6DEC9';
+    ctx.strokeStyle = '#DCE4F0';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = isFail ? '#B04628' : '#1C4B8F';
-    ctx.font = `700 21px ${font}`;
-    text(ctx, `${momentTitle}${momentBadge ? ` · ${momentBadge}` : ''}`, 88, momentY + 40, 824, 1);
+    ctx.fillStyle = '#14386E';
+    ctx.font = `800 25px ${font}`;
+    ctx.fillText('15 秒看懂玩法 · 微信打开直接开局', 88, bodyCardY + 50);
 
-    ctx.fillStyle = '#2B3E58';
+    const rules = [
+      '1. 每轮指定 1 种目标牌，轮流暗扣出 1–3 张（真出还是吹牛全凭演技）',
+      '2. 下家可选择「继续跟牌」或「掀桌质疑！」抓到吹牛当场反转',
+      '3. 输家抽 6 杯荷兰盲盒轮盘：躲过热可可继续战，喝中超咸黑甘草出局！',
+    ];
+    ctx.fillStyle = '#334560';
     ctx.font = `500 22px ${font}`;
-    promptLines.forEach((l, i) => ctx.fillText(l, 88, momentY + 78 + i * 33));
+    rules.forEach((line, i) => text(ctx, line, 88, bodyCardY + 98 + i * 44, 824, 1));
+  } else {
+    // Result Table Standings Card
+    rRect(ctx, 56, bodyCardY, 888, bodyCardH, 18);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.strokeStyle = '#DCE4F0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-    if (choiceLines.length) {
-      const cy = momentY + 78 + promptLines.length * 33 + 6;
-      ctx.fillStyle = '#6A7B92';
-      ctx.font = `600 20px ${font}`;
-      ctx.fillText(choiceLines[0], 88, cy);
-    }
+    ctx.fillStyle = '#14386E';
+    ctx.font = `800 25px ${font}`;
+    ctx.fillText('本局牌桌战况', 88, bodyCardY + 48);
+
+    const ordered = [...players].sort((a, b) => Number(b.alive) - Number(a.alive) || (b.stats?.caught || 0) - (a.stats?.caught || 0));
+    ordered.slice(0, 4).forEach((p, idx) => {
+      const ry = bodyCardY + 72 + idx * 84;
+      rRect(ctx, 84, ry, 832, 70, 14);
+      ctx.fillStyle = p.alive ? '#FFF9EA' : '#F6F8FC';
+      ctx.fill();
+      ctx.strokeStyle = p.alive ? '#E8C97E' : '#E3EAF4';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = p.alive ? '#8B5908' : '#111E33';
+      ctx.font = `800 24px ${font}`;
+      text(ctx, `${idx + 1}. ${p.name}`, 108, ry + 43, 300, 1);
+
+      const statStr = `吹牛成功 ${p.stats?.bluffs || 0} · 抓包 ${p.stats?.caught || 0} · 喝 ${p.pulled || 0}/6 杯`;
+      ctx.fillStyle = '#53657E';
+      ctx.font = `500 19px ${font}`;
+      text(ctx, statStr, 412, ry + 42, 340, 1);
+
+      const badgeTxt = p.alive ? '运河赌神' : '黑甘草出局';
+      const bw = p.alive ? 116 : 132;
+      rRect(ctx, 898 - bw, ry + 17, bw, 36, 18);
+      ctx.fillStyle = p.alive ? '#C68A18' : '#FCECE7';
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = p.alive ? '#FFFFFF' : '#B54225';
+      ctx.font = `700 18px ${font}`;
+      ctx.fillText(badgeTxt, 898 - bw / 2, ry + 41);
+      ctx.textAlign = 'left';
+    });
   }
 
-  // Footer with PK QR code
+  // Footer with Scannable Room QR
   const qx = 944 - qrSize, qy = footerY + 24;
   ctx.strokeStyle = '#D9E1EE';
   ctx.lineWidth = 1.5;
@@ -1014,16 +1054,17 @@ export async function createSurvivalPoster({
   const footerTextW = qx - 84;
   ctx.fillStyle = '#14386E';
   ctx.font = `700 28px ${font}`;
-  text(ctx, '微信长按识别 · 60秒同剧本 PK', 56, footerY + 60, footerTextW, 1);
+  text(ctx, isResult ? '微信长按识别 · 进房再来一局' : '微信长按识别 · 3 秒入座开打', 56, footerY + 60, footerTextW, 1);
   ctx.fillStyle = '#334560';
   ctx.font = `600 22px ${font}`;
-  text(ctx, `${playerLabel}活了 ${days} 天，看你在荷兰能撑几天？`, 56, footerY + 106, footerTextW, 1);
+  text(ctx, `房间号 ${cleanCode} · 荷包 ${hostLabel}`, 56, footerY + 106, footerTextW, 1);
   ctx.fillStyle = '#617087';
   ctx.font = `500 18px ${font}`;
-  text(ctx, `荷包 · ${hostLabel} · 已解锁 ${unlockedCount}/${totalEndings} 种奇葩结局`, 56, footerY + 148, footerTextW, 1);
+  text(ctx, '免下载免注册，微信/浏览器点开即与好友实时同屏对战', 56, footerY + 148, footerTextW, 1);
 
   drawQrBox(ctx, qr, qx, qy, cell, margin);
   return { canvas, url: shareUrl };
 }
+
 
 

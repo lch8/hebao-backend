@@ -182,6 +182,12 @@ export async function ensureSchema() {
         updated_at TEXT NOT NULL,
         PRIMARY KEY(quiz_type, item_id, actor_key)
       )`);
+      await sql(`CREATE TABLE IF NOT EXISTS tavern_rooms (
+        code TEXT PRIMARY KEY,
+        version INTEGER NOT NULL DEFAULT 1,
+        state_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`);
 
       await sql('CREATE INDEX IF NOT EXISTS delft_listings_updated ON delft_listings(updated_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_listings_owner ON delft_listings(owner_id,created_at)');

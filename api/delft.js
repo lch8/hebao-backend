@@ -3,6 +3,7 @@ import { sendTransactionalEmail, notifyEventAttendees } from './_notify.js';
 import { isCosUrl, isDbImageUrl, deleteDbImagesFor } from './_image-store.js';
 import { loadDailyNewsEditions, generateDailyNews, ensureTodayDailyNews } from './_daily-news.js';
 import { getNlStatus } from './_nl-status.js';
+import { handleTavernAction } from './_tavern.js';
 export const config = { runtime: 'edge' };
 
 const statuses = new Set(['available', 'reserved', 'sold']);
@@ -20,7 +21,8 @@ const cityLabels = {
 };
 const funnelEvents = new Set([
   'page_view', 'auth_request', 'auth_success', 'poster_generate', 'study_poster',
-  'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade', 'news_read', 'daily_pulse'
+  'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade',
+  'news_read', 'daily_pulse', 'activity_poster', 'tavern_create', 'tavern_start', 'tavern_poster'
 ]);
 const reportTargets = new Set(['listing', 'event', 'message', 'comment']);
 const reportReasons = new Set(['疑似诈骗或定金诱导', '虚假或违禁商品', '骚扰或不当言论', '活动信息失实', '其他问题']);
@@ -292,6 +294,18 @@ export default async function handler(request) {
     }
 
     await ensureSchema();
+
+    if (action && action.startsWith('tavern')) {
+      const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+      const query = Object.fromEntries(url.searchParams.entries());
+      try {
+        const res = await handleTavernAction(action, { method: request.method, query, body });
+        return json(res.data, res.status);
+      } catch (err) {
+        return json({ error: err?.message || '操作失败，请重试' }, err?.status || 400);
+      }
+    }
+
     const user = await authId(request);
 
     if (request.method === 'GET') {

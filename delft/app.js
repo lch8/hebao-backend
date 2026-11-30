@@ -1,7 +1,7 @@
 // Hebao frontend: zero framework bloat, GDPR-friendly first-party funnel, WeChat WebView ready.
 import { readDraft, writeDraft, deleteDraft } from './draft-store.js';
-import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy, createSurvivalPoster } from './poster.js';
-import { parseSurvivalChallenge } from './nl-survival-bank.js';
+import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy, createTavernPoster } from './poster.js';
+import { sanitizeRoomCode } from './tavern-rules.js';
 import { downloadCalendarIcs } from './ics.js';
 import { marketProducts, itemPrice, favoriteKey } from './market-view.js';
 import {
@@ -472,28 +472,31 @@ async function tab(name, { updateUrl = true } = {}) {
               }
             },
             getNickname: () => localStorage.getItem('hebao_nickname') || '',
-            onSurvivalStart: () => trackEvent('nl_survival_start'),
-            onSurvivalComplete: () => trackEvent('nl_survival_complete'),
-            onShareSurvivalPoster: async spec => {
+            onTavernCreate: () => trackEvent('tavern_create'),
+            onTavernStart: () => trackEvent('tavern_start'),
+            onShareTavernPoster: async spec => {
               try {
-                const { canvas } = await createSurvivalPoster(spec);
-                trackEvent('nl_survival_poster');
-                $('posterHeading').textContent = spec.vsComparison ? '在荷生存 PK 战报海报' : '在荷生存结案报告';
+                const { canvas } = await createTavernPoster(spec);
+                trackEvent('tavern_poster');
+                const isResult = spec.mode === 'result';
+                $('posterHeading').textContent = isResult ? '运河骗子酒馆战报海报' : '运河骗子酒馆开房邀请海报';
                 $('eventShareText').value = spec.shareCopy || '';
                 $('eventShareText').hidden = true;
-                $('copyEventShare').textContent = spec.vsComparison
-                  ? (spec.vsComparison.outcome === 'win' ? '复制反杀战书' : '复制战报发群')
-                  : '复制战书发群';
+                $('copyEventShare').textContent = isResult ? '复制战报发群' : '复制邀请链接';
                 $('copyEventShare').hidden = !spec.shareCopy;
                 await presentPosterModal(canvas, {
-                  fileName: `荷包-在荷生存-${spec.ending?.id || 'report'}.jpg`,
-                  altText: `在荷生存结案报告：${spec.ending?.title || ''}`,
+                  fileName: isResult ? `荷包-骗子酒馆战报-${spec.code}.jpg` : `荷包-骗子酒馆开房-${spec.code}.jpg`,
+                  altText: isResult ? '运河骗子酒馆战报海报与进房二维码' : `运河骗子酒馆房间 ${spec.code} 邀请海报`,
                   isListingPoster: false,
-                  shareTitle: `我在《在荷生存模拟器》解锁【${spec.ending?.title || '结案报告'}】· 荷包`,
-                  hintText: '保存海报发微信群拉好友同剧本 PK，也可复制下方战书。',
+                  shareTitle: isResult
+                    ? `👑 ${spec.winnerName} 拿下《运河骗子酒馆》赌神！· 荷包`
+                    : `🃏 邀你进《运河骗子酒馆》房间 ${spec.code} 开打！· 荷包`,
+                  hintText: isResult
+                    ? '保存战报海报甩进微信群，好友扫码即可进房开下一局！'
+                    : '保存海报发进微信群，好友长按识别二维码 3 秒入座开打！',
                 });
               } catch (error) {
-                toast(error?.message || '结案海报生成失败，请重试');
+                toast(error?.message || '海报生成失败，请重试');
               }
             },
             gradeWriting: async payload => {
@@ -4470,20 +4473,17 @@ async function applyRoute() {
   if (location.href !== current || state.activeTab !== name) return;
 
   const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
-  const wantsSurvival = cleanPath === '/play' || query.has('sim');
+  const roomCode = sanitizeRoomCode(query.get('room'));
+  const wantsTavern = cleanPath === '/play' || Boolean(roomCode);
   if (name === 'dutch') {
     const reqView = query.get('view');
     if (wantsCityInfo) {
       dutchView?.openView?.('city');
       activeActivity = routeActivity;
       renderCityEvents();
-    } else if (wantsSurvival) {
+    } else if (wantsTavern) {
       dutchView?.openView?.('news', { silent: true });
-      const challenge = parseSurvivalChallenge(query);
-      dutchView?.openSurvival?.({
-        seed: challenge.seed,
-        challenger: challenge.challenger,
-      });
+      dutchView?.openTavern?.({ roomCode });
     } else if (cleanPath === '/news') {
       dutchView?.openView?.('news');
     } else if (['news', 'city', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {

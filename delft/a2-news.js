@@ -10,10 +10,10 @@ import {
   playPulseClip, stopPulseAudio, subscribePulseAudio,
 } from './daily-pulse.js';
 import {
-  renderSurvivalMasthead, createSurvivalModal,
-} from './nl-survival.js';
+  renderTavernMasthead, createTavernModal,
+} from './tavern.js';
 import { pulseEditionForDay } from './daily-pulse-bank.js';
-import { amsterdamTodayKey } from './nl-survival-bank.js';
+import { amsterdamInput } from './city-events.js';
 
 const ICON_SPEAK = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const ICON_STOP = '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
@@ -221,17 +221,9 @@ export function mountDailyNews(root, storage, hooks = {}) {
   let readerCommentsOpen = false;
 
   let pulsePeekOpen = false;
-  const survivalModal = createSurvivalModal({
+  const tavernModal = createTavernModal({
     storage,
-    hooks: {
-      ...hooks,
-      onSaveWord: word => {
-        const saved = ledger.toggleNewsWord(word);
-        hooks.onChange?.();
-        render();
-        return saved;
-      },
-    },
+    hooks,
     onStateChange: () => render(),
   });
   subscribePulseAudio(() => {
@@ -1005,10 +997,10 @@ export function mountDailyNews(root, storage, hooks = {}) {
   function render() {
     const data = ledger.read();
     const vocabCount = (data.newsWords || []).length;
-    const todayPhrase = pulseEditionForDay(amsterdamTodayKey())?.phrase?.nl || '';
+    const todayPhrase = pulseEditionForDay(amsterdamInput(new Date()).slice(0, 10))?.phrase?.nl || '';
     const phraseSaved = Boolean(todayPhrase && (data.newsWords || []).some(w => String(w.nl || '').toLowerCase() === todayPhrase.toLowerCase()));
     const pulseRibbon = viewMode === 'feed'
-      ? renderSurvivalMasthead({
+      ? renderTavernMasthead({
           storage,
           phrasePeekOpen: pulsePeekOpen,
           phraseSaved,
@@ -1064,11 +1056,11 @@ export function mountDailyNews(root, storage, hooks = {}) {
       render();
       return;
     }
-    if (e.target.closest('[data-survival-open],[data-pulse-open]')) {
+    if (e.target.closest('[data-tavern-open],[data-survival-open],[data-pulse-open]')) {
       e.stopPropagation();
       stopSpeech();
       stopPulseAudio();
-      survivalModal.open({ showReportIfDone: true });
+      tavernModal.open();
       return;
     }
     const langBtn = e.target.closest('[data-news-lang]');
@@ -1221,10 +1213,10 @@ export function mountDailyNews(root, storage, hooks = {}) {
       if (next !== cityCount) { cityCount = next; render(); }
     },
     refresh: () => renderAll(),
-    openSurvival: opts => {
+    openTavern: opts => {
       stopSpeech();
       stopPulseAudio();
-      survivalModal.open(opts);
+      tavernModal.open(opts);
     },
     pause: stopSpeech,
   };
