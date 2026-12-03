@@ -658,5 +658,18 @@ test('Amsterdam Canal Tavern rules, room invite/result copy and live /play?room=
   assert.match(winOg.title, /小红 拿下《运河骗子酒馆》赌神/);
 });
 
+test('single-column grid containers wrapping horizontal scrollers use minmax(0, 1fr) to prevent mobile right-edge clipping', () => {
+  const css = readFileSync(new URL('../delft/theme.css', import.meta.url), 'utf8');
+  for (const sel of ['.news-shell', '.market-chips-stack', '.detail-hero-gallery', '.tv-modal', '.tv-body']) {
+    const escaped = sel.replace('.', '\\.');
+    const m = css.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
+    assert.ok(m, `Expected rule for ${sel}`);
+    assert.match(m[0], /grid-template-columns:\s*minmax\(0,\s*1fr\)/, `${sel} must constrain its grid track with minmax(0, 1fr)`);
+  }
+  const toolbar = css.match(/\.news-feed-toolbar\s*\{[^}]*\}/);
+  assert.ok(toolbar && /min-width:\s*0/.test(toolbar[0]) && /max-width:\s*100%/.test(toolbar[0]));
+});
+
+
 
 

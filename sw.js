@@ -1,6 +1,6 @@
 // Hebao PWA Service Worker — Network-First HTML/JS/CSS (zero version skew) + Cache-First immutable audio/icons.
-const SHELL_CACHE = 'hebao-shell-v20261130c';
-const ASSET_CACHE = 'hebao-assets-v20261130c';
+const SHELL_CACHE = 'hebao-shell-v20261203a';
+const ASSET_CACHE = 'hebao-assets-v20261203a';
 const MEDIA_CACHE = 'hebao-media-v1';
 
 const PRECACHE_URLS = [

@@ -1271,10 +1271,10 @@ select:not([multiple]):hover { border-color: #a9bad3; }
 
 /* Market Detail, Full-Width Hero Gallery & Dark Immersive Lightbox */
 .market-heading { margin-bottom: 12px; }
-.market-chips-stack { display: grid; gap: 6px; }
+.market-chips-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .detail-lead { margin: 0; font-size: 13.5px; }
 #detailContent > h2 { padding-right: 42px; }
-.detail-hero-gallery { display: grid; gap: 10px; margin: 28px 0 16px; }
+.detail-hero-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 28px 0 16px; min-width: 0; }
 .detail-hero-stage {
   position: relative;
   width: 100%;
@@ -1864,10 +1864,12 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
 .flash-done p { margin: 0; color: var(--muted); }
 
 /* ---------- Daily Dutch News (Editorial 2-Col Desktop / Collapsible Mobile) ---------- */
-.news-shell { display: grid; gap: 10px; }
+.news-shell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .news-subtabs {
   margin: 0;
   gap: 24px;
+  min-width: 0;
+  max-width: 100%;
 }
 .news-subtabs > button {
   font-size: 14.5px;
@@ -1880,6 +1882,8 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   justify-content: space-between;
   gap: 8px 12px;
   min-height: 30px;
+  min-width: 0;
+  max-width: 100%;
 }
 .news-utility-left {
   display: flex;
@@ -2005,6 +2009,8 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   padding: 2px 0;
@@ -2055,8 +2061,17 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   justify-content: space-between;
   gap: 10px;
   min-height: 30px;
+  min-width: 0;
+  max-width: 100%;
 }
-.news-feed-toolbar .news-day-strip { flex: 1; min-width: 0; margin: 0; }
+.news-feed-toolbar .news-day-strip {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-right: 12px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent 100%);
+}
 .news-progress-label {
   font-size: 12px;
   font-weight: 600;
@@ -4445,6 +4460,7 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 7px 10px;
   }
+  .masthead-kicker-row { min-width: 0; flex-wrap: wrap; gap: 4px 5px; }
   .masthead-phrase-line {
     grid-column: 1 / -1;
     order: 3;
@@ -4969,6 +4985,7 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   overflow-y: auto;
   overflow-x: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 11px;
 }
 .tv-top-bar {
@@ -5003,7 +5020,7 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
   white-space: nowrap;
 }
 .tv-close-btn { top: -2px !important; right: -2px !important; }
-.tv-body { display: grid; gap: 11px; }
+.tv-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; min-width: 0; }
 
 /* Home & Invite Banner */
 .tv-invite-banner {
