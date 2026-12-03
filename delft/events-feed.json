@@ -1,43 +1,6 @@
 {
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-03",
   "events": [
-    {
-      "id": "westerkerk-lunchconcert-amsterdam-2026-12-02",
-      "city": "amsterdam",
-      "title": "Westerkerk · 午间管风琴音乐会",
-      "originalTitle": "Lunchconcert – Evan Bogerd",
-      "summary": "花半小时听 Evan Bogerd 演奏教堂的 Duyschot 管风琴",
-      "description": "从 Prinsengracht 279 的访客入口进教堂，自选座位。现场大屏幕能看到演奏者的动作，音乐会约半小时。",
-      "startsAt": "2026-12-02T13:00:00+01:00",
-      "endsAt": "2026-12-02T13:30:00+01:00",
-      "place": "Westerkerk · 访客入口 Prinsengracht 279 · Amsterdam",
-      "fee": "免费入场",
-      "price": "免费入场，演后可自愿捐款",
-      "category": "音乐",
-      "tone": "blue",
-      "sourceName": "Westerkerk Amsterdam",
-      "sourceUrl": "https://westerkerk.nl/evenement/lunchconcerten-7-2-2-2-2-2-2-2-2-2/",
-      "locationSourceUrl": "https://westerkerk.nl/bezoek-de-westerkerk-amsterdam/",
-      "checkedOn": "2026-11-28"
-    },
-    {
-      "id": "forro-amare-2026-12-02",
-      "city": "den-haag",
-      "title": "Forró 社交舞 · 零基础也能参加",
-      "originalTitle": "Social Dance: Forró",
-      "summary": "一小时入门工作坊，随后自由跳舞",
-      "description": "Amare 与 Forró Den Haag 举办的免费社交舞晚会。19:00—20:00 为零基础工作坊，无需经验或舞伴；20:00—23:00 为自由舞会。",
-      "startsAt": "2026-12-02T19:00:00+01:00",
-      "endsAt": "2026-12-02T23:00:00+01:00",
-      "place": "Amare · Kunstenplein · Den Haag",
-      "fee": "免费 · 自由入场",
-      "price": "免费，无需舞伴或经验",
-      "category": "社交",
-      "tone": "clay",
-      "sourceName": "Amare",
-      "sourceUrl": "https://www.amare.nl/en/agenda/social-dance-forro-md57?page=2",
-      "checkedOn": "2026-11-14"
-    },
     {
       "id": "cke-wenskaarten-eindhoven-2026-12-03",
       "city": "eindhoven",
@@ -264,6 +227,23 @@
       "checkedOn": "2026-12-02"
     },
     {
+      "id": "hku-lunchconcert-utrecht-2026-12-11",
+      "city": "utrecht",
+      "title": "TivoliVredenburg · 音乐学院午间音乐会",
+      "originalTitle": "Lunchconcert klassiek · HKU Utrechts Conservatorium",
+      "summary": "周五午休在大音乐厅听古典音乐",
+      "description": "HKU Utrecht 音乐学院学生在 Grote Zaal 演出。当天 09:30 起可在官网或大厅售票处领免费票，建议至少提前 10 分钟抵达，迟到者无法入场。",
+      "startsAt": "2026-12-11T12:30:00+01:00",
+      "place": "TivoliVredenburg · Grote Zaal · Vredenburgkade 11 · Utrecht",
+      "fee": "免费票 · 当天领取",
+      "price": "免费，12 月 11 日 09:30 起开放领票",
+      "category": "音乐",
+      "tone": "blue",
+      "sourceName": "TivoliVredenburg",
+      "sourceUrl": "https://www.tivolivredenburg.nl/agenda/21437016/lunchconcert-klassiek-11-12-2026",
+      "checkedOn": "2026-12-03"
+    },
+    {
       "id": "groene-kerstmarkt-rotterdam-2026-12-12",
       "city": "rotterdam",
       "title": "Trompenburg 植物园圣诞市集",
@@ -318,6 +298,24 @@
       "checkedOn": "2026-12-02"
     },
     {
+      "id": "weimar-wintermarkt-den-haag-2026-12-12",
+      "city": "den-haag",
+      "title": "Weimarstraat · 街区冬日市集",
+      "originalTitle": "Weimar Wintermarket",
+      "summary": "沿一条街逛手作摊位、听现场音乐",
+      "description": "摊位沿 Weimarstraat 分布，从 Regentesseplein 一直延伸到 Suezkade。可以逛本地店铺、听现场音乐，或买杯热饮。",
+      "startsAt": "2026-12-12T12:00:00+01:00",
+      "endsAt": "2026-12-12T18:00:00+01:00",
+      "place": "Weimarstraat · Regentesseplein 至 Suezkade · Den Haag",
+      "fee": "免费入场",
+      "price": "免费入场，购物和餐饮自费",
+      "category": "市集",
+      "tone": "gold",
+      "sourceName": "DenHaag.com 官方活动日历",
+      "sourceUrl": "https://denhaag.com/en/calendar/weimar-wintermarket",
+      "checkedOn": "2026-12-03"
+    },
+    {
       "id": "kerstmarkt-bikolaan-delft-2026-12-12",
       "city": "delft",
       "title": "Bikolaan 社区圣诞市集",
@@ -336,6 +334,24 @@
       "locationSourceUrl": "https://www.indelft.nl/nl/uitagenda/uitagenda-delft/1779171557/kerstmarkt-bikolaan",
       "priceSourceUrl": "https://www.indelft.nl/nl/uitagenda/uitagenda-delft/1779171557/kerstmarkt-bikolaan",
       "checkedOn": "2026-12-02"
+    },
+    {
+      "id": "taalhuis-open-day-amsterdam-2026-12-12",
+      "city": "amsterdam",
+      "title": "Taalhuis · 荷兰语免费试听开放日",
+      "originalTitle": "Open day on 12 December",
+      "summary": "体验 A1、A2 和 B1 试听课，可现场做分级咨询",
+      "description": "13:00 开门，13:30 开始学校介绍。荷兰语 A2.1 试听安排在 15:00–15:30，其他级别与场次见官网。试听课请提前预留座位，荷兰语分级咨询 15:30 起可现场参加。",
+      "startsAt": "2026-12-12T13:30:00+01:00",
+      "endsAt": "2026-12-12T17:00:00+01:00",
+      "place": "Taalhuis Amsterdam · Gerard Doustraat 220 · Amsterdam",
+      "fee": "免费 · 试听请预约",
+      "price": "开放日、试听和分级咨询免费，试听课须提前预约",
+      "category": "文化",
+      "tone": "sage",
+      "sourceName": "Taalhuis Amsterdam",
+      "sourceUrl": "https://taalhuisamsterdam.nl/event/open-day-on-12-december/",
+      "checkedOn": "2026-12-03"
     },
     {
       "id": "museum-market-amsterdam-2026-12-13",
@@ -410,6 +426,23 @@
       "checkedOn": "2026-12-02"
     },
     {
+      "id": "latincafe-dox-rotterdam-2026-12-16",
+      "city": "rotterdam",
+      "title": "Café Dox · 拉丁社交舞夜",
+      "originalTitle": "Latincafé Dox",
+      "summary": "在 Nieuwe Luxor 的咖啡馆跳拉丁舞",
+      "description": "Café Dox 与舞蹈学校 Typical Tropical 合办，DJ 播放萨尔萨、巴恰塔和 kizomba 等音乐。场内消费仅限刷卡。",
+      "startsAt": "2026-12-16T20:30:00+01:00",
+      "place": "Café Dox · Antoine Platekade 9 · Rotterdam",
+      "fee": "免费入场",
+      "price": "免费入场，饮品自费且仅限刷卡",
+      "category": "社交",
+      "tone": "clay",
+      "sourceName": "Luxor Theater",
+      "sourceUrl": "https://luxortheater.nl/agenda/latincafe-dox-51089",
+      "checkedOn": "2026-12-03"
+    },
+    {
       "id": "karel-v-kerstmarkt-utrecht-2026-12-18",
       "city": "utrecht",
       "title": "Grand Hotel Karel V · 古修道院花园圣诞市集",
@@ -464,6 +497,24 @@
       "checkedOn": "2026-11-28"
     },
     {
+      "id": "snowball-arena-eindhoven-2026-12-19",
+      "city": "eindhoven",
+      "title": "Snowball Arena · 亲子雪球与冰壶体验",
+      "originalTitle": "Snowball Arena",
+      "summary": "市中心广场的免费充气障碍赛和雪球游戏",
+      "description": "在 Markt 广场的有顶充气场地体验雪球游戏、障碍赛或冰壶。这里列出 12 月 19 日的周六场。",
+      "startsAt": "2026-12-19T12:00:00+01:00",
+      "endsAt": "2026-12-19T17:00:00+01:00",
+      "place": "Markt 1 · Eindhoven",
+      "fee": "免费参加",
+      "price": "免费参加",
+      "category": "亲子",
+      "tone": "blue",
+      "sourceName": "This is Eindhoven 官方活动日历",
+      "sourceUrl": "https://www.thisiseindhoven.com/nl/evenementen/snowball-arena/december",
+      "checkedOn": "2026-12-03"
+    },
+    {
       "id": "swan-market-binnenrotte-rotterdam-2026-12-20",
       "city": "rotterdam",
       "title": "Swan Market · Binnenrotte 手作市集",
@@ -498,6 +549,24 @@
       "sourceName": "Uitagenda Rotterdam",
       "sourceUrl": "https://www.uitagendarotterdam.nl/agenda/middagkerstconcert-multicultikoor-rotterdam-noord-in-de-laurenskerk/",
       "checkedOn": "2026-12-02"
+    },
+    {
+      "id": "zoveel-voor-terug-delft-2026-12-28",
+      "city": "delft",
+      "title": "Theater de Veste · 给家长的育儿喜剧",
+      "originalTitle": "Je krijgt er zoveel voor terug",
+      "summary": "用荷兰语聊孩子的屏幕时间、成绩和运动",
+      "description": "Delft 市政府与 Haaglanden Beweegt 为家长、教练等陪伴孩子成长的成人提供这场演出。19:00 开放入场，19:30 开演。",
+      "startsAt": "2026-12-28T19:30:00+01:00",
+      "endsAt": "2026-12-28T20:45:00+01:00",
+      "place": "Theater de Veste · Vesteplein 1 · Delft",
+      "fee": "免费 · 需报名",
+      "price": "免费，须在活动页预订席位",
+      "category": "舞台",
+      "tone": "clay",
+      "sourceName": "Je krijgt er zoveel voor terug 主办方",
+      "sourceUrl": "https://zoveelvoorterug.nl/delft/",
+      "checkedOn": "2026-12-03"
     }
   ]
 }
