@@ -1,14 +1,24 @@
-// Interactive real-life Dutch AI scenario roleplay module — single-page clean chat studio.
-// Features: instant active conversation, in-page scenario/pocket sheets, mixed Chinese-Dutch rescue,
-// restrained coaching, compact 3-tier next-reply scaffold, slow/street dual listening & weak-spot radar.
+// Interactive real-life Dutch AI scenario roleplay — Ligne Claire comic theater studio.
+// Features: bespoke Delftware comic stage for all 10 scenarios, AI-driven mood & SFX stickers,
+// clickable real-world vocabulary hotspots, single-page dialogue, mixed Chinese-Dutch rescue,
+// restrained coaching, 3-tier next-reply hints, slow/street dual audio, & 4-panel comic export.
 
 import { DIALOG_CATEGORIES, PERSONAS, SCENARIOS, getScenarioById } from './dutch-scenarios.js';
+import { renderComicStripDataUrl } from './comic-strip.js';
 
 export const DIALOG_KEY = 'hebao_dialog_v1';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
+
+const MOOD_META = {
+  friendly: { label: '微笑接待', cls: 'is-friendly' },
+  curious: { label: '好奇追问', cls: 'is-curious' },
+  impatient: { label: '有点着急', cls: 'is-impatient' },
+  happy: { label: '满意点赞', cls: 'is-happy' },
+  surprised: { label: '有点意外', cls: 'is-surprised' },
+};
 
 const ICO = {
   chevron: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
@@ -20,6 +30,7 @@ const ICO = {
   send: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   close: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   spark: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>',
+  comic: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16M3 12h18"/></svg>',
 };
 
 export function freshDialogStore() {
@@ -148,12 +159,15 @@ export function dialogStats(store) {
 export function mountDutchDialog(root, storage, hooks = {}) {
   let store = loadDialogStore(storage);
   let activeCategory = 'all';
-  let activeSheet = null; // null | 'scenarios' | 'pocket'
+  let activeSheet = null; // null | 'scenarios' | 'pocket' | 'comic'
+  let comicPreviewUrl = '';
+  let comicBuilding = false;
+  let stageCollapsed = false;
   let session = null;
   let speakingBtn = null;
   let recognition = null;
   let sttActive = false;
-  let sttLang = 'nl-NL'; // 'nl-NL' or 'zh-CN' for mixed speaking
+  let sttLang = 'nl-NL';
 
   const SpeechRec = typeof window !== 'undefined'
     ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
@@ -223,6 +237,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     const pid = Object.prototype.hasOwnProperty.call(PERSONAS, personaId) ? personaId : 'friendly';
     const open = scenario.openings[pid] || scenario.openings.friendly;
     activeSheet = null;
+    comicPreviewUrl = '';
     session = {
       scenario,
       personaId: pid,
@@ -234,12 +249,15 @@ export function mountDutchDialog(root, storage, hooks = {}) {
           nl: open.nl,
           spokenNl: open.spokenNl,
           zh: open.zh,
+          npcMood: pid === 'tough' ? 'impatient' : 'friendly',
+          comicSfx: scenario.comic?.openSfx || 'HOI!',
           showStreet: false,
           showZh: store.level === 'a0',
         },
       ],
       hints: scenario.initialHints,
       openHintIdx: null,
+      activeSpotIdx: null,
       soloPeek: false,
       draft: '',
       sending: false,
@@ -261,7 +279,24 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     const input = root.querySelector('#dlgInput');
     if (!input) return;
     input.style.height = 'auto';
-    input.style.height = `${Math.min(Math.max(input.scrollHeight, 36), 116)}px`;
+    input.style.height = `${Math.min(Math.max(input.scrollHeight, 34), 112)}px`;
+  }
+
+  async function openComicStrip() {
+    if (!session || comicBuilding) return;
+    comicBuilding = true;
+    activeSheet = 'comic';
+    comicPreviewUrl = '';
+    render();
+    try {
+      comicPreviewUrl = await renderComicStripDataUrl(session);
+    } catch {
+      hooks.toast?.('生成四格漫画失败，请重试');
+      activeSheet = null;
+    } finally {
+      comicBuilding = false;
+      render();
+    }
   }
 
   async function sendMessage(overrideText = null) {
@@ -299,6 +334,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     session.sending = true;
     session.error = '';
     session.openHintIdx = null;
+    session.activeSpotIdx = null;
     session.soloPeek = false;
     render();
     scrollChatBottom();
@@ -349,6 +385,8 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         nl: turn.npcReply.nl,
         spokenNl: turn.npcReply.spokenNl,
         zh: turn.npcReply.zh,
+        npcMood: turn.npcMood || (turn.allGoalsDone ? 'happy' : 'friendly'),
+        comicSfx: turn.comicSfx || (turn.allGoalsDone ? 'TOP!' : ''),
         showStreet: false,
         showZh: store.level === 'a0',
         newlyGoals: turn.newlyCompletedGoalIds || [],
@@ -385,6 +423,93 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     }
   }
 
+  function renderComicStage(activeNpc, isSaved) {
+    const s = session.scenario;
+    const comic = s.comic || { image: '', openSfx: 'HOI!', hotspots: [] };
+    const moodKey = activeNpc?.npcMood || 'friendly';
+    const mood = MOOD_META[moodKey] || MOOD_META.friendly;
+    const sfx = activeNpc?.comicSfx || '';
+    const spots = Array.isArray(comic.hotspots) ? comic.hotspots : [];
+    const openSpot = (session.activeSpotIdx !== null && spots[session.activeSpotIdx]) ? spots[session.activeSpotIdx] : null;
+    const diffStreet = Boolean(activeNpc?.spokenNl && activeNpc.spokenNl !== activeNpc.nl);
+    const saved = activeNpc ? isSaved(activeNpc.showStreet && diffStreet ? activeNpc.spokenNl : activeNpc.nl) : false;
+
+    if (stageCollapsed) {
+      return `
+        <div class="dlg-stage-mini">
+          <div class="dlg-stage-mini-left">
+            ${comic.image ? `<img src="${esc(comic.image)}" alt="" />` : ''}
+            <span lang="nl">${esc(activeNpc?.nl || '')}</span>
+          </div>
+          <div class="dlg-stage-mini-right">
+            ${activeNpc ? `<button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(activeNpc.nl)}" data-dlg-street="0">${ICO.volume}</button>` : ''}
+            <button type="button" class="dlg-ghost-btn is-active" data-dlg-action="toggle-stage">展开漫画 ▾</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <section class="dlg-comic-stage ${mood.cls}" aria-label="情景漫画舞台">
+        <div class="dlg-comic-frame">
+          <div class="dlg-comic-art">
+            ${comic.image ? `<img class="dlg-comic-img" src="${esc(comic.image)}" alt="${esc(s.title)}情景漫画" />` : ''}
+            <div class="dlg-comic-vignette" aria-hidden="true"></div>
+
+            ${sfx ? `<span class="dlg-comic-sfx ${mood.cls}">${esc(sfx)}</span>` : ''}
+            ${!openSpot ? `<span class="dlg-mood-badge ${mood.cls}">${esc(s.npcName.split('（')[0])} · ${esc(mood.label)}</span>` : ''}
+
+            <button type="button" class="dlg-stage-fold" data-dlg-action="toggle-stage" title="收起漫画留出更多聊天区">收起 ▴</button>
+
+            ${spots.map((sp, idx) => `
+              <button
+                type="button"
+                class="dlg-hotspot ${session.activeSpotIdx === idx ? 'is-open' : ''}"
+                style="left:${sp.x}%;top:${sp.y}%"
+                data-dlg-spot="${idx}"
+                aria-label="查看实景词：${esc(sp.nl)}（${esc(sp.zh)}）"
+                title="${esc(sp.nl)} · ${esc(sp.zh)}"
+              ><span></span></button>
+            `).join('')}
+
+            ${openSpot ? `
+              <div class="dlg-spot-pop" role="status">
+                <div class="dlg-spot-pop-copy">
+                  <strong lang="nl">${esc(openSpot.nl)}</strong>
+                  <span>${openSpot.phon ? `[${esc(openSpot.phon)}] · ` : ''}${esc(openSpot.zh)}</span>
+                </div>
+                <div class="dlg-spot-pop-btns">
+                  <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(openSpot.nl)}" data-dlg-street="0">${ICO.volume}</button>
+                  <button type="button" class="dlg-fill-btn" data-dlg-insert-kw="${esc(openSpot.nl)}">填入</button>
+                  <button type="button" class="dlg-ghost-btn" data-dlg-action="close-spot" aria-label="关闭">×</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="dlg-comic-bubble ${session.sending ? 'is-thinking' : ''}">
+            ${session.sending ? `
+              <div class="dlg-bubble-thinking" aria-label="对方正在回应">
+                <span></span><span></span><span></span>
+                <em>${esc(s.npcName.split('（')[0])} 正在组织回复…</em>
+              </div>
+            ` : activeNpc ? `
+              <p class="dlg-stage-nl" lang="nl">${esc(activeNpc.nl)}</p>
+              ${activeNpc.showStreet && diffStreet ? `<p class="dlg-street-text" lang="nl"><span>街头连读</span>${esc(activeNpc.spokenNl)}</p>` : ''}
+              ${activeNpc.showZh ? `<p class="dlg-stage-zh">${esc(activeNpc.zh)}</p>` : ''}
+              <div class="dlg-stage-actions">
+                <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(activeNpc.nl)}" data-dlg-street="0">${ICO.volume}慢读</button>
+                <button type="button" class="dlg-ghost-btn ${activeNpc.showStreet ? 'is-gold' : ''}" data-dlg-speak-street="${activeNpc.id}">${ICO.bolt}街头</button>
+                <button type="button" class="dlg-ghost-btn ${activeNpc.showZh ? 'is-active' : ''}" data-dlg-toggle-zh="${activeNpc.id}">${activeNpc.showZh ? '藏译' : '译文'}</button>
+                <button type="button" class="dlg-ghost-btn ${saved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(activeNpc.showStreet && diffStreet ? activeNpc.spokenNl : activeNpc.nl)}" data-dlg-save-zh="${esc(activeNpc.zh)}">${saved ? '★ 已存' : '☆ 收藏'}</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderScenarioSheet() {
     const stats = dialogStats(store);
     const weak = topWeakSpots(store, 3);
@@ -402,8 +527,8 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         <div class="dlg-sheet">
           <div class="dlg-sheet-head">
             <div>
-              <h3>选择情景</h3>
-              <span>已通关 ${stats.doneCount}/${stats.totalScenarios} · 选好立刻开聊</span>
+              <h3>选择漫画情景</h3>
+              <span>已通关 ${stats.doneCount}/${stats.totalScenarios} · 点选章节立刻开聊</span>
             </div>
             <button type="button" class="dlg-icon-btn" data-dlg-action="close-sheet" aria-label="关闭">${ICO.close}</button>
           </div>
@@ -424,6 +549,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
               const doneBadge = rec?.tough ? '✓ 硬核' : rec?.normal ? '✓ 本地人' : rec?.friendly ? '✓ 已通' : '';
               return `
                 <button type="button" class="dlg-scene-row ${isCur ? 'is-current' : ''} ${doneBadge ? 'is-done' : ''}" data-dlg-start="${s.id}">
+                  ${s.comic?.image ? `<img class="dlg-scene-thumb" src="${esc(s.comic.image)}" alt="" loading="lazy" />` : ''}
                   <div class="dlg-scene-row-main">
                     <div class="dlg-scene-row-top">
                       <span class="dlg-level-tag">${esc(s.level)}</span>
@@ -464,7 +590,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
 
           <div class="dlg-pocket-body">
             ${!store.pocket.length
-              ? '<p class="dlg-pocket-empty">还没有收藏句子。对话中点任意一句下方的「☆ 收藏」，就会存到这里方便随时听读。</p>'
+              ? '<p class="dlg-pocket-empty">还没有收藏句子。点漫画气泡下方的「☆ 收藏」，就会存到这里方便随时听读。</p>'
               : store.pocket.map((p, idx) => `
                 <div class="dlg-pocket-item">
                   <div class="dlg-pocket-copy">
@@ -479,6 +605,36 @@ export function mountDutchDialog(root, storage, hooks = {}) {
                 </div>
               `).join('')}
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderComicSheet() {
+    const fname = `荷包-荷语四格漫画-${session?.scenario?.id || 'dialog'}.jpg`;
+    return `
+      <div class="dlg-sheet-mask" role="dialog" aria-modal="true" aria-label="我的荷语四格漫画">
+        <div class="dlg-sheet is-comic-sheet">
+          <div class="dlg-sheet-head">
+            <div>
+              <h3>我的荷语实景四格漫画</h3>
+              <span>3:4 高清画幅 · 可直接保存发小红书或朋友圈打卡</span>
+            </div>
+            <button type="button" class="dlg-icon-btn" data-dlg-action="close-sheet" aria-label="关闭">${ICO.close}</button>
+          </div>
+
+          <div class="dlg-comic-preview-body">
+            ${comicBuilding || !comicPreviewUrl
+              ? '<p class="dlg-pocket-empty">正在把本场对话排成四格漫画…</p>'
+              : `<img class="dlg-comic-preview-img" src="${comicPreviewUrl}" alt="荷语实景四格漫画预览" />`}
+          </div>
+
+          ${comicPreviewUrl ? `
+            <div class="dlg-comic-preview-foot">
+              <a class="primary-btn" href="${comicPreviewUrl}" download="${esc(fname)}">保存四格漫画 (3:4)</a>
+              <button type="button" class="outline-btn" data-dlg-action="close-sheet">继续练习</button>
+            </div>
+          ` : ''}
         </div>
       </div>
     `;
@@ -501,7 +657,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     return `
       <section class="dlg-summary-card">
         <div class="dlg-summary-head">
-          <span class="dlg-done-pill">✓ 本场复盘</span>
+          <span class="dlg-done-pill">✓ 本场漫画通关</span>
           <h3>${esc(summary.headlineZh)}</h3>
           <p>${esc(PERSONAS[session.personaId]?.label || '')} · 达成 ${session.completedGoals.length}/${s.goals.length} 个目标</p>
         </div>
@@ -509,7 +665,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         ${takeaways.length ? `
           <div class="dlg-takeaways">
             <div class="dlg-takeaway-head">
-              <strong>最值得带出门的荷语表达</strong>
+              <strong>最值得带出门的荷语金句</strong>
               <button type="button" class="text-btn" data-dlg-action="save-all-takeaways">一键存入口袋 →</button>
             </div>
             ${takeaways.map(tk => `
@@ -531,10 +687,10 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         </div>
 
         <div class="dlg-summary-actions">
-          <button type="button" class="primary-btn" data-dlg-start="${nextScenario.id}" data-dlg-persona="${session.personaId}">下一场：${esc(nextScenario.title)} →</button>
-          ${session.personaId !== 'tough' ? `<button type="button" class="outline-btn" data-dlg-start="${s.id}" data-dlg-persona="tough">挑战硬核模式</button>` : ''}
-          <button type="button" class="outline-btn" data-dlg-action="restart">再练一次</button>
-          ${hooks.onSharePoster ? '<button type="button" class="text-btn" data-dlg-action="share-poster">生成打卡图</button>' : ''}
+          <button type="button" class="primary-btn" data-dlg-action="make-comic">${ICO.comic}生成四格漫画</button>
+          <button type="button" class="outline-btn" data-dlg-start="${nextScenario.id}" data-dlg-persona="${session.personaId}">下一话：${esc(nextScenario.title)} →</button>
+          ${session.personaId !== 'tough' ? `<button type="button" class="outline-btn" data-dlg-start="${s.id}" data-dlg-persona="tough">挑战硬核版</button>` : ''}
+          <button type="button" class="text-btn" data-dlg-action="restart">再演一次</button>
         </div>
       </section>
     `;
@@ -545,8 +701,8 @@ export function mountDutchDialog(root, storage, hooks = {}) {
       const nextScenario = SCENARIOS[(SCENARIOS.indexOf(session.scenario) + 1) % SCENARIOS.length];
       return `
         <div class="dlg-dock is-done-dock">
-          <button type="button" class="outline-btn" data-dlg-action="open-scenarios">切换情景</button>
-          <button type="button" class="primary-btn" data-dlg-start="${nextScenario.id}" data-dlg-persona="${session.personaId}">继续下一场：${esc(nextScenario.title)} →</button>
+          <button type="button" class="outline-btn" data-dlg-action="make-comic">${ICO.comic}生成四格漫画</button>
+          <button type="button" class="primary-btn" data-dlg-start="${nextScenario.id}" data-dlg-persona="${session.personaId}">下一话：${esc(nextScenario.title)} →</button>
         </div>
       `;
     }
@@ -621,6 +777,10 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     const isSaved = nl => store.pocket.some(p => p.nl.toLowerCase() === String(nl || '').trim().toLowerCase());
     const levelLabel = store.level.toUpperCase();
 
+    // Latest NPC turn lives in the Comic Stage speech bubble; all prior turns + all user turns flow in the stream below.
+    const activeNpc = [...session.turns].reverse().find(t => t.role === 'npc') || null;
+    const streamTurns = session.turns.filter(t => t !== activeNpc);
+
     root.innerHTML = `
       <div class="dlg-app">
         <header class="dlg-header">
@@ -629,13 +789,14 @@ export function mountDutchDialog(root, storage, hooks = {}) {
               <strong>${esc(s.title)}</strong>
               ${ICO.chevron}
             </span>
-            <span class="dlg-scene-trigger-meta">${esc(s.npcName)} · ${levelLabel}<span class="dlg-hide-xs"> · 点击切换情景</span></span>
+            <span class="dlg-scene-trigger-meta">${esc(s.npcName)} · ${levelLabel}<span class="dlg-hide-xs"> · 点击切换漫画章节</span></span>
           </button>
 
           <div class="dlg-header-right">
             <select class="dlg-persona-select" id="dlgPersonaSelect" aria-label="NPC 性格难度">
               ${Object.values(PERSONAS).map(p => `<option value="${p.id}" ${p.id === session.personaId ? 'selected' : ''}>${p.label}</option>`).join('')}
             </select>
+            ${userTurnCount >= 1 ? `<button type="button" class="dlg-icon-btn" data-dlg-action="make-comic" aria-label="生成四格漫画" title="把本场对话生成四格漫画">${ICO.comic}</button>` : ''}
             <button type="button" class="dlg-pill-btn ${activeSheet === 'pocket' ? 'is-active' : ''}" data-dlg-action="open-pocket" aria-label="打开口袋句本" title="我的口袋句本">
               ${ICO.bookmark}<span>${store.pocket.length}</span>
             </button>
@@ -654,25 +815,26 @@ export function mountDutchDialog(root, storage, hooks = {}) {
           ${userTurnCount >= 2 && !session.done ? '<button type="button" class="dlg-finish-link" data-dlg-action="finish-now">复盘 →</button>' : ''}
         </div>
 
-        <div class="dlg-stream" id="dlgStream" role="log" aria-live="polite">
-          <div class="dlg-scene-whisper">${esc(s.place)} · 不会的词可直接夹杂中文，系统仅在必要时纠错</div>
+        ${renderComicStage(activeNpc, isSaved)}
 
-          ${session.turns.map(t => {
+        <div class="dlg-stream" id="dlgStream" role="log" aria-live="polite">
+          ${streamTurns.length === 0 ? `
+            <div class="dlg-scene-whisper">点击画中蓝色圆点可学实景词汇，或直接回复（不会的词可夹杂中文）</div>
+          ` : ''}
+
+          ${streamTurns.map(t => {
             if (t.role === 'npc') {
-              const diffStreet = Boolean(t.spokenNl && t.spokenNl !== t.nl);
-              const saved = isSaved(t.showStreet && diffStreet ? t.spokenNl : t.nl);
+              const saved = isSaved(t.nl);
               return `
-                <article class="dlg-msg is-npc">
+                <article class="dlg-msg is-npc is-history">
                   <div class="dlg-bubble">
                     <p class="dlg-nl-text" lang="nl">${esc(t.nl)}</p>
-                    ${t.showStreet && diffStreet ? `<p class="dlg-street-text" lang="nl"><span>街头连读</span>${esc(t.spokenNl)}</p>` : ''}
                     ${t.showZh ? `<p class="dlg-zh-text">${esc(t.zh)}</p>` : ''}
                   </div>
                   <div class="dlg-msg-actions">
                     <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(t.nl)}" data-dlg-street="0">${ICO.volume}慢读</button>
-                    <button type="button" class="dlg-ghost-btn ${t.showStreet ? 'is-gold' : ''}" data-dlg-speak-street="${t.id}">${ICO.bolt}街头</button>
                     <button type="button" class="dlg-ghost-btn ${t.showZh ? 'is-active' : ''}" data-dlg-toggle-zh="${t.id}">${t.showZh ? '藏译' : '译文'}</button>
-                    <button type="button" class="dlg-ghost-btn ${saved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(t.showStreet && diffStreet ? t.spokenNl : t.nl)}" data-dlg-save-zh="${esc(t.zh)}">${saved ? '★ 已存' : '☆ 收藏'}</button>
+                    <button type="button" class="dlg-ghost-btn ${saved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(t.nl)}" data-dlg-save-zh="${esc(t.zh)}">${saved ? '★' : '☆'}</button>
                   </div>
                 </article>
               `;
@@ -692,7 +854,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
                 ${t.wasMixedChinese && t.understoodUserNl ? `
                   <div class="dlg-note-card is-rescue">
                     <div class="dlg-note-head">
-                      <span>中荷混说 → 自然荷语</span>
+                      <span>旁白救场 · 自然荷语</span>
                       <div class="dlg-note-btns">
                         <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(t.understoodUserNl)}" data-dlg-street="0">${ICO.volume}跟读</button>
                         <button type="button" class="dlg-ghost-btn ${mixedSaved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(t.understoodUserNl)}" data-dlg-save-zh="${esc(t.text)}">${mixedSaved ? '★' : '☆'}</button>
@@ -705,7 +867,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
                 ${coach?.needed && coach.severity === 'fix' ? `
                   <div class="dlg-note-card is-fix">
                     <div class="dlg-note-head">
-                      <span>小提醒${coach.weakSpotTag ? ` · ${esc(coach.weakSpotTag)}` : ''}</span>
+                      <span>旁白提醒${coach.weakSpotTag ? ` · ${esc(coach.weakSpotTag)}` : ''}</span>
                       <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(coach.better)}" data-dlg-street="0">${ICO.volume}听</button>
                     </div>
                     <div class="dlg-coach-diff">
@@ -750,12 +912,17 @@ export function mountDutchDialog(root, storage, hooks = {}) {
             `;
           }).join('')}
 
-          ${session.sending ? `<div class="dlg-typing" aria-label="对方正在回复"><span></span><span></span><span></span></div>` : ''}
           ${session.done ? renderSummaryCard() : ''}
         </div>
 
         ${renderDock()}
-        ${activeSheet === 'scenarios' ? renderScenarioSheet() : activeSheet === 'pocket' ? renderPocketSheet() : ''}
+        ${activeSheet === 'scenarios'
+          ? renderScenarioSheet()
+          : activeSheet === 'pocket'
+            ? renderPocketSheet()
+            : activeSheet === 'comic'
+              ? renderComicSheet()
+              : ''}
       </div>
     `;
 
@@ -810,7 +977,6 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     }
   }
 
-  // Delegated events
   root.addEventListener('input', event => {
     if (event.target.id === 'dlgInput' && session) {
       session.draft = event.target.value;
@@ -843,6 +1009,16 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     const btn = event.target.closest('button');
     if (!btn || btn.disabled) return;
 
+    if (btn.dataset.dlgSpot !== undefined && session) {
+      const idx = Number(btn.dataset.dlgSpot);
+      const sp = session.scenario.comic?.hotspots?.[idx];
+      if (sp) {
+        session.activeSpotIdx = session.activeSpotIdx === idx ? null : idx;
+        if (session.activeSpotIdx !== null) speakDutch(sp.nl, { street: false });
+        render();
+      }
+      return;
+    }
     if (btn.dataset.dlgLevel) {
       store.level = btn.dataset.dlgLevel;
       if (session && store.level === 'a0') {
@@ -947,6 +1123,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
       speakDutch(kw, { street: false });
       const cur = (session.draft || '').trim();
       session.draft = cur ? `${cur} ${kw}` : kw;
+      session.activeSpotIdx = null;
       render();
       const input = root.querySelector('#dlgInput');
       if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
@@ -963,6 +1140,15 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     } else if (action === 'close-sheet') {
       activeSheet = null;
       render();
+    } else if (action === 'toggle-stage') {
+      stageCollapsed = !stageCollapsed;
+      if (session) session.activeSpotIdx = null;
+      render();
+    } else if (action === 'close-spot' && session) {
+      session.activeSpotIdx = null;
+      render();
+    } else if (action === 'make-comic') {
+      openComicStrip();
     } else if (action === 'restart' && session) {
       startScenario(session.scenario.id, session.personaId, { persistChoice: false });
     } else if (action === 'send') {
@@ -992,21 +1178,6 @@ export function mountDutchDialog(root, storage, hooks = {}) {
       persist();
       hooks.toast?.(added ? `已收藏 ${added} 句到口袋句本` : '这些表达都已经在口袋句本里啦');
       render();
-    } else if (action === 'share-poster' && session) {
-      const s = session.scenario;
-      const done = session.completedGoals.length;
-      hooks.onSharePoster?.({
-        eyebrow: '荷包 · 荷语实景对话通关',
-        title: s.title,
-        subtitle: `${PERSONAS[session.personaId]?.label || ''} · 完成 ${done}/${s.goals.length} 项办事目标`,
-        stats: [
-          { label: '已通场景', value: `${dialogStats(store).doneCount}/${SCENARIOS.length}` },
-          { label: '口袋金句', value: `${store.pocket.length} 句` },
-        ],
-        quote: session.closingSummary?.takeaways?.[0]?.nl || s.openings.friendly.nl,
-        shareCopy: `刚在荷包用荷兰语演练完「${s.title}」（${PERSONAS[session.personaId]?.label}），出门再也不慌啦！`,
-        fileName: `荷包-荷语对话-${s.id}.jpg`,
-      });
     }
   });
 

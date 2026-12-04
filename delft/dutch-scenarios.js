@@ -554,6 +554,103 @@ export const SCENARIOS = [
   },
 ];
 
+export const SCENARIO_COMICS = {
+  ah_kassa: {
+    image: '/delft/comic-scenes/ah_kassa.webp',
+    openSfx: 'BEEP!',
+    hotspots: [
+      { x: 27, y: 60, nl: 'de Bonuskaart', zh: 'AH 打折卡', phon: '博努斯卡特' },
+      { x: 35, y: 76, nl: 'pinnen', zh: '刷银行卡', phon: '皮嫩' },
+      { x: 18, y: 78, nl: 'het bonnetje', zh: '购物小票', phon: '博内切' },
+    ],
+  },
+  cafe_order: {
+    image: '/delft/comic-scenes/cafe_order.webp',
+    openSfx: 'SISS~',
+    hotspots: [
+      { x: 34, y: 56, nl: 'een koffie', zh: '一杯咖啡', phon: '科菲' },
+      { x: 44, y: 70, nl: 'appeltaart', zh: '荷兰苹果派', phon: '阿珀尔塔尔特' },
+      { x: 20, y: 76, nl: 'havermelk', zh: '燕麦奶', phon: '哈费尔梅尔克' },
+    ],
+  },
+  ns_station: {
+    image: '/delft/comic-scenes/ns_station.webp',
+    openSfx: 'DING-DONG!',
+    hotspots: [
+      { x: 76, y: 54, nl: 'de trein', zh: '火车', phon: '特赖因' },
+      { x: 41, y: 74, nl: 'het spoor', zh: '站台/股道', phon: '斯波尔' },
+      { x: 17, y: 60, nl: 'de fiets', zh: '自行车', phon: '菲茨' },
+    ],
+  },
+  marktplaats: {
+    image: '/delft/comic-scenes/marktplaats.webp',
+    openSfx: 'TRING!',
+    hotspots: [
+      { x: 29, y: 49, nl: 'de fietsbel', zh: '车铃', phon: '菲茨贝尔' },
+      { x: 34, y: 64, nl: 'de fietsmand', zh: '车筐', phon: '菲茨曼特' },
+      { x: 11, y: 61, nl: 'het zadel', zh: '车座', phon: '扎德尔' },
+    ],
+  },
+  huisarts_appt: {
+    image: '/delft/comic-scenes/huisarts_appt.webp',
+    openSfx: 'TRING-TRING!',
+    hotspots: [
+      { x: 26, y: 34, nl: 'bellen', zh: '打电话', phon: '贝伦' },
+      { x: 29, y: 66, nl: 'een afspraak', zh: '预约', phon: '阿夫斯普拉克' },
+      { x: 19, y: 74, nl: 'Paracetamol', zh: '万能止痛药', phon: '帕拉塞塔莫尔' },
+    ],
+  },
+  verhuurder_repair: {
+    image: '/delft/comic-scenes/verhuurder_repair.webp',
+    openSfx: 'KLONK!',
+    hotspots: [
+      { x: 38, y: 76, nl: 'de verwarming', zh: '暖气', phon: '费尔瓦尔明' },
+      { x: 30, y: 60, nl: 'repareren', zh: '修理', phon: '雷帕雷伦' },
+      { x: 40, y: 36, nl: 'het raam', zh: '窗户', phon: '拉姆' },
+    ],
+  },
+  gemeente_move: {
+    image: '/delft/comic-scenes/gemeente_move.webp',
+    openSfx: 'KLIK!',
+    hotspots: [
+      { x: 24, y: 74, nl: 'het paspoort', zh: '护照', phon: '帕斯波尔特' },
+      { x: 34, y: 52, nl: 'inschrijven', zh: '注册登记', phon: '因斯赫赖芬' },
+      { x: 15, y: 76, nl: 'het huurcontract', zh: '租房合同', phon: '许尔孔特拉克特' },
+    ],
+  },
+  buren_noise: {
+    image: '/delft/comic-scenes/buren_noise.webp',
+    openSfx: 'KLOP KLOP!',
+    hotspots: [
+      { x: 20, y: 63, nl: 'de muziek', zh: '音乐', phon: '米齐克' },
+      { x: 41, y: 46, nl: 'de deur', zh: '门', phon: '德尔' },
+      { x: 21, y: 47, nl: 'zachter', zh: '小声一点', phon: '扎赫特尔' },
+    ],
+  },
+  ziekmelden: {
+    image: '/delft/comic-scenes/ziekmelden.webp',
+    openSfx: 'BZZT!',
+    hotspots: [
+      { x: 30, y: 34, nl: 'ziekmelden', zh: '请病假', phon: '齐克梅尔登' },
+      { x: 56, y: 70, nl: 'de vergadering', zh: '会议', phon: '费尔哈德林' },
+      { x: 32, y: 78, nl: 'thuiswerken', zh: '居家办公', phon: '陶斯韦尔肯' },
+    ],
+  },
+  smalltalk_tikkie: {
+    image: '/delft/comic-scenes/smalltalk_tikkie.webp',
+    openSfx: 'PING!',
+    hotspots: [
+      { x: 44, y: 65, nl: 'een Tikkie', zh: 'AA 收款链接', phon: '蒂基' },
+      { x: 36, y: 67, nl: 'een bakkie', zh: '一杯咖啡（口语）', phon: '巴基' },
+      { x: 11, y: 78, nl: 'stroopwafel', zh: '荷兰焦糖华夫饼', phon: '斯特罗普瓦费尔' },
+    ],
+  },
+};
+
+SCENARIOS.forEach(s => {
+  s.comic = SCENARIO_COMICS[s.id] || { image: '', openSfx: 'Hoi!', hotspots: [] };
+});
+
 export function getScenarioById(id) {
   return SCENARIOS.find(s => s.id === id) || null;
 }
@@ -607,6 +704,8 @@ ${userMessage}
     "spokenNl": "同一句话在荷兰街头真实会怎么说（带口语连读/缩略如 Goeiemorgen / 't / ff / hoor / maar，让耳朵脱敏）",
     "zh": "准确自然的中文翻译"
   },
+  "npcMood": "friendly" | "curious" | "impatient" | "happy" | "surprised"（最贴合本轮 NPC 语气的情绪状态，用于漫画分镜演出）,
+  "comicSfx": "极短的欧漫拟声词或荷兰口语感叹贴纸（1-2词，最多16字符，如 BEEP! / TOP! / HM? / ZUCHT... / PRIMA! / PARACETAMOL?）",
   "newlyCompletedGoalIds": ["本轮学习者刚达成的未完成目标 id，没有则 []"],
   "allGoalsDone": true或false（合并已完成目标后，全部 ${scenario.goals.length} 项是否都已达成）,
   "coaching": {
@@ -646,6 +745,7 @@ ${userMessage}
 }
 
 const VALID_WEAK_TAGS = new Set(['V2 语序', 'de/het 冠词', 'niet/geen 否定', '时间表达', '动词变位', '礼貌语气']);
+const VALID_MOODS = new Set(['friendly', 'curious', 'impatient', 'happy', 'surprised']);
 
 export function sanitizeRoleplayTurn(raw, scenario, prevCompleted = []) {
   const obj = raw && typeof raw === 'object' ? raw : {};
@@ -663,6 +763,10 @@ export function sanitizeRoleplayTurn(raw, scenario, prevCompleted = []) {
   const nl = String(npc.nl || '').trim().slice(0, 420) || 'Prima! Zegt u het maar.';
   const spokenNl = String(npc.spokenNl || '').trim().slice(0, 420) || nl;
   const zh = String(npc.zh || '').trim().slice(0, 420) || '好的，请继续说。';
+
+  const rawMood = String(obj.npcMood || '').trim().toLowerCase();
+  const npcMood = VALID_MOODS.has(rawMood) ? rawMood : (allGoalsDone ? 'happy' : 'friendly');
+  const comicSfx = String(obj.comicSfx || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 18) || (allGoalsDone ? 'TOP!' : '');
 
   const coachRaw = obj.coaching && typeof obj.coaching === 'object' ? obj.coaching : {};
   const severity = ['none', 'tip', 'fix'].includes(coachRaw.severity) ? coachRaw.severity : 'none';
@@ -721,6 +825,8 @@ export function sanitizeRoleplayTurn(raw, scenario, prevCompleted = []) {
     understoodUserNl: String(obj.understoodUserNl || '').trim().slice(0, 260),
     wasMixedChinese: Boolean(obj.wasMixedChinese),
     npcReply: { nl, spokenNl, zh },
+    npcMood,
+    comicSfx,
     newlyCompletedGoalIds: newly,
     completedGoalIds,
     allGoalsDone,

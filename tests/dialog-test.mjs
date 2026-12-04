@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import {
   DIALOG_CATEGORIES,
@@ -31,7 +33,7 @@ function memoryStorage() {
   };
 }
 
-test('all ten Dutch roleplay scenarios have valid personas, goals, openings, and initial hints', () => {
+test('all ten Dutch roleplay scenarios have valid personas, goals, openings, initial hints, and comic art + hotspots', () => {
   assert.equal(SCENARIOS.length, 10);
   const validCats = new Set(DIALOG_CATEGORIES.filter(c => c.id !== 'all').map(c => c.id));
   const ids = new Set();
@@ -47,6 +49,13 @@ test('all ten Dutch roleplay scenarios have valid personas, goals, openings, and
     assert.ok(s.initialHints.length >= 2, `scenario ${s.id} should have >=2 initial hint branches`);
     for (const h of s.initialHints) {
       assert.ok(h.intent && h.starter && h.keywords.length >= 1);
+    }
+    assert.ok(s.comic?.image?.startsWith('/delft/comic-scenes/'), `missing comic image path for ${s.id}`);
+    const absImg = path.join(process.cwd(), s.comic.image.slice(1));
+    assert.ok(fs.existsSync(absImg), `comic webp asset missing on disk: ${absImg}`);
+    assert.ok(Array.isArray(s.comic.hotspots) && s.comic.hotspots.length >= 3, `expected >=3 hotspots for ${s.id}`);
+    for (const sp of s.comic.hotspots) {
+      assert.ok(sp.x >= 5 && sp.x <= 95 && sp.y >= 5 && sp.y <= 95 && sp.nl && sp.zh);
     }
   }
 });
@@ -68,9 +77,11 @@ test('buildRoleplayPrompt embeds scenario goals, persona rules, and learner weak
   assert.match(prompt, /V2 语序/);
   assert.match(prompt, /克制纠错/);
   assert.match(prompt, /中荷混说救场/);
+  assert.match(prompt, /npcMood/);
+  assert.match(prompt, /comicSfx/);
 });
 
-test('sanitizeRoleplayTurn filters invalid goals/tags and respects restrained coaching', () => {
+test('sanitizeRoleplayTurn filters invalid goals/tags/moods and respects restrained coaching', () => {
   const sc = getScenarioById('ah_kassa');
   const turn1 = sanitizeRoleplayTurn({
     understoodUserNl: 'Nee, ik heb geen Bonuskaart.',
@@ -80,6 +91,8 @@ test('sanitizeRoleplayTurn filters invalid goals/tags and respects restrained co
       spokenNl: 'Geeft niks! Elf vijftig. Pinnen?',
       zh: '没关系！一共 11.5 欧，刷卡吗？',
     },
+    npcMood: 'invalid_mood',
+    comicSfx: 'BEEP!',
     newlyCompletedGoalIds: ['bonus', 'injected_fake_goal'],
     allGoalsDone: false,
     coaching: {
@@ -98,6 +111,8 @@ test('sanitizeRoleplayTurn filters invalid goals/tags and respects restrained co
 
   assert.deepEqual(turn1.completedGoalIds, ['bonus']);
   assert.equal(turn1.allGoalsDone, false);
+  assert.equal(turn1.npcMood, 'friendly');
+  assert.equal(turn1.comicSfx, 'BEEP!');
   assert.equal(turn1.coaching.needed, false);
   assert.equal(turn1.coaching.better, '');
   assert.equal(turn1.nativeUpgrade.nl, 'Nee hoor, geen Bonuskaart!');
@@ -105,6 +120,8 @@ test('sanitizeRoleplayTurn filters invalid goals/tags and respects restrained co
 
   const turn2 = sanitizeRoleplayTurn({
     npcReply: { nl: 'Fijne dag nog!', spokenNl: 'Fijne dag hè!', zh: '祝你今天愉快！' },
+    npcMood: 'happy',
+    comicSfx: 'TOP!',
     newlyCompletedGoalIds: ['pay', 'receipt'],
     allGoalsDone: true,
     coaching: {
@@ -122,6 +139,8 @@ test('sanitizeRoleplayTurn filters invalid goals/tags and respects restrained co
   }, sc, ['bonus']);
 
   assert.equal(turn2.allGoalsDone, true);
+  assert.equal(turn2.npcMood, 'happy');
+  assert.equal(turn2.comicSfx, 'TOP!');
   assert.equal(turn2.coaching.needed, true);
   assert.equal(turn2.coaching.weakSpotTag, 'V2 语序');
   assert.deepEqual(turn2.nextHints, []);
