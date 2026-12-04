@@ -1,5 +1,6 @@
 import {mountExamPrep} from './a2-prep.js';
 import {mountDailyNews} from './a2-news.js';
+import {mountDutchDialog} from './dutch-dialog.js';
 import {PREP_KEY, mergePrep, prepCounts} from './a2-progress.js';
 import {LESSONS,TASKS,QUIZ,SKILLS,SOURCES,CONTENT_CHECKED,EXAMS} from './dutch-content.js';
 import {freshStudy,loadStudy,saveStudy,mergeStudy,recordTask,completeLesson,dueTasks,recommendedLesson,targetWindow,dayKey,EXAM_STATUSES} from './dutch-store.js';
@@ -13,9 +14,9 @@ const skillTags = tasks => [...new Set(tasks.map(task=>task.skill))].map(skill=>
 export function mountDutch(root, hooks = {}){
   let storage;try{storage=window.localStorage;}catch{}
   const loaded=loadStudy(storage);
-  let study=loaded.state,storageOK=loaded.available,view='news',lastA2View='prepare',session=null,quiz=null,quizTimer,recorder,stream,recordingUrl='',recordingTimeout,mediaRequest=0,resetPending=false,cloudSynced=false,syncTimer,prepFocused=false;
+  let study=loaded.state,storageOK=loaded.available,view='news',lastA2View='prepare',session=null,quiz=null,quizTimer,recorder,stream,recordingUrl='',recordingTimeout,mediaRequest=0,resetPending=false,cloudSynced=false,syncTimer,prepFocused=false,dialogFocused=false;
   const el=id=>root.querySelector(`#${id}`);
-  root.innerHTML=`<div class="dutch-pillars" id="dutchPillars" role="tablist" aria-label="荷语资讯板块"><button type="button" class="dutch-pillar active" data-dutch-pillar="news" role="tab" aria-selected="true" aria-pressed="true">荷语资讯</button><button type="button" class="dutch-pillar" data-dutch-pillar="a2" role="tab" aria-selected="false" aria-pressed="false">A2 备考</button></div><div class="study-cloud-bar" id="studyCloudBar" hidden></div><nav class="study-nav view-switch" id="a2SubNav" hidden aria-label="荷兰语 A2 备考"><button type="button" data-study-view="prepare">分科备考</button><button type="button" data-study-view="today">生活场景 <span id="studyReviewBadge" hidden></span></button><button type="button" data-study-view="exam">报考排期</button></nav><div id="a2NewsRoot"></div><div id="a2ExamRoot" hidden></div><div id="studyBody" hidden></div><div class="study-foot" id="studyFoot"><span id="studySaveStatus" role="status" aria-live="polite"></span><details><summary>内容与数据说明</summary><p>每日荷语新闻基于 NOS / NU.nl / Rijksoverheid 公开新闻原创改写并附原文链接；A2 专项与模拟卷由荷包编写，全荷通用。登录邮箱自动云端备份进度、生词本与错题。</p><button type="button" class="text-btn danger" data-study-action="reset">清除本机学习记录</button></details></div>`;
+  root.innerHTML=`<div class="dutch-pillars" id="dutchPillars" role="tablist" aria-label="荷语学习板块"><button type="button" class="dutch-pillar active" data-dutch-pillar="news" role="tab" aria-selected="true" aria-pressed="true">荷语资讯</button><button type="button" class="dutch-pillar" data-dutch-pillar="dialog" role="tab" aria-selected="false" aria-pressed="false">情景对话</button><button type="button" class="dutch-pillar" data-dutch-pillar="a2" role="tab" aria-selected="false" aria-pressed="false">A2 备考</button></div><div class="study-cloud-bar" id="studyCloudBar" hidden></div><nav class="study-nav view-switch" id="a2SubNav" hidden aria-label="荷兰语 A2 备考"><button type="button" data-study-view="prepare">分科备考</button><button type="button" data-study-view="today">生活场景 <span id="studyReviewBadge" hidden></span></button><button type="button" data-study-view="exam">报考排期</button></nav><div id="a2NewsRoot"></div><div id="a2DialogRoot" hidden></div><div id="a2ExamRoot" hidden></div><div id="studyBody" hidden></div><div class="study-foot" id="studyFoot"><span id="studySaveStatus" role="status" aria-live="polite"></span><details><summary>内容与数据说明</summary><p>每日荷语新闻基于 NOS / NU.nl / Rijksoverheid 公开新闻原创改写并附原文链接；情景对话由荷包设计并接入 AI 实时演练；A2 专项与模拟卷由荷包编写，全荷通用。登录邮箱自动云端备份进度、生词本与错题。</p><button type="button" class="text-btn danger" data-study-action="reset">清除本机学习记录</button></details></div>`;
 
   const prep=mountExamPrep(el('a2ExamRoot'),storage,{
     onChange:()=>{renderCloudBar();saveStatus();pushCloudSoon();hooks.onProgressChange?.();},
@@ -28,6 +29,15 @@ export function mountDutch(root, hooks = {}){
     toast: hooks.toast,
     onFeedbackQuestion: hooks.onFeedbackQuestion,
     onOpenStudyBuddy: hooks.onOpenStudyBuddy,
+  });
+  const dialog=mountDutchDialog(el('a2DialogRoot'),storage,{
+    isSignedIn: hooks.isSignedIn,
+    requireAuth: hooks.requireAuth,
+    roleplayTurn: payload => hooks.roleplayTurn?.(payload),
+    onChange: () => { saveStatus(); hooks.onProgressChange?.(); },
+    onSessionChange: focused => { dialogFocused = Boolean(focused); syncFocusChrome(); },
+    onSharePoster: spec => hooks.onSharePoster?.(spec),
+    toast: hooks.toast,
   });
   const news=mountDailyNews(el('a2NewsRoot'),storage,{
     loadEditions:()=>hooks.loadDailyNews?.(),
@@ -57,15 +67,15 @@ export function mountDutch(root, hooks = {}){
     return view === 'practice' || (view === 'quiz' && Boolean(quiz) && !quiz.finished);
   }
   function syncFocusChrome() {
-    const focused = prepFocused || isSceneFocused();
+    const focused = prepFocused || dialogFocused || isSceneFocused();
     root.classList.toggle('is-study-focused', focused);
     const pillars = el('dutchPillars');
     const subNav = el('a2SubNav');
     const cloudBar = el('studyCloudBar');
     const foot = el('studyFoot');
     if (pillars) pillars.hidden = focused;
-    if (subNav) subNav.hidden = view === 'news' || focused;
-    if (cloudBar && focused) cloudBar.hidden = true;
+    if (subNav) subNav.hidden = view === 'news' || view === 'dialog' || focused;
+    if (cloudBar && (focused || view === 'dialog')) cloudBar.hidden = true;
     else if (!focused) renderCloudBar();
     if (foot) foot.hidden = focused || (view === 'news' && news.getMode() === 'city');
   }
@@ -146,6 +156,7 @@ export function mountDutch(root, hooks = {}){
   function saveStatus(){el('studySaveStatus').textContent=hooks.isSignedIn?.()&&cloudSynced?'已开启云端备份':storageOK?'本机保存 · 登录可云端备份':'浏览器暂不能保存记录';}
   function pauseMedia(){
     prep.pause();
+    dialog.pause();
     news.pause();
     mediaRequest++;
     window.speechSynthesis?.cancel();
@@ -161,15 +172,19 @@ export function mountDutch(root, hooks = {}){
     const subMode=next==='city'?'city':newsSubMode;
     pauseMedia();view=target;
     const isNews=view==='news';
+    const isDialog=view==='dialog';
     const prepare=view==='prepare';
     if(['prepare','today','exam'].includes(view))lastA2View=view;
     el('a2NewsRoot').hidden=!isNews;
+    el('a2DialogRoot').hidden=!isDialog;
     el('a2ExamRoot').hidden=!prepare;
-    el('studyBody').hidden=prepare||isNews;
+    el('studyBody').hidden=prepare||isNews||isDialog;
     if(prepare)prep.open();else prep.hide();
+    if(isDialog)dialog.open();else dialog.hide();
     if(isNews){news.open(subMode);}else{hooks.onNewsModeChange?.('hidden');}
+    const activePillar=isNews?'news':isDialog?'dialog':'a2';
     root.querySelectorAll('[data-dutch-pillar]').forEach(button=>{
-      const active=button.dataset.dutchPillar===(isNews?'news':'a2');
+      const active=button.dataset.dutchPillar===activePillar;
       button.classList.toggle('active',active);
       button.setAttribute('aria-selected',String(active));
       button.setAttribute('aria-pressed',String(active));
@@ -373,7 +388,11 @@ export function mountDutch(root, hooks = {}){
   });
   root.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button||button.disabled)return;
-    if(button.dataset.dutchPillar){setView(button.dataset.dutchPillar==='news'?'news':'a2');return;}
+    if(button.dataset.dutchPillar){
+      const p=button.dataset.dutchPillar;
+      setView(p==='news'?'news':p==='dialog'?'dialog':'a2');
+      return;
+    }
     if(button.dataset.studyView){
       if (button.dataset.studyView === 'prepare' && view === 'prepare' && prep.inSession()) {
         prep.exitToSubject();
@@ -421,7 +440,7 @@ export function mountDutch(root, hooks = {}){
     if(action==='close-quiz'){quiz=null;setView('today');}
     if(action==='reset'){
       if(!resetPending){resetPending=true;button.textContent='再次点击，确认清除学习记录';return;}
-      releaseRecording();clearInterval(quizTimer);study=freshStudy();session=null;quiz=null;resetPending=false;button.textContent='清除本机学习记录';prep.reset();save();setView(view==='news'?'news':'prepare');
+      releaseRecording();clearInterval(quizTimer);study=freshStudy();session=null;quiz=null;resetPending=false;button.textContent='清除本机学习记录';prep.reset();dialog.reset();save();setView(view==='news'?'news':view==='dialog'?'dialog':'prepare');
     }
   });
   window.addEventListener('pagehide',releaseRecording);
@@ -436,6 +455,7 @@ export function mountDutch(root, hooks = {}){
       if (next === 'city') setView('city', 'city', opts);
       else if (next === 'vocab') setView('news', 'vocab', opts);
       else if (next === 'news') setView('news', 'feed', opts);
+      else if (next === 'dialog' || next === 'speak') setView('dialog', undefined, opts);
       else if (['a2', 'prepare', 'today', 'exam'].includes(next)) setView(next, undefined, opts);
     },
     getSummary: () => {
@@ -445,7 +465,8 @@ export function mountDutch(root, hooks = {}){
       const newsWords = (localPrep?.newsWords || []).length;
       const savedWords = (localPrep?.savedWords || []).length;
       const sceneDone = (study?.completed || []).length;
-      return { newsRead, newsWords, savedWords, drillsDone: p.drillsDone, drillsTotal: p.drillsTotal, mocksDone: p.mocksDone, mocksTotal: p.mocksTotal, mistakesCount: p.mistakesCount, sceneDone };
+      const dStats = dialog.getStats();
+      return { newsRead, newsWords, savedWords, drillsDone: p.drillsDone, drillsTotal: p.drillsTotal, mocksDone: p.mocksDone, mocksTotal: p.mocksTotal, mistakesCount: p.mistakesCount, sceneDone, dialogDone: dStats.doneCount, pocketCount: dStats.pocketCount };
     },
   };
 }

@@ -1,4 +1,5 @@
 import { authId, sql, json } from './_delft-db.js';
+import { getScenarioById, PERSONAS, buildRoleplayPrompt, sanitizeRoleplayTurn } from '../delft/dutch-scenarios.js';
 export const config = { runtime: 'edge' };
 
 const strictJson = text => {
@@ -42,7 +43,7 @@ export default async function handler(request) {
   if (request.method !== 'POST') return json({ error: '只支持 POST' }, 405);
   const user = await authId(request);
   if (!user) {
-    return json({ error: '请先邮箱登录后使用 AI 识图，也可直接手动填写商品名称' }, 401);
+    return json({ error: '请先邮箱登录后使用 AI 功能' }, 401);
   }
   try {
     let body;
@@ -51,7 +52,81 @@ export default async function handler(request) {
       return json({ error: '请求格式有误' }, 400);
     }
 
-    const mode = body.mode === 'a2_write' ? 'a2_write' : 'photos';
+    const mode = body.mode === 'a2_write'
+      ? 'a2_write'
+      : body.mode === 'dutch_roleplay'
+        ? 'dutch_roleplay'
+        : 'photos';
+
+    if (mode === 'dutch_roleplay') {
+      const scenario = getScenarioById(String(body.scenarioId || '').trim());
+      if (!scenario) return json({ error: '未找到该荷语对话场景' }, 400);
+      const personaId = Object.prototype.hasOwnProperty.call(PERSONAS, body.persona) ? body.persona : 'friendly';
+      const level = ['a0', 'a1', 'a2'].includes(body.level) ? body.level : 'a1';
+      const userMessage = String(body.userMessage || '').trim().slice(0, 420);
+      if (!userMessage) return json({ error: '请先说一句或写一句话再发送' }, 400);
+      const history = Array.isArray(body.history)
+        ? body.history
+            .filter(m => m && typeof m === 'object' && (m.role === 'npc' || m.role === 'user') && typeof m.text === 'string')
+            .slice(-12)
+            .map(m => ({ role: m.role, text: m.text.trim().slice(0, 320) }))
+            .filter(m => m.text)
+        : [];
+      const completedGoals = Array.isArray(body.completedGoals)
+        ? body.completedGoals.map(id => String(id || '').trim()).filter(Boolean).slice(0, 8)
+        : [];
+      const weakSpots = Array.isArray(body.weakSpots)
+        ? body.weakSpots.map(w => String(w || '').trim().slice(0, 30)).filter(Boolean).slice(0, 3)
+        : [];
+
+      if (!process.env.GEMINI_API_KEY || !process.env.JWT_SECRET) {
+        return json({ error: 'AI 对话服务暂未配置，请稍后再试' }, 503);
+      }
+
+      const day = new Date().toISOString().slice(0, 10);
+      const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+      const [ipKey, userKey] = await Promise.all([
+        sha256Hex(`${day}:roleplay:ip:${ip}:${process.env.JWT_SECRET}`),
+        sha256Hex(`${day}:roleplay:user:${user}:${process.env.JWT_SECRET}`),
+      ]);
+      const globalKey = `${day}:global`;
+      const dailyCap = Math.max(10, Number(process.env.GEMINI_DAILY_LIMIT) || 300);
+
+      await sql('CREATE TABLE IF NOT EXISTS delft_ai_quota (id TEXT PRIMARY KEY, hits INTEGER NOT NULL)');
+      const globalQuota = await sql(
+        `INSERT INTO delft_ai_quota(id,hits) VALUES(?,1)
+         ON CONFLICT(id) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits`,
+        [globalKey, dailyCap]
+      );
+      if (!globalQuota.rows.length) {
+        return json({ error: '今日全站免费 AI 额度已用完，请明天再试' }, 429);
+      }
+      const [userQuota, ipQuota] = await Promise.all([
+        sql(`INSERT INTO delft_ai_quota(id,hits) VALUES(?,1)
+             ON CONFLICT(id) DO UPDATE SET hits=hits+1 WHERE hits<60 RETURNING hits`, [userKey]),
+        sql(`INSERT INTO delft_ai_quota(id,hits) VALUES(?,1)
+             ON CONFLICT(id) DO UPDATE SET hits=hits+1 WHERE hits<90 RETURNING hits`, [ipKey]),
+      ]);
+      if (!userQuota.rows.length || !ipQuota.rows.length) {
+        return json({ error: '今天情景对话轮次已达上限（每日 60 轮），明天再来练吧' }, 429);
+      }
+
+      const instruction = buildRoleplayPrompt({
+        scenario,
+        personaId,
+        level,
+        history,
+        userMessage,
+        completedGoals,
+        weakSpots,
+      });
+      const parsed = await callGeminiJson([{ text: instruction }], {
+        fallbackTemperature: 0.45,
+        unavailableMsg: 'AI 对话服务暂时不可用，请重试',
+      });
+      const turn = sanitizeRoleplayTurn(parsed, scenario, completedGoals);
+      return json({ turn });
+    }
 
     if (mode === 'a2_write') {
       const prompt = String(body.prompt || '').trim().slice(0, 600);

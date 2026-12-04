@@ -420,6 +420,8 @@ async function tab(name, { updateUrl = true } = {}) {
               let nextUrl;
               if (v === 'news') {
                 nextUrl = newsMode === 'vocab' ? new URL('/news?view=vocab', location.origin) : new URL('/', location.origin);
+              } else if (v === 'dialog') {
+                nextUrl = new URL('/speak', location.origin);
               } else if (['prepare', 'today', 'exam'].includes(v)) {
                 nextUrl = new URL(`/dutch-a2?view=${v}`, location.origin);
               }
@@ -515,6 +517,23 @@ async function tab(name, { updateUrl = true } = {}) {
               if (!resp.ok || !data.grade) throw new Error(data.error || 'AI 批改暂时不可用，可先对照范文自查');
               trackEvent('a2_ai_grade');
               return data.grade;
+            },
+            roleplayTurn: async payload => {
+              if (!(await ensureAuth())) return null;
+              const resp = await fetch('/api/delft-ai', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+                body: JSON.stringify({ mode: 'dutch_roleplay', ...payload }),
+              });
+              const data = await resp.json().catch(() => ({}));
+              if (resp.status === 401) {
+                ['hebao_token', 'hebao_logged_in', 'hebao_email'].forEach(k => localStorage.removeItem(k));
+                refreshLoginUI();
+                throw new Error('登录已过期，请重新登录后继续情景对话');
+              }
+              if (!resp.ok || !data.turn) throw new Error(data.error || 'AI 对话暂时不可用，请稍后重试');
+              trackEvent('dutch_roleplay');
+              return data.turn;
             },
           });
         });
@@ -3784,7 +3803,7 @@ async function loadAdminOverview() {
       if (row.event === 'page_view') s.pv += row.hits;
       else if (row.event === 'auth_success') s.auth += row.hits;
       else if (row.event === 'listing_publish' || row.event === 'event_create') s.sell += row.hits;
-      else if (row.event === 'a2_practice' || row.event === 'a2_ai_grade' || row.event === 'news_read') s.learn += row.hits;
+      else if (row.event === 'a2_practice' || row.event === 'a2_ai_grade' || row.event === 'dutch_roleplay' || row.event === 'news_read') s.learn += row.hits;
       else if (row.event === 'inquiry_send' || row.event === 'event_rsvp') s.msg += row.hits;
       bySource.set(row.source, s);
     }
@@ -3798,7 +3817,7 @@ async function loadAdminOverview() {
       else if (row.event === 'auth_success') d.auth += row.hits;
       else if (row.event === 'listing_publish') d.pub += row.hits;
       else if (row.event === 'a2_practice') d.a2 += row.hits;
-      else if (row.event === 'a2_ai_grade') d.ai += row.hits;
+      else if (row.event === 'a2_ai_grade' || row.event === 'dutch_roleplay') d.ai += row.hits;
       else if (row.event === 'news_read') d.news += row.hits;
       else if (row.event === 'poster_generate' || row.event === 'study_poster') d.poster += row.hits;
       else if (row.event === 'inquiry_send') d.msg += row.hits;
@@ -4484,9 +4503,11 @@ async function applyRoute() {
     } else if (wantsTavern) {
       dutchView?.openView?.('news', { silent: true });
       dutchView?.openTavern?.({ roomCode });
+    } else if (cleanPath === '/speak') {
+      dutchView?.openView?.('dialog');
     } else if (cleanPath === '/news') {
       dutchView?.openView?.('news');
-    } else if (['news', 'city', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {
+    } else if (['news', 'city', 'dialog', 'speak', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {
       dutchView?.openView?.(reqView);
     } else {
       dutchView?.openView?.('news');

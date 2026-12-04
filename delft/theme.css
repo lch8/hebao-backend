@@ -1686,10 +1686,10 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
 }
 .dutch-pillars {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  max-width: 340px;
+  max-width: 440px;
   margin: 0 0 10px;
   border-radius: 13px;
   background: #e9eef6;

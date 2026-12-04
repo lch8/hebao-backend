@@ -61,6 +61,8 @@
     { "source": "/news/", "destination": "/api/share-page?__path=/news" },
     { "source": "/play", "destination": "/api/share-page?__path=/play" },
     { "source": "/play/", "destination": "/api/share-page?__path=/play" },
+    { "source": "/speak", "destination": "/api/share-page?__path=/speak" },
+    { "source": "/speak/", "destination": "/api/share-page?__path=/speak" },
     { "source": "/mine", "destination": "/api/share-page?__path=/mine" },
     { "source": "/mine/", "destination": "/api/share-page?__path=/mine" },
     { "source": "/sell", "destination": "/api/share-page?__path=/sell" },

@@ -22,7 +22,7 @@ const cityLabels = {
 const funnelEvents = new Set([
   'page_view', 'auth_request', 'auth_success', 'poster_generate', 'study_poster',
   'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade',
-  'news_read', 'daily_pulse', 'activity_poster', 'tavern_create', 'tavern_start', 'tavern_poster'
+  'dutch_roleplay', 'news_read', 'daily_pulse', 'activity_poster', 'tavern_create', 'tavern_start', 'tavern_poster'
 ]);
 const reportTargets = new Set(['listing', 'event', 'message', 'comment']);
 const reportReasons = new Set(['疑似诈骗或定金诱导', '虚假或违禁商品', '骚扰或不当言论', '活动信息失实', '其他问题']);

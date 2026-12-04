@@ -217,6 +217,14 @@ export async function resolveShareMeta({
       image: defaultImage,
     };
   }
+  if (cleanPath === '/speak') {
+    return {
+      title: '荷兰语情景模拟对话（AI 实景口语演练）· 荷包',
+      description: '专为在荷华人设计的真实生活情景对话：AH 收银台、Huisarts 约诊、房东报修、邻居沟通与请病假，支持中荷混说救场、克制纠错与街头真语速听力。',
+      url: `${cleanOrigin}/speak`,
+      image: defaultImage,
+    };
+  }
   if (cleanPath === '/dutch-a2' || cleanPath === '/dutch') {
     const viewParam = searchParams.get('view');
     if (viewParam === 'city') {

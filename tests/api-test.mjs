@@ -1210,10 +1210,113 @@ test('Amsterdam Canal Tavern real-time PvP enforces hidden hands, bluff resoluti
   assert.equal(rematch.data.room.players.find(p => p.id === winner.id).wins, 1);
 });
 
+test('AI Dutch roleplay validates scenario, supports mixed Chinese-Dutch rescue, restrained coaching, and enforces quotas', async () => {
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  process.env.GEMINI_DAILY_LIMIT = '30';
+  const today = new Date().toISOString().slice(0, 10);
+  mock.db.prepare('DELETE FROM delft_ai_quota').run();
 
+  const unauth = await aiHandler(new Request('https://example.test/api/delft-ai', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'dutch_roleplay', scenarioId: 'huisarts_appt', userMessage: 'Hoi' }),
+  }));
+  assert.equal(unauth.status, 401);
 
+  const badScenario = await aiHandler(new Request('https://example.test/api/delft-ai', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt('alice')}` },
+    body: JSON.stringify({ mode: 'dutch_roleplay', scenarioId: 'unknown_scene', userMessage: 'Hoi' }),
+  }));
+  assert.equal(badScenario.status, 400);
 
+  const emptyMsg = await aiHandler(new Request('https://example.test/api/delft-ai', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt('alice')}` },
+    body: JSON.stringify({ mode: 'dutch_roleplay', scenarioId: 'huisarts_appt', userMessage: '   ' }),
+  }));
+  assert.equal(emptyMsg.status, 400);
 
+  mock.mockExternal(async url => {
+    if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+      return Response.json({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                understoodUserNl: 'Goedemorgen, ik wil graag een afspraak maken. Ik hoest al drie dagen.',
+                wasMixedChinese: true,
+                npcReply: {
+                  nl: 'Goedemorgen! Vervelend dat u al drie dagen hoest. Wat is uw geboortedatum?',
+                  spokenNl: 'Goeiemorgen! Vervelend zeg, al drie dagen. Mag \'k uw geboortedatum?',
+                  zh: '早上好！咳嗽三天真难受。请问您的出生日期是？',
+                },
+                newlyCompletedGoalIds: ['symptom', 'fake_goal'],
+                allGoalsDone: false,
+                coaching: {
+                  needed: true,
+                  severity: 'fix',
+                  original: 'Ik wil afspraak maak',
+                  better: 'Ik wil een afspraak maken',
+                  reasonZh: 'wil 后面接动词原形 maken，且加 een',
+                  weakSpotTag: '动词变位',
+                },
+                nativeUpgrade: {
+                  nl: 'Goeiemorgen, ik hoest al drie dagen. Zou ik misschien morgen even kunnen langskomen?',
+                  noteZh: '加上 misschien 和 even 听起来更礼貌柔和。',
+                },
+                nextHints: [
+                  {
+                    intent: '报出生日期并问明天有没有号',
+                    starter: 'Mijn geboortedatum is 12 mei 1998. Kan ik morgen komen?',
+                    keywords: [{ nl: 'geboortedatum', zh: '出生日期', phon: '赫博尔特达图姆' }],
+                  },
+                ],
+                closingSummary: null,
+              }),
+            }],
+          },
+        }],
+      });
+    }
+    throw new Error('Unexpected URL ' + url);
+  });
 
+  const ok = await aiHandler(new Request('https://example.test/api/delft-ai', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt('alice')}` },
+    body: JSON.stringify({
+      mode: 'dutch_roleplay',
+      scenarioId: 'huisarts_appt',
+      persona: 'tough',
+      level: 'a1',
+      history: [{ role: 'npc', text: 'Huisartsenpraktijk, zegt u het maar.' }],
+      userMessage: 'Ik wil afspraak maak, 我咳嗽三天了',
+      completedGoals: [],
+      weakSpots: ['V2 语序'],
+    }),
+  }));
+  assert.equal(ok.status, 200);
+  const { turn } = await ok.json();
+  assert.equal(turn.wasMixedChinese, true);
+  assert.match(turn.understoodUserNl, /drie dagen/);
+  assert.deepEqual(turn.completedGoalIds, ['symptom']);
+  assert.equal(turn.coaching.needed, true);
+  assert.equal(turn.coaching.weakSpotTag, '动词变位');
+  assert.equal(turn.nextHints.length, 1);
 
+  assert.equal((await ask('track', 'POST', { event: 'dutch_roleplay' }, undefined)).status, 200);
+
+  mock.db.prepare('UPDATE delft_ai_quota SET hits=30 WHERE id=?').run(`${today}:global`);
+  const capped = await aiHandler(new Request('https://example.test/api/delft-ai', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt('bob')}` },
+    body: JSON.stringify({ mode: 'dutch_roleplay', scenarioId: 'ah_kassa', userMessage: 'Ja, graag!' }),
+  }));
+  assert.equal(capped.status, 429);
+
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_DAILY_LIMIT;
+  mock.mockExternal(null);
+});
 
