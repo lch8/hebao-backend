@@ -1,6 +1,6 @@
-// Interactive real-life Dutch AI scenario roleplay module.
-// Features: task-driven stories, mixed Chinese-Dutch rescue, restrained coaching,
-// 3-tier next-reply scaffold, slow/street dual listening, weak-spot radar & pocket phrasebook.
+// Interactive real-life Dutch AI scenario roleplay module — single-page clean chat studio.
+// Features: instant active conversation, in-page scenario/pocket sheets, mixed Chinese-Dutch rescue,
+// restrained coaching, compact 3-tier next-reply scaffold, slow/street dual listening & weak-spot radar.
 
 import { DIALOG_CATEGORIES, PERSONAS, SCENARIOS, getScenarioById } from './dutch-scenarios.js';
 
@@ -10,11 +10,25 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 
+const ICO = {
+  chevron: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  bookmark: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>',
+  refresh: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"/><path d="M20 4v4.5h-4.5"/></svg>',
+  volume: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+  bolt: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+  mic: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>',
+  send: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  close: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  spark: '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>',
+};
+
 export function freshDialogStore() {
   return {
     version: 1,
     level: 'a1',
     scaffold: 'starter', // 'starter' | 'keywords' | 'solo'
+    lastScenarioId: SCENARIOS[0]?.id || 'ah_kassa',
+    lastPersonaId: 'friendly',
     completed: {},       // { [scenarioId]: { friendly?: true, normal?: true, tough?: true, count: number, lastAt: string } }
     weakSpots: {},       // { [tag]: count }
     pocket: [],          // [{ nl, zh, scenarioTitle, addedAt }]
@@ -29,6 +43,12 @@ export function loadDialogStore(storage) {
     if (!raw || typeof raw !== 'object') return base;
     if (['a0', 'a1', 'a2'].includes(raw.level)) base.level = raw.level;
     if (['starter', 'keywords', 'solo'].includes(raw.scaffold)) base.scaffold = raw.scaffold;
+    if (typeof raw.lastScenarioId === 'string' && getScenarioById(raw.lastScenarioId)) {
+      base.lastScenarioId = raw.lastScenarioId;
+    }
+    if (typeof raw.lastPersonaId === 'string' && Object.prototype.hasOwnProperty.call(PERSONAS, raw.lastPersonaId)) {
+      base.lastPersonaId = raw.lastPersonaId;
+    }
     if (raw.completed && typeof raw.completed === 'object') {
       for (const s of SCENARIOS) {
         const entry = raw.completed[s.id];
@@ -128,8 +148,8 @@ export function dialogStats(store) {
 export function mountDutchDialog(root, storage, hooks = {}) {
   let store = loadDialogStore(storage);
   let activeCategory = 'all';
-  let showPocketDrawer = false;
-  let session = null; // Active roleplay room state
+  let activeSheet = null; // null | 'scenarios' | 'pocket'
+  let session = null;
   let speakingBtn = null;
   let recognition = null;
   let sttActive = false;
@@ -196,12 +216,13 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     }
   }
 
-  function startScenario(scenarioId, personaId = 'friendly') {
-    const scenario = getScenarioById(scenarioId);
+  function startScenario(scenarioId, personaId = store.lastPersonaId || 'friendly', { persistChoice = true } = {}) {
+    const scenario = getScenarioById(scenarioId) || SCENARIOS[0];
     if (!scenario) return;
     pauseMedia();
     const pid = Object.prototype.hasOwnProperty.call(PERSONAS, personaId) ? personaId : 'friendly';
     const open = scenario.openings[pid] || scenario.openings.friendly;
+    activeSheet = null;
     session = {
       scenario,
       personaId: pid,
@@ -218,6 +239,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         },
       ],
       hints: scenario.initialHints,
+      openHintIdx: null,
       soloPeek: false,
       draft: '',
       sending: false,
@@ -226,16 +248,20 @@ export function mountDutchDialog(root, storage, hooks = {}) {
       closingSummary: null,
       sessionCorrections: [],
     };
-    hooks.onSessionChange?.(true);
+    if (persistChoice && (store.lastScenarioId !== scenario.id || store.lastPersonaId !== pid)) {
+      store.lastScenarioId = scenario.id;
+      store.lastPersonaId = pid;
+      persist();
+    }
     render();
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    scrollChatBottom();
   }
 
-  function exitSession() {
-    pauseMedia();
-    session = null;
-    hooks.onSessionChange?.(false);
-    render();
+  function fitInput() {
+    const input = root.querySelector('#dlgInput');
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(Math.max(input.scrollHeight, 36), 116)}px`;
   }
 
   async function sendMessage(overrideText = null) {
@@ -243,12 +269,11 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     const input = root.querySelector('#dlgInput');
     const text = String(overrideText ?? input?.value ?? session.draft ?? '').trim();
     if (!text) {
-      hooks.toast?.('先说一句或写一句话，不会的词可以直接夹杂中文');
+      hooks.toast?.('先说一句或写一句话，不会的词可直接夹杂中文');
       input?.focus();
       return;
     }
 
-    // If user is not signed in, trigger login seamlessly and preserve their draft
     session.draft = text;
     if (hooks.isSignedIn && !hooks.isSignedIn() && hooks.requireAuth) {
       hooks.requireAuth(() => sendMessage(text));
@@ -273,6 +298,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     session.draft = '';
     session.sending = true;
     session.error = '';
+    session.openHintIdx = null;
     session.soloPeek = false;
     render();
     scrollChatBottom();
@@ -288,7 +314,6 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         weakSpots: topWeakSpots(store, 3).map(w => w.tag),
       });
       if (!turn) {
-        // User cancelled login modal
         session.turns.pop();
         session.draft = text;
         session.sending = false;
@@ -352,329 +377,107 @@ export function mountDutchDialog(root, storage, hooks = {}) {
   function scrollChatBottom() {
     const stream = root.querySelector('#dlgStream');
     if (stream) {
+      stream.scrollTop = stream.scrollHeight;
       requestAnimationFrame(() => {
-        stream.scrollTop = stream.scrollHeight;
+        const s2 = root.querySelector('#dlgStream');
+        if (s2) s2.scrollTop = s2.scrollHeight;
       });
     }
   }
 
-  function renderLobby() {
+  function renderScenarioSheet() {
     const stats = dialogStats(store);
     const weak = topWeakSpots(store, 3);
     const filtered = activeCategory === 'all'
       ? SCENARIOS
       : SCENARIOS.filter(s => s.category === activeCategory);
-
     const levelBtns = [
       { id: 'a0', label: 'A0 零基础' },
-      { id: 'a1', label: 'A1 日常起步' },
-      { id: 'a2', label: 'A2 进阶实战' },
+      { id: 'a1', label: 'A1 日常' },
+      { id: 'a2', label: 'A2 进阶' },
     ];
 
-    root.innerHTML = `
-      <div class="dlg-lobby">
-        <section class="dlg-hero">
-          <div class="dlg-hero-copy">
-            <div class="dlg-eyebrow">真实在荷情景 · AI 自由对话</div>
-            <h2>先在网页里演练一遍，出门开口不切英语</h2>
-            <p>支持<strong>中荷混说救场</strong>、仅必要时轻柔纠错、<strong>慢速清晰 ↔ 荷兰街头真语速</strong>双轨听感，还能按 3 档 NPC 性格反复挑战。</p>
-            <div class="dlg-hero-controls">
-              <div class="dlg-seg" role="group" aria-label="目标水平">
-                ${levelBtns.map(b => `<button type="button" class="${store.level === b.id ? 'active' : ''}" data-dlg-level="${b.id}" aria-pressed="${store.level === b.id}">${b.label}</button>`).join('')}
-              </div>
-              <button type="button" class="outline-btn dlg-pocket-btn ${showPocketDrawer ? 'is-open' : ''}" data-dlg-action="toggle-pocket">
-                口袋句本 <span>${stats.pocketCount}</span>
-              </button>
-            </div>
-          </div>
-          <aside class="dlg-stats-card" aria-label="对话进度">
-            <div class="dlg-stat-head">
-              <span>已通关场景</span>
-              <strong>${stats.doneCount}<small> / ${stats.totalScenarios}</small></strong>
-            </div>
-            <div class="study-meter" role="progressbar" aria-valuenow="${stats.doneCount}" aria-valuemin="0" aria-valuemax="${stats.totalScenarios}">
-              <span style="width:${Math.round((stats.doneCount / stats.totalScenarios) * 100)}%"></span>
-            </div>
-            ${weak.length ? `
-              <div class="dlg-weak-box">
-                <span class="dlg-weak-label">重点攻克雷达（AI 下场自动复练）</span>
-                <div class="dlg-weak-tags">${weak.map(w => `<span>${esc(w.tag)} <b>×${w.count}</b></span>`).join('')}</div>
-              </div>
-            ` : '<p class="dlg-stat-note">完成任意场景后，系统会自动记录你的高频薄弱点与专属口袋句。</p>'}
-          </aside>
-        </section>
-
-        ${showPocketDrawer ? renderPocketDrawer() : ''}
-
-        <div class="dlg-cat-bar" role="tablist" aria-label="场景分类">
-          ${DIALOG_CATEGORIES.map(c => `<button type="button" role="tab" class="${activeCategory === c.id ? 'active' : ''}" aria-selected="${activeCategory === c.id}" data-dlg-cat="${c.id}">${esc(c.label)}</button>`).join('')}
-        </div>
-
-        <div class="dlg-grid">
-          ${filtered.map(s => {
-            const rec = store.completed[s.id];
-            const bestBadge = rec?.tough ? '✓ 硬核已通关' : rec?.normal ? '✓ 本地人已通关' : rec?.friendly ? '✓ 新手已通关' : '';
-            return `
-              <article class="dlg-card ${bestBadge ? 'is-done' : ''}">
-                <div class="dlg-card-top">
-                  <span class="dlg-level-pill">${esc(s.level)}</span>
-                  <span class="dlg-place">${esc(s.place)}</span>
-                  ${bestBadge ? `<span class="dlg-done-pill">${bestBadge}</span>` : ''}
-                </div>
-                <h3>${esc(s.title)}</h3>
-                <p>${esc(s.subtitle)}</p>
-                <div class="dlg-card-goals">
-                  <span>NPC：${esc(s.npcName)}</span>
-                  <span>${s.goals.length} 个办事目标</span>
-                </div>
-                <div class="dlg-card-actions">
-                  <button type="button" class="primary-btn dlg-enter-btn" data-dlg-start="${s.id}" data-dlg-persona="friendly">开始演练 →</button>
-                  <button type="button" class="text-btn dlg-tough-btn" data-dlg-start="${s.id}" data-dlg-persona="tough" title="直接挑战硬核 NPC">硬核模式</button>
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  function renderPocketDrawer() {
-    if (!store.pocket.length) {
-      return `<section class="dlg-pocket-drawer"><div class="dlg-pocket-head"><h3>我的荷语口袋句</h3><button type="button" class="text-btn" data-dlg-action="toggle-pocket">收起</button></div><p class="dlg-pocket-empty">对话中点击任意一句旁的「收藏」，就会存到这里方便出门前随时听读。</p></section>`;
-    }
     return `
-      <section class="dlg-pocket-drawer">
-        <div class="dlg-pocket-head">
-          <h3>我的荷语口袋句（${store.pocket.length}）</h3>
-          <button type="button" class="text-btn" data-dlg-action="toggle-pocket">收起</button>
-        </div>
-        <div class="dlg-pocket-list">
-          ${store.pocket.map((p, idx) => `
-            <div class="dlg-pocket-item">
-              <div class="dlg-pocket-copy">
-                <strong lang="nl">${esc(p.nl)}</strong>
-                <span>${esc(p.zh)}${p.scenarioTitle ? ` · ${esc(p.scenarioTitle)}` : ''}</span>
-              </div>
-              <div class="dlg-pocket-btns">
-                <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(p.nl)}" data-dlg-street="0">🐢 慢读</button>
-                <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(p.nl)}" data-dlg-street="1">🇳🇱 原速</button>
-                <button type="button" class="dlg-mini-btn danger" data-dlg-del-pocket="${idx}" aria-label="移除">×</button>
-              </div>
+      <div class="dlg-sheet-mask" role="dialog" aria-modal="true" aria-label="切换对话情景">
+        <div class="dlg-sheet">
+          <div class="dlg-sheet-head">
+            <div>
+              <h3>选择情景</h3>
+              <span>已通关 ${stats.doneCount}/${stats.totalScenarios} · 选好立刻开聊</span>
             </div>
-          `).join('')}
-        </div>
-      </section>
-    `;
-  }
-
-  function renderRoom() {
-    const s = session.scenario;
-    const persona = PERSONAS[session.personaId] || PERSONAS.friendly;
-    const doneCount = session.completedGoals.length;
-    const totalGoals = s.goals.length;
-    const userTurnCount = session.turns.filter(t => t.role === 'user').length;
-    const isSaved = nl => store.pocket.some(p => p.nl.toLowerCase() === String(nl || '').trim().toLowerCase());
-
-    root.innerHTML = `
-      <div class="dlg-room">
-        <div class="dlg-room-top">
-          <button type="button" class="text-btn dlg-back-btn" data-dlg-action="exit">← 场景列表</button>
-          <div class="dlg-room-title">
-            <strong>${esc(s.title)}</strong>
-            <span>${esc(s.place)} · ${esc(s.npcName)}</span>
+            <button type="button" class="dlg-icon-btn" data-dlg-action="close-sheet" aria-label="关闭">${ICO.close}</button>
           </div>
-          <div class="dlg-room-top-right">
-            <select class="dlg-persona-select" id="dlgPersonaSelect" aria-label="切换 NPC 性格难度">
-              ${Object.values(PERSONAS).map(p => `<option value="${p.id}" ${p.id === session.personaId ? 'selected' : ''}>${p.label}（${p.badge}）</option>`).join('')}
-            </select>
-            <button type="button" class="text-btn" data-dlg-action="restart">重来</button>
-          </div>
-        </div>
 
-        <div class="dlg-mission-strip" aria-label="办事目标清单">
-          <div class="dlg-mission-head">
-            <span>办事目标 <b>${doneCount}/${totalGoals}</b></span>
-            <span class="dlg-persona-hint">${esc(persona.desc)}</span>
-            ${userTurnCount >= 2 && !session.done ? '<button type="button" class="text-btn" data-dlg-action="finish-now">提前复盘 →</button>' : ''}
+          <div class="dlg-sheet-controls">
+            <div class="dlg-seg" role="group" aria-label="目标水平">
+              ${levelBtns.map(b => `<button type="button" class="${store.level === b.id ? 'active' : ''}" data-dlg-level="${b.id}" aria-pressed="${store.level === b.id}">${b.label}</button>`).join('')}
+            </div>
+            <div class="dlg-cat-pills" role="tablist" aria-label="场景分类">
+              ${DIALOG_CATEGORIES.map(c => `<button type="button" role="tab" class="${activeCategory === c.id ? 'active' : ''}" aria-selected="${activeCategory === c.id}" data-dlg-cat="${c.id}">${esc(c.label)}</button>`).join('')}
+            </div>
           </div>
-          <div class="dlg-goal-chips">
-            ${s.goals.map(g => {
-              const ok = session.completedGoals.includes(g.id);
-              return `<span class="dlg-goal-chip ${ok ? 'is-ok' : ''}"><i>${ok ? '✓' : '○'}</i>${esc(g.label)}</span>`;
+
+          <div class="dlg-scene-list">
+            ${filtered.map(s => {
+              const isCur = session?.scenario?.id === s.id;
+              const rec = store.completed[s.id];
+              const doneBadge = rec?.tough ? '✓ 硬核' : rec?.normal ? '✓ 本地人' : rec?.friendly ? '✓ 已通' : '';
+              return `
+                <button type="button" class="dlg-scene-row ${isCur ? 'is-current' : ''} ${doneBadge ? 'is-done' : ''}" data-dlg-start="${s.id}">
+                  <div class="dlg-scene-row-main">
+                    <div class="dlg-scene-row-top">
+                      <span class="dlg-level-tag">${esc(s.level)}</span>
+                      <strong>${esc(s.title)}</strong>
+                    </div>
+                    <span class="dlg-scene-row-sub">${esc(s.npcName)} · ${esc(s.subtitle)}</span>
+                  </div>
+                  <div class="dlg-scene-row-end">
+                    ${isCur ? '<span class="dlg-cur-pill">当前</span>' : doneBadge ? `<span class="dlg-done-pill">${doneBadge}</span>` : '<span class="dlg-go-arrow" aria-hidden="true">→</span>'}
+                  </div>
+                </button>
+              `;
             }).join('')}
           </div>
+
+          ${weak.length ? `
+            <div class="dlg-sheet-weak">
+              <span>薄弱点雷达（AI 将自动复练）</span>
+              <div class="dlg-weak-tags">${weak.map(w => `<span>${esc(w.tag)} <b>×${w.count}</b></span>`).join('')}</div>
+            </div>
+          ` : ''}
         </div>
-
-        <div class="dlg-stream" id="dlgStream" role="log" aria-live="polite">
-          ${session.turns.map(t => {
-            if (t.role === 'npc') {
-              const activeNl = t.showStreet ? t.spokenNl : t.nl;
-              const diffStreet = t.spokenNl && t.spokenNl !== t.nl;
-              const saved = isSaved(activeNl);
-              return `
-                <article class="dlg-msg is-npc">
-                  <div class="dlg-msg-meta">
-                    <strong>${esc(s.npcName)}</strong>
-                    ${diffStreet ? `<button type="button" class="dlg-track-toggle ${t.showStreet ? 'is-street' : ''}" data-dlg-toggle-street="${t.id}">${t.showStreet ? '🇳🇱 街头真语速版' : '🐢 清晰标准版'} · 切换</button>` : ''}
-                  </div>
-                  <div class="dlg-bubble">
-                    <p class="dlg-nl-text" lang="nl">${esc(activeNl)}</p>
-                    ${t.showZh ? `<p class="dlg-zh-text">${esc(t.zh)}</p>` : ''}
-                    <div class="dlg-bubble-tools">
-                      <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(t.nl)}" data-dlg-street="0">🐢 慢读</button>
-                      <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(t.spokenNl || t.nl)}" data-dlg-street="1">🇳🇱 街头语速</button>
-                      <button type="button" class="dlg-mini-btn" data-dlg-toggle-zh="${t.id}">${t.showZh ? '隐藏译文' : '看中文'}</button>
-                      <button type="button" class="dlg-mini-btn ${saved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(activeNl)}" data-dlg-save-zh="${esc(t.zh)}">${saved ? '★ 已收藏' : '☆ 收藏'}</button>
-                    </div>
-                  </div>
-                </article>
-              `;
-            }
-
-            const coach = t.coaching;
-            const up = t.nativeUpgrade;
-            const mixedSaved = t.understoodUserNl ? isSaved(t.understoodUserNl) : false;
-            const upSaved = up ? isSaved(up.nl) : false;
-            return `
-              <article class="dlg-msg is-user">
-                <div class="dlg-bubble">
-                  <p class="dlg-user-text">${esc(t.text)}</p>
-                  ${t.pending ? '<span class="dlg-pending-note">发送中…</span>' : ''}
-                </div>
-
-                ${t.wasMixedChinese && t.understoodUserNl ? `
-                  <div class="dlg-rescue-card">
-                    <div class="dlg-rescue-head"><span>中荷混说已转为荷语，跟读一遍更扎实</span></div>
-                    <p lang="nl">${esc(t.understoodUserNl)}</p>
-                    <div class="dlg-bubble-tools">
-                      <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(t.understoodUserNl)}" data-dlg-street="0">🔊 跟读</button>
-                      <button type="button" class="dlg-mini-btn ${mixedSaved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(t.understoodUserNl)}" data-dlg-save-zh="${esc(t.text)}">${mixedSaved ? '★ 已收藏' : '☆ 收藏'}</button>
-                    </div>
-                  </div>
-                ` : ''}
-
-                ${coach?.needed && coach.severity === 'fix' ? `
-                  <div class="dlg-coach-card">
-                    <div class="dlg-coach-head">
-                      <span>小提醒${coach.weakSpotTag ? ` · ${esc(coach.weakSpotTag)}` : ''}</span>
-                      <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(coach.better)}" data-dlg-street="0">🔊 听正确说法</button>
-                    </div>
-                    <div class="dlg-coach-diff">
-                      ${coach.original ? `<span class="dlg-diff-old" lang="nl">${esc(coach.original)}</span><i aria-hidden="true">→</i>` : ''}
-                      <strong class="dlg-diff-new" lang="nl">${esc(coach.better)}</strong>
-                    </div>
-                    <p>${esc(coach.reasonZh)}</p>
-                  </div>
-                ` : ''}
-
-                ${!t.pending && ((coach?.needed && coach.severity === 'tip') || up) ? `
-                  <div class="dlg-quiet-badges">
-                    ${coach?.needed && coach.severity === 'tip' ? `<button type="button" class="dlg-quiet-pill" data-dlg-toggle-coach="${t.id}">${t.coachingOpen ? '收起语法细节' : '💡 有个小细节'}</button>` : ''}
-                    ${up ? `<button type="button" class="dlg-quiet-pill is-gold" data-dlg-toggle-upgrade="${t.id}">${t.upgradeOpen ? '收起地道升级' : '✨ 荷兰人真会这么说'}</button>` : ''}
-                  </div>
-                ` : ''}
-
-                ${coach?.needed && coach.severity === 'tip' && t.coachingOpen ? `
-                  <div class="dlg-coach-card is-tip">
-                    <div class="dlg-coach-diff">
-                      ${coach.original ? `<span class="dlg-diff-old" lang="nl">${esc(coach.original)}</span><i aria-hidden="true">→</i>` : ''}
-                      <strong class="dlg-diff-new" lang="nl">${esc(coach.better)}</strong>
-                    </div>
-                    <p>${esc(coach.reasonZh)}</p>
-                  </div>
-                ` : ''}
-
-                ${up && t.upgradeOpen ? `
-                  <div class="dlg-upgrade-card">
-                    <p lang="nl">${esc(up.nl)}</p>
-                    ${up.noteZh ? `<span>${esc(up.noteZh)}</span>` : ''}
-                    <div class="dlg-bubble-tools">
-                      <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(up.nl)}" data-dlg-street="1">🇳🇱 听地道版</button>
-                      <button type="button" class="dlg-mini-btn ${upSaved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(up.nl)}" data-dlg-save-zh="${esc(up.noteZh || '地道口语升级')}">${upSaved ? '★ 已收藏' : '☆ 收藏'}</button>
-                    </div>
-                  </div>
-                ` : ''}
-              </article>
-            `;
-          }).join('')}
-
-          ${session.sending ? `<div class="dlg-typing"><span>${esc(s.npcName)} 正在听你说并组织回复…</span></div>` : ''}
-        </div>
-
-        ${session.done ? renderSummaryCard() : renderComposerAndHints()}
       </div>
     `;
   }
 
-  function renderComposerAndHints() {
-    const hints = session.hints || [];
-    const scf = store.scaffold;
-    const showHintsBody = hints.length > 0 && (scf !== 'solo' || session.soloPeek);
-    const signedIn = hooks.isSignedIn ? hooks.isSignedIn() : true;
-
+  function renderPocketSheet() {
     return `
-      <div class="dlg-dock">
-        <div class="dlg-hint-panel">
-          <div class="dlg-hint-bar">
-            <span class="dlg-hint-title">下一步怎么接话</span>
-            <div class="dlg-scf-switch" role="group" aria-label="提示脚手架强度">
-              <button type="button" class="${scf === 'starter' ? 'active' : ''}" data-dlg-scaffold="starter">新手模板</button>
-              <button type="button" class="${scf === 'keywords' ? 'active' : ''}" data-dlg-scaffold="keywords">只看词块</button>
-              <button type="button" class="${scf === 'solo' ? 'active' : ''}" data-dlg-scaffold="solo">脱拐实战</button>
+      <div class="dlg-sheet-mask" role="dialog" aria-modal="true" aria-label="我的荷语口袋句">
+        <div class="dlg-sheet">
+          <div class="dlg-sheet-head">
+            <div>
+              <h3>口袋句本（${store.pocket.length}）</h3>
+              <span>对话中收藏的地道表达，出门前随时回听</span>
             </div>
+            <button type="button" class="dlg-icon-btn" data-dlg-action="close-sheet" aria-label="关闭">${ICO.close}</button>
           </div>
 
-          ${scf === 'solo' && !session.soloPeek && hints.length ? `
-            <div class="dlg-solo-bar">
-              <span>脱拐模式：先自己试着说，实在卡壳再点右侧救场。</span>
-              <button type="button" class="text-btn" data-dlg-action="solo-peek">偷看提示</button>
-            </div>
-          ` : ''}
-
-          ${showHintsBody ? `
-            <div class="dlg-hint-list">
-              ${hints.map((h, idx) => `
-                <div class="dlg-hint-item">
-                  <div class="dlg-hint-intent">
-                    <strong>方向 ${idx + 1}：${esc(h.intent)}</strong>
-                    ${scf === 'starter' && h.starter ? `
-                      <div class="dlg-hint-btns">
-                        <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(h.starter)}" data-dlg-street="0">🔊 试听</button>
-                        <button type="button" class="dlg-mini-btn is-primary" data-dlg-fill="${esc(h.starter)}">填入</button>
-                      </div>
-                    ` : ''}
+          <div class="dlg-pocket-body">
+            ${!store.pocket.length
+              ? '<p class="dlg-pocket-empty">还没有收藏句子。对话中点任意一句下方的「☆ 收藏」，就会存到这里方便随时听读。</p>'
+              : store.pocket.map((p, idx) => `
+                <div class="dlg-pocket-item">
+                  <div class="dlg-pocket-copy">
+                    <strong lang="nl">${esc(p.nl)}</strong>
+                    <span>${esc(p.zh)}${p.scenarioTitle ? ` · ${esc(p.scenarioTitle)}` : ''}</span>
                   </div>
-                  ${scf === 'starter' && h.starter ? `<p class="dlg-hint-starter" lang="nl">${esc(h.starter)}</p>` : ''}
-                  ${h.keywords?.length ? `
-                    <div class="dlg-kw-row">
-                      ${h.keywords.map(k => `<button type="button" class="dlg-kw-chip" data-dlg-insert-kw="${esc(k.nl)}" title="点击听发音并插入"><b>${esc(k.nl)}</b>${k.phon ? `<em>[${esc(k.phon)}]</em>` : ''}<span>${esc(k.zh)}</span></button>`).join('')}
-                    </div>
-                  ` : ''}
+                  <div class="dlg-pocket-btns">
+                    <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(p.nl)}" data-dlg-street="0">${ICO.volume}慢读</button>
+                    <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(p.nl)}" data-dlg-street="1">${ICO.bolt}原速</button>
+                    <button type="button" class="dlg-ghost-btn danger" data-dlg-del-pocket="${idx}" aria-label="移除">×</button>
+                  </div>
                 </div>
               `).join('')}
-            </div>
-          ` : ''}
-        </div>
-
-        ${session.error ? `<p class="dlg-error" role="alert">${esc(session.error)}</p>` : ''}
-
-        <div class="dlg-composer">
-          <textarea id="dlgInput" rows="2" maxlength="420" placeholder="输入荷兰语回复，不会的词可直接夹杂中文…" ${session.sending ? 'disabled' : ''}>${esc(session.draft)}</textarea>
-          <div class="dlg-composer-bar">
-            <div class="dlg-composer-left">
-              ${SpeechRec ? `
-                <button type="button" class="outline-btn dlg-stt-btn ${sttActive ? 'is-recording' : ''}" data-dlg-action="stt" ${session.sending ? 'disabled' : ''}>
-                  ${sttActive ? '● 正在听，点击停止' : '🎙️ 语音输入'}
-                </button>
-                <button type="button" class="text-btn dlg-stt-lang" data-dlg-action="toggle-stt-lang" title="切换语音识别语言">
-                  ${sttLang === 'nl-NL' ? '识别：荷语' : '识别：中荷混说'}
-                </button>
-              ` : '<span class="dlg-composer-tip">支持直接打字或中荷混说</span>'}
-            </div>
-            <button type="button" class="primary-btn dlg-send-btn" data-dlg-action="send" ${session.sending ? 'disabled' : ''}>
-              ${session.sending ? '回应中…' : signedIn ? '发送回复 →' : '登录后发送 →'}
-            </button>
           </div>
         </div>
       </div>
@@ -698,21 +501,21 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     return `
       <section class="dlg-summary-card">
         <div class="dlg-summary-head">
-          <span class="dlg-done-pill">✓ 场景复盘口袋卡</span>
+          <span class="dlg-done-pill">✓ 本场复盘</span>
           <h3>${esc(summary.headlineZh)}</h3>
-          <p>${esc(s.title)} · ${esc(PERSONAS[session.personaId]?.label || '')} · 达成 ${session.completedGoals.length}/${s.goals.length} 个目标</p>
+          <p>${esc(PERSONAS[session.personaId]?.label || '')} · 达成 ${session.completedGoals.length}/${s.goals.length} 个目标</p>
         </div>
 
         ${takeaways.length ? `
           <div class="dlg-takeaways">
             <div class="dlg-takeaway-head">
-              <strong>本场最值得带出门的荷语金句</strong>
-              <button type="button" class="text-btn" data-dlg-action="save-all-takeaways">一键全部存入口袋 →</button>
+              <strong>最值得带出门的荷语表达</strong>
+              <button type="button" class="text-btn" data-dlg-action="save-all-takeaways">一键存入口袋 →</button>
             </div>
             ${takeaways.map(tk => `
               <div class="dlg-takeaway-row">
                 <div><strong lang="nl">${esc(tk.nl)}</strong><span>${esc(tk.zh)}</span></div>
-                <button type="button" class="dlg-mini-btn" data-dlg-speak="${esc(tk.nl)}" data-dlg-street="1">🔊 听读</button>
+                <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(tk.nl)}" data-dlg-street="1">${ICO.volume}听读</button>
               </div>
             `).join('')}
           </div>
@@ -720,7 +523,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
 
         <div class="dlg-summary-review">
           ${session.sessionCorrections.length ? `
-            <strong>本场仅提醒了 ${session.sessionCorrections.length} 处关键点：</strong>
+            <strong>本场仅轻柔提醒了 ${session.sessionCorrections.length} 处关键点：</strong>
             <ul>
               ${session.sessionCorrections.slice(0, 3).map(c => `<li><span lang="nl">${esc(c.better)}</span> — ${esc(c.reasonZh)}</li>`).join('')}
             </ul>
@@ -728,24 +531,237 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         </div>
 
         <div class="dlg-summary-actions">
-          ${session.personaId !== 'tough' ? `<button type="button" class="outline-btn" data-dlg-start="${s.id}" data-dlg-persona="tough">挑战同场景「硬核模式」</button>` : ''}
           <button type="button" class="primary-btn" data-dlg-start="${nextScenario.id}" data-dlg-persona="${session.personaId}">下一场：${esc(nextScenario.title)} →</button>
+          ${session.personaId !== 'tough' ? `<button type="button" class="outline-btn" data-dlg-start="${s.id}" data-dlg-persona="tough">挑战硬核模式</button>` : ''}
+          <button type="button" class="outline-btn" data-dlg-action="restart">再练一次</button>
           ${hooks.onSharePoster ? '<button type="button" class="text-btn" data-dlg-action="share-poster">生成打卡图</button>' : ''}
-          <button type="button" class="text-btn" data-dlg-action="exit">返回场景列表</button>
         </div>
       </section>
     `;
   }
 
-  function render() {
-    const prevScroll = root.querySelector('#dlgStream')?.scrollTop ?? null;
-    if (session) {
-      renderRoom();
-      const nextStream = root.querySelector('#dlgStream');
-      if (nextStream && prevScroll !== null) nextStream.scrollTop = prevScroll;
-    } else {
-      renderLobby();
+  function renderDock() {
+    if (session.done) {
+      const nextScenario = SCENARIOS[(SCENARIOS.indexOf(session.scenario) + 1) % SCENARIOS.length];
+      return `
+        <div class="dlg-dock is-done-dock">
+          <button type="button" class="outline-btn" data-dlg-action="open-scenarios">切换情景</button>
+          <button type="button" class="primary-btn" data-dlg-start="${nextScenario.id}" data-dlg-persona="${session.personaId}">继续下一场：${esc(nextScenario.title)} →</button>
+        </div>
+      `;
     }
+
+    const hints = session.hints || [];
+    const scf = store.scaffold;
+    const activeHint = (session.openHintIdx !== null && hints[session.openHintIdx]) ? hints[session.openHintIdx] : null;
+    const showHintChips = hints.length > 0 && (scf !== 'solo' || session.soloPeek);
+    const signedIn = hooks.isSignedIn ? hooks.isSignedIn() : true;
+
+    return `
+      <div class="dlg-dock">
+        ${hints.length ? `
+          <div class="dlg-hint-bar">
+            <div class="dlg-hint-chips">
+              ${showHintChips
+                ? hints.map((h, idx) => `<button type="button" class="dlg-intent-chip ${session.openHintIdx === idx ? 'is-open' : ''}" data-dlg-hint-idx="${idx}">${esc(h.intent)}</button>`).join('')
+                : `<span class="dlg-solo-note">脱拐模式 · 先试着自己开口</span><button type="button" class="dlg-intent-chip" data-dlg-action="solo-peek">偷看提示</button>`}
+            </div>
+            <div class="dlg-scf-mini" role="group" aria-label="提示强度">
+              <button type="button" class="${scf === 'starter' ? 'active' : ''}" data-dlg-scaffold="starter">模板</button>
+              <button type="button" class="${scf === 'keywords' ? 'active' : ''}" data-dlg-scaffold="keywords">词块</button>
+              <button type="button" class="${scf === 'solo' ? 'active' : ''}" data-dlg-scaffold="solo">脱拐</button>
+            </div>
+          </div>
+        ` : ''}
+
+        ${activeHint && showHintChips ? `
+          <div class="dlg-hint-tray">
+            ${scf === 'starter' && activeHint.starter ? `
+              <div class="dlg-hint-tray-top">
+                <p class="dlg-hint-starter" lang="nl">${esc(activeHint.starter)}</p>
+                <div class="dlg-hint-tray-btns">
+                  <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(activeHint.starter)}" data-dlg-street="0">${ICO.volume}听</button>
+                  <button type="button" class="dlg-fill-btn" data-dlg-fill="${esc(activeHint.starter)}">填入</button>
+                </div>
+              </div>
+            ` : ''}
+            ${activeHint.keywords?.length ? `
+              <div class="dlg-kw-row">
+                ${activeHint.keywords.map(k => `<button type="button" class="dlg-kw-chip" data-dlg-insert-kw="${esc(k.nl)}" title="点击听发音并插入"><b>${esc(k.nl)}</b>${k.phon ? `<em>${esc(k.phon)}</em>` : ''}<span>${esc(k.zh)}</span></button>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        ${session.error ? `<p class="dlg-error" role="alert">${esc(session.error)}</p>` : ''}
+
+        <div class="dlg-composer">
+          <textarea id="dlgInput" rows="1" maxlength="420" placeholder="回复荷语，不会可写中文…" ${session.sending ? 'disabled' : ''}>${esc(session.draft)}</textarea>
+          <div class="dlg-composer-actions">
+            ${SpeechRec ? `
+              <button type="button" class="dlg-mic-btn ${sttActive ? 'is-recording' : ''}" data-dlg-action="stt" ${session.sending ? 'disabled' : ''} aria-label="${sttActive ? '停止语音输入' : '语音输入'}" title="${sttActive ? '点击停止' : '语音输入'}">${ICO.mic}</button>
+              <button type="button" class="dlg-lang-chip" data-dlg-action="toggle-stt-lang" title="切换语音识别语言">${sttLang === 'nl-NL' ? '荷' : '中荷'}</button>
+            ` : ''}
+            <button type="button" class="dlg-send-btn" data-dlg-action="send" ${session.sending ? 'disabled' : ''} title="${signedIn ? '发送回复 (Enter)' : '登录后发送'}">
+              ${session.sending ? '<span>…</span>' : `${ICO.send}<span>${signedIn ? '发送' : '登录发送'}</span>`}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    if (!session) return;
+    const prevScroll = root.querySelector('#dlgStream')?.scrollTop ?? null;
+    const s = session.scenario;
+    const doneCount = session.completedGoals.length;
+    const totalGoals = s.goals.length;
+    const userTurnCount = session.turns.filter(t => t.role === 'user').length;
+    const isSaved = nl => store.pocket.some(p => p.nl.toLowerCase() === String(nl || '').trim().toLowerCase());
+    const levelLabel = store.level.toUpperCase();
+
+    root.innerHTML = `
+      <div class="dlg-app">
+        <header class="dlg-header">
+          <button type="button" class="dlg-scene-trigger" data-dlg-action="open-scenarios" aria-haspopup="dialog" aria-expanded="${activeSheet === 'scenarios'}">
+            <span class="dlg-scene-trigger-title">
+              <strong>${esc(s.title)}</strong>
+              ${ICO.chevron}
+            </span>
+            <span class="dlg-scene-trigger-meta">${esc(s.npcName)} · ${levelLabel}<span class="dlg-hide-xs"> · 点击切换情景</span></span>
+          </button>
+
+          <div class="dlg-header-right">
+            <select class="dlg-persona-select" id="dlgPersonaSelect" aria-label="NPC 性格难度">
+              ${Object.values(PERSONAS).map(p => `<option value="${p.id}" ${p.id === session.personaId ? 'selected' : ''}>${p.label}</option>`).join('')}
+            </select>
+            <button type="button" class="dlg-pill-btn ${activeSheet === 'pocket' ? 'is-active' : ''}" data-dlg-action="open-pocket" aria-label="打开口袋句本" title="我的口袋句本">
+              ${ICO.bookmark}<span>${store.pocket.length}</span>
+            </button>
+            <button type="button" class="dlg-icon-btn" data-dlg-action="restart" aria-label="重新开始本场" title="重新开始本场">${ICO.refresh}</button>
+          </div>
+        </header>
+
+        <div class="dlg-goals-rail" aria-label="本场办事目标">
+          <span class="dlg-goals-count ${doneCount >= totalGoals ? 'is-complete' : ''}">目标 ${doneCount}/${totalGoals}</span>
+          <div class="dlg-goal-chips">
+            ${s.goals.map(g => {
+              const ok = session.completedGoals.includes(g.id);
+              return `<span class="dlg-goal-chip ${ok ? 'is-ok' : ''}"><i>${ok ? '✓' : '○'}</i>${esc(g.label)}</span>`;
+            }).join('')}
+          </div>
+          ${userTurnCount >= 2 && !session.done ? '<button type="button" class="dlg-finish-link" data-dlg-action="finish-now">复盘 →</button>' : ''}
+        </div>
+
+        <div class="dlg-stream" id="dlgStream" role="log" aria-live="polite">
+          <div class="dlg-scene-whisper">${esc(s.place)} · 不会的词可直接夹杂中文，系统仅在必要时纠错</div>
+
+          ${session.turns.map(t => {
+            if (t.role === 'npc') {
+              const diffStreet = Boolean(t.spokenNl && t.spokenNl !== t.nl);
+              const saved = isSaved(t.showStreet && diffStreet ? t.spokenNl : t.nl);
+              return `
+                <article class="dlg-msg is-npc">
+                  <div class="dlg-bubble">
+                    <p class="dlg-nl-text" lang="nl">${esc(t.nl)}</p>
+                    ${t.showStreet && diffStreet ? `<p class="dlg-street-text" lang="nl"><span>街头连读</span>${esc(t.spokenNl)}</p>` : ''}
+                    ${t.showZh ? `<p class="dlg-zh-text">${esc(t.zh)}</p>` : ''}
+                  </div>
+                  <div class="dlg-msg-actions">
+                    <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(t.nl)}" data-dlg-street="0">${ICO.volume}慢读</button>
+                    <button type="button" class="dlg-ghost-btn ${t.showStreet ? 'is-gold' : ''}" data-dlg-speak-street="${t.id}">${ICO.bolt}街头</button>
+                    <button type="button" class="dlg-ghost-btn ${t.showZh ? 'is-active' : ''}" data-dlg-toggle-zh="${t.id}">${t.showZh ? '藏译' : '译文'}</button>
+                    <button type="button" class="dlg-ghost-btn ${saved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(t.showStreet && diffStreet ? t.spokenNl : t.nl)}" data-dlg-save-zh="${esc(t.zh)}">${saved ? '★ 已存' : '☆ 收藏'}</button>
+                  </div>
+                </article>
+              `;
+            }
+
+            const coach = t.coaching;
+            const up = t.nativeUpgrade;
+            const mixedSaved = t.understoodUserNl ? isSaved(t.understoodUserNl) : false;
+            const upSaved = up ? isSaved(up.nl) : false;
+            return `
+              <article class="dlg-msg is-user">
+                <div class="dlg-bubble">
+                  <p class="dlg-user-text">${esc(t.text)}</p>
+                  ${t.pending ? '<span class="dlg-pending-note">发送中…</span>' : ''}
+                </div>
+
+                ${t.wasMixedChinese && t.understoodUserNl ? `
+                  <div class="dlg-note-card is-rescue">
+                    <div class="dlg-note-head">
+                      <span>中荷混说 → 自然荷语</span>
+                      <div class="dlg-note-btns">
+                        <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(t.understoodUserNl)}" data-dlg-street="0">${ICO.volume}跟读</button>
+                        <button type="button" class="dlg-ghost-btn ${mixedSaved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(t.understoodUserNl)}" data-dlg-save-zh="${esc(t.text)}">${mixedSaved ? '★' : '☆'}</button>
+                      </div>
+                    </div>
+                    <p lang="nl">${esc(t.understoodUserNl)}</p>
+                  </div>
+                ` : ''}
+
+                ${coach?.needed && coach.severity === 'fix' ? `
+                  <div class="dlg-note-card is-fix">
+                    <div class="dlg-note-head">
+                      <span>小提醒${coach.weakSpotTag ? ` · ${esc(coach.weakSpotTag)}` : ''}</span>
+                      <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(coach.better)}" data-dlg-street="0">${ICO.volume}听</button>
+                    </div>
+                    <div class="dlg-coach-diff">
+                      ${coach.original ? `<span class="dlg-diff-old" lang="nl">${esc(coach.original)}</span><i aria-hidden="true">→</i>` : ''}
+                      <strong class="dlg-diff-new" lang="nl">${esc(coach.better)}</strong>
+                    </div>
+                    <p class="dlg-note-reason">${esc(coach.reasonZh)}</p>
+                  </div>
+                ` : ''}
+
+                ${!t.pending && ((coach?.needed && coach.severity === 'tip') || up) ? `
+                  <div class="dlg-quiet-badges">
+                    ${coach?.needed && coach.severity === 'tip' ? `<button type="button" class="dlg-quiet-pill" data-dlg-toggle-coach="${t.id}">${t.coachingOpen ? '收起细节' : '小细节'}</button>` : ''}
+                    ${up ? `<button type="button" class="dlg-quiet-pill is-gold" data-dlg-toggle-upgrade="${t.id}">${ICO.spark}${t.upgradeOpen ? '收起地道版' : '更地道说法'}</button>` : ''}
+                  </div>
+                ` : ''}
+
+                ${coach?.needed && coach.severity === 'tip' && t.coachingOpen ? `
+                  <div class="dlg-note-card is-tip">
+                    <div class="dlg-coach-diff">
+                      ${coach.original ? `<span class="dlg-diff-old" lang="nl">${esc(coach.original)}</span><i aria-hidden="true">→</i>` : ''}
+                      <strong class="dlg-diff-new" lang="nl">${esc(coach.better)}</strong>
+                    </div>
+                    <p class="dlg-note-reason">${esc(coach.reasonZh)}</p>
+                  </div>
+                ` : ''}
+
+                ${up && t.upgradeOpen ? `
+                  <div class="dlg-note-card is-upgrade">
+                    <div class="dlg-note-head">
+                      <span>荷兰人常这么说</span>
+                      <div class="dlg-note-btns">
+                        <button type="button" class="dlg-ghost-btn" data-dlg-speak="${esc(up.nl)}" data-dlg-street="1">${ICO.volume}听</button>
+                        <button type="button" class="dlg-ghost-btn ${upSaved ? 'is-saved' : ''}" data-dlg-save-nl="${esc(up.nl)}" data-dlg-save-zh="${esc(up.noteZh || '地道口语升级')}">${upSaved ? '★' : '☆'}</button>
+                      </div>
+                    </div>
+                    <p lang="nl">${esc(up.nl)}</p>
+                    ${up.noteZh ? `<span class="dlg-note-reason">${esc(up.noteZh)}</span>` : ''}
+                  </div>
+                ` : ''}
+              </article>
+            `;
+          }).join('')}
+
+          ${session.sending ? `<div class="dlg-typing" aria-label="对方正在回复"><span></span><span></span><span></span></div>` : ''}
+          ${session.done ? renderSummaryCard() : ''}
+        </div>
+
+        ${renderDock()}
+        ${activeSheet === 'scenarios' ? renderScenarioSheet() : activeSheet === 'pocket' ? renderPocketSheet() : ''}
+      </div>
+    `;
+
+    const nextStream = root.querySelector('#dlgStream');
+    if (nextStream && prevScroll !== null) nextStream.scrollTop = prevScroll;
+    if (session.draft) fitInput();
   }
 
   function toggleStt() {
@@ -772,7 +788,10 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         const combined = `${baseText}${heard}`.trim();
         if (session) session.draft = combined;
         const input = root.querySelector('#dlgInput');
-        if (input) input.value = combined;
+        if (input) {
+          input.value = combined;
+          fitInput();
+        }
       };
       rec.onerror = () => {
         stopStt();
@@ -795,6 +814,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
   root.addEventListener('input', event => {
     if (event.target.id === 'dlgInput' && session) {
       session.draft = event.target.value;
+      fitInput();
     }
   });
 
@@ -802,6 +822,9 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     if (event.target.id === 'dlgInput' && event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       sendMessage();
+    } else if (event.key === 'Escape' && activeSheet) {
+      activeSheet = null;
+      render();
     }
   });
 
@@ -812,11 +835,20 @@ export function mountDutchDialog(root, storage, hooks = {}) {
   });
 
   root.addEventListener('click', event => {
+    if (event.target.classList?.contains('dlg-sheet-mask')) {
+      activeSheet = null;
+      render();
+      return;
+    }
     const btn = event.target.closest('button');
     if (!btn || btn.disabled) return;
 
     if (btn.dataset.dlgLevel) {
       store.level = btn.dataset.dlgLevel;
+      if (session && store.level === 'a0') {
+        const lastNpc = [...session.turns].reverse().find(t => t.role === 'npc');
+        if (lastNpc) lastNpc.showZh = true;
+      }
       persist();
       render();
       return;
@@ -827,18 +859,40 @@ export function mountDutchDialog(root, storage, hooks = {}) {
       return;
     }
     if (btn.dataset.dlgStart) {
-      startScenario(btn.dataset.dlgStart, btn.dataset.dlgPersona || 'friendly');
+      startScenario(btn.dataset.dlgStart, btn.dataset.dlgPersona || session?.personaId || store.lastPersonaId || 'friendly');
       return;
     }
     if (btn.dataset.dlgScaffold) {
       store.scaffold = btn.dataset.dlgScaffold;
-      if (session) session.soloPeek = false;
+      if (session) {
+        session.soloPeek = false;
+        if (store.scaffold === 'solo') session.openHintIdx = null;
+      }
       persist();
+      render();
+      return;
+    }
+    if (btn.dataset.dlgHintIdx !== undefined && session) {
+      const idx = Number(btn.dataset.dlgHintIdx);
+      session.openHintIdx = session.openHintIdx === idx ? null : idx;
       render();
       return;
     }
     if (btn.dataset.dlgSpeak) {
       speakDutch(btn.dataset.dlgSpeak, { street: btn.dataset.dlgStreet === '1', btn });
+      return;
+    }
+    if (btn.dataset.dlgSpeakStreet && session) {
+      const t = session.turns.find(x => x.id === btn.dataset.dlgSpeakStreet);
+      if (t) {
+        const hasDiff = Boolean(t.spokenNl && t.spokenNl !== t.nl);
+        if (hasDiff && !t.showStreet) {
+          t.showStreet = true;
+          render();
+        }
+        const liveBtn = root.querySelector(`[data-dlg-speak-street="${t.id}"]`);
+        speakDutch(t.spokenNl || t.nl, { street: true, btn: liveBtn || btn });
+      }
       return;
     }
     if (btn.dataset.dlgSaveNl) {
@@ -849,10 +903,10 @@ export function mountDutchDialog(root, storage, hooks = {}) {
       });
       if (added) {
         persist();
-        hooks.toast?.('已收进口袋句本，随时可回听');
+        hooks.toast?.('已收进口袋句本');
         render();
       } else {
-        hooks.toast?.('这句话已经在你的口袋句本里啦');
+        hooks.toast?.('这句话已经在口袋句本里啦');
       }
       return;
     }
@@ -862,15 +916,6 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         store.pocket.splice(idx, 1);
         persist();
         render();
-      }
-      return;
-    }
-    if (btn.dataset.dlgToggleStreet && session) {
-      const t = session.turns.find(x => x.id === btn.dataset.dlgToggleStreet);
-      if (t) {
-        t.showStreet = !t.showStreet;
-        render();
-        speakDutch(t.showStreet ? t.spokenNl : t.nl, { street: t.showStreet });
       }
       return;
     }
@@ -891,6 +936,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     }
     if (btn.dataset.dlgFill && session) {
       session.draft = btn.dataset.dlgFill;
+      session.openHintIdx = null;
       render();
       const input = root.querySelector('#dlgInput');
       if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
@@ -908,13 +954,17 @@ export function mountDutchDialog(root, storage, hooks = {}) {
     }
 
     const action = btn.dataset.dlgAction;
-    if (action === 'toggle-pocket') {
-      showPocketDrawer = !showPocketDrawer;
+    if (action === 'open-scenarios') {
+      activeSheet = activeSheet === 'scenarios' ? null : 'scenarios';
       render();
-    } else if (action === 'exit') {
-      exitSession();
+    } else if (action === 'open-pocket') {
+      activeSheet = activeSheet === 'pocket' ? null : 'pocket';
+      render();
+    } else if (action === 'close-sheet') {
+      activeSheet = null;
+      render();
     } else if (action === 'restart' && session) {
-      startScenario(session.scenario.id, session.personaId);
+      startScenario(session.scenario.id, session.personaId, { persistChoice: false });
     } else if (action === 'send') {
       sendMessage();
     } else if (action === 'stt') {
@@ -932,6 +982,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         persist();
       }
       render();
+      scrollChatBottom();
     } else if (action === 'save-all-takeaways' && session) {
       const list = session.closingSummary?.takeaways || [];
       let added = 0;
@@ -939,7 +990,7 @@ export function mountDutchDialog(root, storage, hooks = {}) {
         if (addPocketPhrase(store, { nl: tk.nl, zh: tk.zh, scenarioTitle: session.scenario.title })) added++;
       });
       persist();
-      hooks.toast?.(added ? `已收藏 ${added} 句到你的口袋句本` : '这些金句都已经在口袋句本里啦');
+      hooks.toast?.(added ? `已收藏 ${added} 句到口袋句本` : '这些表达都已经在口袋句本里啦');
       render();
     } else if (action === 'share-poster' && session) {
       const s = session.scenario;
@@ -961,20 +1012,25 @@ export function mountDutchDialog(root, storage, hooks = {}) {
 
   return {
     open() {
-      render();
+      if (!session) {
+        startScenario(store.lastScenarioId, store.lastPersonaId, { persistChoice: false });
+      } else {
+        render();
+      }
     },
     hide() {
       pauseMedia();
+      activeSheet = null;
     },
     pause: pauseMedia,
     inSession: () => Boolean(session),
     getStats: () => dialogStats(store),
     reset() {
       pauseMedia();
-      session = null;
+      activeSheet = null;
       store = freshDialogStore();
       persist();
-      render();
+      startScenario(store.lastScenarioId, store.lastPersonaId, { persistChoice: false });
     },
   };
 }

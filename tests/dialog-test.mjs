@@ -138,9 +138,13 @@ test('dialog local store persists completions, deduplicates pocket phrases, trac
   recordWeakSpot(store, 'niet/geen 否定');
   recordScenarioDone(store, 'ah_kassa', 'tough');
   recordScenarioDone(store, 'nonexistent_id', 'friendly');
+  store.lastScenarioId = 'cafe_order';
+  store.lastPersonaId = 'normal';
   assert.equal(saveDialogStore(storage, store), true);
 
   const loaded = loadDialogStore(storage);
+  assert.equal(loaded.lastScenarioId, 'cafe_order');
+  assert.equal(loaded.lastPersonaId, 'normal');
   assert.equal(loaded.pocket.length, 1);
   assert.deepEqual(topWeakSpots(loaded, 2), [
     { tag: 'V2 语序', count: 2 },
@@ -149,9 +153,15 @@ test('dialog local store persists completions, deduplicates pocket phrases, trac
   assert.equal(dialogStats(loaded).doneCount, 1);
   assert.equal(dialogStats(loaded).toughCount, 1);
 
+  storage.setItem(DIALOG_KEY, JSON.stringify({ lastScenarioId: 'invalid', lastPersonaId: 'evil' }));
+  const sanitized = loadDialogStore(storage);
+  assert.equal(sanitized.lastScenarioId, 'ah_kassa');
+  assert.equal(sanitized.lastPersonaId, 'friendly');
+
   storage.setItem(DIALOG_KEY, '{broken json');
   const recovered = loadDialogStore(storage);
   assert.equal(recovered.level, 'a1');
+  assert.equal(recovered.lastScenarioId, 'ah_kassa');
   assert.deepEqual(recovered.pocket, []);
 });
 

@@ -14,7 +14,7 @@ const skillTags = tasks => [...new Set(tasks.map(task=>task.skill))].map(skill=>
 export function mountDutch(root, hooks = {}){
   let storage;try{storage=window.localStorage;}catch{}
   const loaded=loadStudy(storage);
-  let study=loaded.state,storageOK=loaded.available,view='news',lastA2View='prepare',session=null,quiz=null,quizTimer,recorder,stream,recordingUrl='',recordingTimeout,mediaRequest=0,resetPending=false,cloudSynced=false,syncTimer,prepFocused=false,dialogFocused=false;
+  let study=loaded.state,storageOK=loaded.available,view='news',lastA2View='prepare',session=null,quiz=null,quizTimer,recorder,stream,recordingUrl='',recordingTimeout,mediaRequest=0,resetPending=false,cloudSynced=false,syncTimer,prepFocused=false;
   const el=id=>root.querySelector(`#${id}`);
   root.innerHTML=`<div class="dutch-pillars" id="dutchPillars" role="tablist" aria-label="荷语学习板块"><button type="button" class="dutch-pillar active" data-dutch-pillar="news" role="tab" aria-selected="true" aria-pressed="true">荷语资讯</button><button type="button" class="dutch-pillar" data-dutch-pillar="dialog" role="tab" aria-selected="false" aria-pressed="false">情景对话</button><button type="button" class="dutch-pillar" data-dutch-pillar="a2" role="tab" aria-selected="false" aria-pressed="false">A2 备考</button></div><div class="study-cloud-bar" id="studyCloudBar" hidden></div><nav class="study-nav view-switch" id="a2SubNav" hidden aria-label="荷兰语 A2 备考"><button type="button" data-study-view="prepare">分科备考</button><button type="button" data-study-view="today">生活场景 <span id="studyReviewBadge" hidden></span></button><button type="button" data-study-view="exam">报考排期</button></nav><div id="a2NewsRoot"></div><div id="a2DialogRoot" hidden></div><div id="a2ExamRoot" hidden></div><div id="studyBody" hidden></div><div class="study-foot" id="studyFoot"><span id="studySaveStatus" role="status" aria-live="polite"></span><details><summary>内容与数据说明</summary><p>每日荷语新闻基于 NOS / NU.nl / Rijksoverheid 公开新闻原创改写并附原文链接；情景对话由荷包设计并接入 AI 实时演练；A2 专项与模拟卷由荷包编写，全荷通用。登录邮箱自动云端备份进度、生词本与错题。</p><button type="button" class="text-btn danger" data-study-action="reset">清除本机学习记录</button></details></div>`;
 
@@ -35,7 +35,6 @@ export function mountDutch(root, hooks = {}){
     requireAuth: hooks.requireAuth,
     roleplayTurn: payload => hooks.roleplayTurn?.(payload),
     onChange: () => { saveStatus(); hooks.onProgressChange?.(); },
-    onSessionChange: focused => { dialogFocused = Boolean(focused); syncFocusChrome(); },
     onSharePoster: spec => hooks.onSharePoster?.(spec),
     toast: hooks.toast,
   });
@@ -67,7 +66,7 @@ export function mountDutch(root, hooks = {}){
     return view === 'practice' || (view === 'quiz' && Boolean(quiz) && !quiz.finished);
   }
   function syncFocusChrome() {
-    const focused = prepFocused || dialogFocused || isSceneFocused();
+    const focused = prepFocused || isSceneFocused();
     root.classList.toggle('is-study-focused', focused);
     const pillars = el('dutchPillars');
     const subNav = el('a2SubNav');
@@ -77,7 +76,7 @@ export function mountDutch(root, hooks = {}){
     if (subNav) subNav.hidden = view === 'news' || view === 'dialog' || focused;
     if (cloudBar && (focused || view === 'dialog')) cloudBar.hidden = true;
     else if (!focused) renderCloudBar();
-    if (foot) foot.hidden = focused || (view === 'news' && news.getMode() === 'city');
+    if (foot) foot.hidden = focused || view === 'dialog' || (view === 'news' && news.getMode() === 'city');
   }
   function syncStudyChrome(){
     syncFocusChrome();
@@ -193,6 +192,7 @@ export function mountDutch(root, hooks = {}){
     root.querySelectorAll('.study-nav [data-study-view]').forEach(button=>{const active=button.dataset.studyView===selected;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
     if(view==='today')renderToday();if(view==='lessons')renderLessons();if(view==='quiz')renderQuiz();if(view==='exam')renderExam();
     syncFocusChrome();saveStatus();
+    hooks.onDialogActive?.(isDialog);
     if (!silent) hooks.onViewChange?.(view, isNews ? news.getMode() : '');
   }
   function renderToday(){
@@ -449,6 +449,7 @@ export function mountDutch(root, hooks = {}){
   return {
     pauseMedia,
     syncCloud,
+    getView: () => view,
     setCityCount: n => news.setCityCount(n),
     openTavern: opts => news.openTavern(opts),
     openView: (next, opts) => {

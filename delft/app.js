@@ -349,6 +349,7 @@ async function tab(name, { updateUrl = true } = {}) {
   }
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === `panel-${name}`));
   document.body.classList.toggle('is-mine-guest', name === 'mine' && !token());
+  document.body.classList.toggle('is-dialog-page', name === 'dutch' && dutchView?.getView?.() === 'dialog');
   if (name === 'sell') updateWeChatBanner();
   if (updateUrl) {
     activeActivity = '';
@@ -428,6 +429,9 @@ async function tab(name, { updateUrl = true } = {}) {
               if (nextUrl && nextUrl.href !== location.href) {
                 history.pushState({ dutchView: v }, '', nextUrl);
               }
+            },
+            onDialogActive: active => {
+              document.body.classList.toggle('is-dialog-page', Boolean(active) && state.activeTab === 'dutch');
             },
             onNewsModeChange: mode => {
               const showCity = mode === 'city';
