@@ -228,8 +228,8 @@ export async function resolveShareMeta({
   }
   if (cleanPath === '/rights') {
     return {
-      title: '在荷权益与公共参与 · 荷包',
-      description: '按居留阶段对照荷兰可申请的公共保障、不限国籍也能参与的水务局选举、公司 OR 与立法意见箱，以及个人记录的实际作用。',
+      title: '荷兰图鉴：教育分轨、五层政治、医疗自付额与生活文化 · 荷包',
+      description: '点开 45° 微缩荷兰运河街区，通过互动路径图看懂荷兰 4–22 岁教育分轨与叠梯升学、五层政治参与、家庭医生 €385 自付额及职场租房文化。',
       url: `${cleanOrigin}/rights`,
       image: defaultImage,
     };

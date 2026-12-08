@@ -1,322 +1,349 @@
-// Editorial reference of public resources, civic participation channels, and institutional levers in the Netherlands.
-// Pure ES module shared by the frontend UI, /rights OG metadata, and tests.
+// Visual explainer data for /rights ("荷兰图鉴"):
+// Floating 45-degree isometric Delft diorama + 4 deep interactive explainers
+// (Education flagship, Politics & 5-tier system, Healthcare & €385 deductible, Work/Housing/Culture).
 
 export const RIGHTS_CHECKED_ON = '2026-12-08';
 
-export const PERSONAS = [
+export const DIORAMA_IMAGE = '/delft/nl-diorama.webp?v=20261208e';
+
+export const TOPICS = [
   {
-    id: 'student',
-    label: '留学生',
-    overview: {
-      resourcesHeadline: '补贴、租房仲裁与免自付额问诊',
-      resourcesList: ['医保与租房补贴 Toeslagen', '市政 Meldpunt 与免费法律咨询', '家庭医生 Huisarts 免自付额'],
-      actionsHeadline: '无需入籍，已可参与校园与地方事务',
-      actionsList: ['2027.3.17 水务局投票', '院系与宿舍理事会', '官方匿名登记与公开征集'],
-      impactHeadline: '正式记录与经验沉淀',
-      impactText: '向市政、校理事会和 Discriminatie.nl 提交的记录都会进入官方统计；留下一条退房或办事记录，就能替下一届新生省去大量试错。',
-    },
-    resources: [
+    id: 'education',
+    pin: { x: 28, y: 21 },
+    shortName: '教育体系',
+    enTag: 'Onderwijs',
+    badge: '4–22 岁路线图',
+    question: '小学毕业就分轨，是一考定终身吗？HBO 和 WO 到底差在哪？',
+    summary: '荷兰教育分轨早，但允许随时「叠梯升学」（Stapelen），而且家长与国际生都能进学校决策会。',
+    cards: [
       {
-        id: 'toeslagen',
-        tag: '2025 补领 12.31 截止',
-        tone: 'clay',
-        title: '医保与租房补贴（Toeslagen）',
-        body: '持荷兰基础医保且年收入符合条件可领 Zorgtoeslag；独立门牌租房（2026 年起放宽范围）可测算 Huurtoeslag。2025 年度补贴须在 2026 年 12 月 31 日前补领。',
-        ctaLabel: '税务局测算工具',
-        href: 'https://www.belastingdienst.nl/wps/wcm/connect/nl/toeslagen/content/hulpmiddel-proefberekening-toeslagen',
+        title: 'HBO ≠ 二本，WO ≠ 一本',
+        body: '荷兰 14 所研究型大学（WO）偏理论科研，应用科学大学（HBO）偏企业实战与带薪实习。两轨平行而非高低之分，公立大学整体教学水平很均衡，本地生选校多看专业与城市。',
       },
       {
-        id: 'housing_guard',
-        tag: '免费 · €25 胜诉退还',
-        tone: 'blue',
-        title: '押金时限、查租与免费法律咨询',
-        body: '正常退房 14 天内须退押金；入住 6 个月内可向 Huurcommissie 核定起租价。遇违规房东可向市政厅 Meldpunt 免费投诉，中低收入可免费咨询 Juridisch Loket。',
-        ctaLabel: '办事指南与荷语模板',
-        action: { type: 'guides', id: 'deposit' },
+        title: '12 岁分流不靠一次考试定生死',
+        body: '小学 8 年级（Groep 8）先由老师结合长期表现给出升学建议（Schooladvies），再参加 2 月统考（Doorstroomtoets）。若统考高于建议，学校必须重新上调；若考低了，则不得下调。',
       },
       {
-        id: 'health_lang',
-        tag: '免扣 €385 自付额',
-        tone: 'sage',
-        title: '家庭医生问诊与公共荷语角',
-        body: '看 Huisarts 本身不计入年度 €385 自付额（化验与处方药才计入）。各地市政图书馆定期提供免费 Taalcafé 口语练习，可搭配站内情景对话使用。',
-        ctaLabel: '情景对话练习',
-        action: { type: 'speak', id: 'huisarts_appt' },
-      },
-      {
-        id: 'peer_net',
-        tag: '同城社区',
-        tone: 'muted',
-        title: '二手闲置、同城互助与实操记录',
-        body: '落地置办自行车和家具、搬家借工具，或查看各城市退押金与看病的真实耗时，都可以直接通过同城互助和指南留言对接。',
-        ctaLabel: '浏览同城互助',
-        action: { type: 'events', mode: 'help' },
+        title: '托儿补贴与不限国籍的校务参与',
+        body: '公立中小学免费；双职工 0–4 岁托儿费可按收入比例领回大头（Kinderopvangtoeslag）。每所中小学必设家长参与委员会（MR）、大学设学生理事会（FSR），外籍家长与学生均可投票和参选。',
       },
     ],
-    councilNote: '持学生居留即可参选大学院系或校级学生理事会（FSR / Studentenraad）及宿舍租客委员会（Huurderscommissie），直接参与英语授课、校园设施与宿舍维修决议。',
-    councilLinkLabel: '高校参与制度说明',
-    councilLinkUrl: 'https://www.rijksoverheid.nl/onderwerpen/hoger-onderwijs/vraag-en-antwoord/medezeggenschap-in-het-hoger-onderwijs',
-    voteEligibility: '持居留卡可投水务局',
-    voteNote: '在 2027 年 2 月 1 日前于市政厅（BRP）登记住址并满 18 岁，3 月 17 日即可带居留卡投水务局选举（Waterschapsverkiezingen），决定本地水税与防洪投入。',
+    links: [
+      { label: '荷兰升学衔接官方说明', href: 'https://www.rijksoverheid.nl/documenten/vraag-en-antwoord/hoger-onderwijs/met-welke-diploma-s-kan-ik-naar-de-universiteit-of-hogeschool' },
+      { label: '家长参与学校 MR 说明', href: 'https://www.rijksoverheid.nl/documenten/vraag-en-antwoord/basisonderwijs/hoe-kan-ik-als-ouder-bij-de-school-betrokken-zijn' },
+      { label: '高校学生理事会 FSR 说明', href: 'https://www.rijksoverheid.nl/onderwerpen/hoger-onderwijs/vraag-en-antwoord/medezeggenschap-in-het-hoger-onderwijs' },
+    ],
   },
   {
-    id: 'work_under5',
-    label: '在职 · 不满 5 年',
-    overview: {
-      resourcesHeadline: '劳动法保护、租房上限与税务核对',
-      resourcesList: ['VSO 14 天法定反悔期', 'WWS 租金核定与报修减租', '2027 退税过渡条款核对'],
-      actionsHeadline: '持工签即可进公司 OR 并投水务局',
-      actionsList: ['入职满 3 个月可进公司 OR', '2027.3.17 水务局投票', '立法公开征求意见'],
-      impactHeadline: '纳税样本与职场议席',
-      impactText: '税制与居留调整往往首先波及工签与科研群体。通过立法征求意见、匿名公开统计和公司 OR 席位，把个体处境转化为制度内可见的依据。',
-    },
-    resources: [
+    id: 'politics',
+    pin: { x: 63, y: 14 },
+    shortName: '政治与投票',
+    enTag: 'Politiek',
+    badge: '五层权力图',
+    question: '没拿荷兰护照，是不是和这里的所有决策都无关？',
+    summary: '荷兰把公共参与拆成五层：不入籍也能投水务局、满 5 年能投甚至参选市议会，还能直接给新法草案提意见。',
+    cards: [
       {
-        id: 'work_guard',
-        tag: '法定 14 天反悔期',
-        tone: 'gold',
-        title: '解除协议（VSO）、KM 缓冲与工会',
-        body: '收到解除合同协议（VSO）可要求审阅时间并申请雇主承担律师费；签后仍有 14 天法定撤销权。KM 正式离职后最长有 3 个月求职期；工会（FNV/CNV）提供劳动法代理。',
-        ctaLabel: 'VSO 指南与回复模板',
-        action: { type: 'guides', id: 'vso_km' },
+        title: '为什么荷兰几乎永远是联合执政？',
+        body: '国会 150 席实行纯粹比例代表制，得票约 0.67% 就能分到 1 席，没有任何政党能单独过半。这塑造了荷兰特有的 Poldermodel（协商共识文化）：政策靠多方谈判达成妥协。',
       },
       {
-        id: 'housing_guard',
-        tag: '免费 · €25 胜诉退还',
-        tone: 'blue',
-        title: '中档租金上限与报修减租机制',
-        body: '2024 年 7 月起 186 分以下房源（含中档租金）纳入法定上限。房东拖延押金或书面报修满 6 周未处理，可凭荷语函件提交市政 Meldpunt 或 Huurcommissie。',
-        ctaLabel: '租房指南与荷语模板',
-        action: { type: 'guides', id: 'rent_repair' },
+        title: '水务局：不入籍也有票的 800 年传统',
+        body: '荷兰大片国土在海平面以下，中世纪起就由居民选出水务局（Waterschap）收税修堤。今天只要在市政厅（BRP）登记住址、缴纳水税，持居留卡即可参加 2027.3.17 水务局选举。',
       },
       {
-        id: 'toeslagen_tax',
-        tag: '12.31 截止 · 2027 新规',
-        tone: 'clay',
-        title: '2027 退税过渡保护与家庭补贴',
-        body: '2024 年前获批的 30% 退税保留过渡保护；有子女家庭可核对托儿补贴（Kinderopvangtoeslag）；2025 年度医保/房补补领截止 2026 年 12 月 31 日。',
-        ctaLabel: '核对 2027 政策清单',
-        action: { type: 'policy2027' },
-      },
-      {
-        id: 'a2_peer',
-        tag: '永居与入籍准备',
-        tone: 'sage',
-        title: 'DUO A2 免费题库与情景口语',
-        body: '计划满 5 年申请永居或入籍，可直接使用站内五科 222 道免费练习、三套模拟卷及真实生活对话演练，提前完成语言要求。',
-        ctaLabel: '进入 A2 备考',
-        action: { type: 'a2' },
+        title: '新法案上议会前，任何人都能提意见',
+        body: '部委起草税制、居留或租房新法前，通常会在 internetconsultatie.nl 公开至少 4 周征求意见。不限国籍、荷语或英语皆可提交，部委必须汇总回应写进法案说明。',
       },
     ],
-    councilNote: '根据《职工委员会法》（WOR），50 人以上荷兰公司须设立职工委员会（OR）。员工入职满 3 个月即享有投票与参选权，不限国籍；裁员方案、工时和休假制度均须经 OR 审议。',
-    councilLinkLabel: '政府 OR 权利说明',
-    councilLinkUrl: 'https://www.rijksoverheid.nl/onderwerpen/ondernemingsraad',
-    voteEligibility: '持居留卡可投水务局',
-    voteNote: '在 2027 年 2 月 1 日前于市政厅（BRP）登记住址，3 月 17 日即可带居留卡投水务局选举；待连续合法居留满 5 年，无需入籍即可解锁市议会投票与参选权。',
+    links: [
+      { label: '核对 2027 新规与 3.17 选票提醒', primary: true, action: { type: 'policyVote' } },
+      { label: '立法公开征求意见网', href: 'https://www.internetconsultatie.nl/' },
+      { label: '查看英/荷双语公开统计', href: '/voices' },
+    ],
   },
   {
-    id: 'long_5y',
-    label: '居留满 5 年',
-    overview: {
-      resourcesHeadline: '长期居留保障、市政选权与家庭补贴',
-      resourcesList: ['非荷籍市政选举与参选权', '托儿补贴与医疗第二意见', '2027 政策动态与法条核对'],
-      actionsHeadline: '不入籍也已拥有市议会投票与参选资格',
-      actionsList: ['2027.3.17 水务局投票', '2030 市议会投票与参选', '公司 OR · 学校 MR · 小区 VvE'],
-      impactHeadline: '扎根社区的稳定代表',
-      impactText: '居住满 5 年兼具对本地规则的熟悉度与地方选举权。参与小区 VvE、学校 MR、公司 OR 和市政选举，能让华人群体在日常决策中拥有长期席位。',
-    },
-    resources: [
+    id: 'health',
+    pin: { x: 42, y: 54 },
+    shortName: '医疗与医保',
+    enTag: 'Zorg',
+    badge: '分流与自付额',
+    question: '为什么在荷兰不能直接挂专家号？看家庭医生到底扣不扣 €385？',
+    summary: '荷兰实行家庭医生（Huisarts）守门人制度：看 GP 本身免扣自付额，懂就诊节奏后沟通效率高很多。',
+    cards: [
       {
-        id: 'municipal_rights',
-        tag: '满 5 年自动具备',
-        tone: 'blue',
-        title: '市议会投票权与被选举权',
-        body: '非欧盟居民在荷兰连续合法居留满 5 年，除水务局（2027.3.17）外，在市政选举（Gemeenteraadsverkiezingen，下届 2030 年 3 月）中同样享有投票权与参选市议员资格。',
-        ctaLabel: 'Kiesraad 官方说明',
-        href: 'https://www.kiesraad.nl/verkiezingen/gemeenteraden/stemmen/niet-nederlandse-inwoners',
+        title: '「守门人」不是为了省钱拒诊',
+        body: '荷兰家庭医生（Huisarts）经过 6 年医学 + 3 年全科专培，承接全国约九成日常病症，目的是把医院专科和急诊资源留给真正需要手术与复杂诊疗的患者。',
       },
       {
-        id: 'family_home',
-        tag: '医疗与家庭常用',
-        tone: 'sage',
-        title: '托儿补贴与医疗第二意见权利',
-        body: '双职工家庭可申请 Kinderopvangtoeslag；对家庭医生诊疗方案有疑虑时，有权要求诊所内换医、申请 second opinion，或使用诊所免费 klachtenfunctionaris 协调。',
-        ctaLabel: '看病沟通与备忘模板',
-        action: { type: 'guides', id: 'huisarts' },
+        title: '10 分钟问诊怎么聊更有效',
+        body: '医生普遍参照官方症状库 Thuisarts.nl 做判断。若问题复杂，约诊时直接要 dubbel consult（20 分钟），提前写清「持续多久、对睡眠/工作的影响、希望排查什么」。',
       },
       {
-        id: 'policy_2027',
-        tag: '持续追踪',
-        tone: 'gold',
-        title: '入籍年限现状与 2027 变动核对',
-        body: '截至 2026 年 12 月 8 日，法定入籍年限仍维持 5 年（10 年方案尚在立法评估阶段）。可随时核对现行条文，并将个人打算纳入匿名统计。',
-        ctaLabel: '核对 2027 政策清单',
-        action: { type: 'policy2027' },
-      },
-      {
-        id: 'peer_giveback',
-        tag: '经验沉淀',
-        tone: 'muted',
-        title: '把走过的流程留给后来者参考',
-        body: '买房交接、永居续签、劳动谈判或看病转诊的真实耗时与细节，往往能帮刚落地的人少走几周弯路。在办事指南下留两句亲历记录即可长期留存。',
-        ctaLabel: '去办事指南留言',
-        action: { type: 'guides' },
+        title: '你的申诉权与医保补贴',
+        body: '对诊疗方案不放心有权换医生或申请 second opinion；每家诊所均设免费投诉协调员。年收入符合条件可领医保补贴 Zorgtoeslag（2025 年度补领截止 2026-12-31）。',
       },
     ],
-    councilNote: '除公司 OR、学校家长委员会（MR）和公寓业委会（VvE）外，连续合法居留满 5 年即自动具备市政选举（下届 2030.3）的投票与参选资格，无需持有荷兰护照。',
-    councilLinkLabel: '非荷籍市政选举说明',
-    councilLinkUrl: 'https://www.kiesraad.nl/verkiezingen/gemeenteraden/stemmen/niet-nederlandse-inwoners',
-    voteEligibility: '可投水务局 · 已具市政选权',
-    voteNote: '2027 年 3 月 17 日可凭居留卡投水务局；同时已具备 2030 年市政议会选举的投票与参选资格。',
+    links: [
+      { label: '生成就诊 3 句话备忘', primary: true, action: { type: 'guides', id: 'huisarts' } },
+      { label: '去情景对话练约诊', action: { type: 'speak', id: 'huisarts_appt' } },
+      { label: '税务局补贴测算', href: 'https://www.belastingdienst.nl/wps/wcm/connect/nl/toeslagen/content/hulpmiddel-proefberekening-toeslagen' },
+    ],
   },
   {
-    id: 'citizen',
-    label: '荷兰护照',
-    overview: {
-      resourcesHeadline: '完整公民选权与全套公共救济渠道',
-      resourcesList: ['2027.3.17 水务局 + 省议会双票', '全国与地方各级公共申诉机制', '英/荷双语公开统计简报'],
-      actionsHeadline: '省议会选票直接决定荷兰参议院席位',
-      actionsList: ['投水务局与省议会（Eerste Kamer）', '立法征求意见与致信议员', '基层委员会与地方政党分支'],
-      impactHeadline: '代表整个社区的制度选票',
-      impactText: '2027 年 3 月 17 日的省议会选举将间接选出荷兰参议院（Eerste Kamer）——入籍年限、30% 退税与高校国际化法案最终都要经过参议院表决。',
-    },
-    resources: [
+    id: 'work_life',
+    pin: { x: 80, y: 33 },
+    shortName: '职场与生活',
+    enTag: 'Werk & Cultuur',
+    badge: 'OR · 租房 · 文化',
+    question: '荷兰人说话为什么这么直？公司 OR、租房计分制和 Tikkie 是怎么回事？',
+    summary: '从 50 人公司的职工委员会、租房法定计分上限到直率沟通与协会文化，拆解在荷兰过日子的底层规则。',
+    cards: [
       {
-        id: 'senate_lever',
-        tag: '2027.3.17 两张选票',
-        tone: 'gold',
-        title: '省议会选举直通参议院（Eerste Kamer）',
-        body: '荷兰各省省议会议员共同选出参议院席位，参议院对入籍年限、税制、住房与高等教育等全国性法案拥有最终表决权。',
-        ctaLabel: '预约 3.17 选票提醒',
-        action: { type: 'policyVote' },
+        title: '职场：入职 3 个月就能进公司 OR',
+        body: '50 人以上荷兰公司必设职工委员会（OR），不限国籍，入职满 3 个月就能投票和参选；裁员、工时和福利调整都要过 OR。收到解除协议（VSO）签后仍有 14 天法定反悔期。',
       },
       {
-        id: 'civic_channels',
-        tag: '公共监督',
-        tone: 'blue',
-        title: '立法意见箱、歧视统计与官方裁定',
-        body: '除在 internetconsultatie.nl 具名提交立法意见外，也可就租房、职场或公共服务不公向 Discriminatie.nl 登记或向人权委员会申请免费裁定。',
-        ctaLabel: '歧视留证与登记指南',
-        action: { type: 'guides', id: 'discrimination' },
+        title: '租房：186 分以下有法定租金上限',
+        body: '2024 年 7 月起中档租金纳入 WWS 计分管制；退房 14 天须退押金，入住 6 个月内可找 Huurcommissie 查租，书面报修满 6 周不修可申请减租（€25 胜诉退还）。',
       },
       {
-        id: 'public_benefits',
-        tag: '日常保障',
-        tone: 'sage',
-        title: '家庭补贴、医疗与物业仲裁渠道',
-        body: '涉及托儿补贴、家庭医生第二意见、房屋维修或物业纠纷时，荷兰均设有独立法定调解机构，无需高额诉讼费即可启动程序。',
-        ctaLabel: '查看全部办事指南',
-        action: { type: 'guides' },
-      },
-      {
-        id: 'voices_share',
-        tag: '对外材料',
-        tone: 'muted',
-        title: '英/荷双语在荷情况公开统计页',
-        body: '荷包将去重后的 2027 留荷评估与核心关切整理为公开网页（/voices），可直接转发给荷兰同事、工会代表、记者或地方议员查阅。',
-        ctaLabel: '打开 EN / NL 统计页',
-        href: '/voices',
+        title: '社区：图书馆、协会与匿名歧视登记',
+        body: '市政图书馆常设免费 Taalcafé 荷语口语角；体育和兴趣协会（vereniging）是融入本地最自然的圈子。遇歧视可免费匿名在 Discriminatie.nl 留档，直接计入官方统计。',
       },
     ],
-    councilNote: '已具备全部层级的选举与参选资格：公司 OR、学校家长委员会（MR）、公寓业委会（VvE），以及地方党派分支、市政议会与省议会。',
-    councilLinkLabel: 'Kiesraad 全部选举说明',
-    councilLinkUrl: 'https://www.kiesraad.nl/verkiezingen',
-    voteEligibility: '2027.3.17 拥有两张选票',
-    voteNote: '可同时投水务局（Waterschap）与省议会（Provinciale Staten），省议会席位直接决定荷兰参议院（Eerste Kamer）构成。',
+    links: [
+      { label: '打开办事指南与荷语模板', primary: true, action: { type: 'guides' } },
+      { label: '去情景对话实战开口', action: { type: 'speak', id: 'verhuurder_repair' } },
+      { label: '逛同城搭子与互助', action: { type: 'events', mode: 'help' } },
+    ],
   },
 ];
 
-export const IMPACT_LEVERS = [
+// Interactive Dataset 1: Dutch Education Pathway (4 -> 22 yrs + Stapelen upward mobility)
+export const EDU_NODES = {
+  basis: {
+    id: 'basis',
+    name: 'Basisschool',
+    zh: '小学（含学前两年）',
+    age: '4–12 岁 · 8 年',
+    stage: 'base',
+    next: ['vmbo', 'havo', 'vwo'],
+    stapelen: [],
+    note: '满 4 岁生日第二天即可入学（Groep 1–2 相当于幼儿园，无作业压力）。12 岁（Groep 8）根据老师长期评估（Schooladvies）与 2 月统考（Doorstroomtoets）选择中学轨道。',
+  },
+  vmbo: {
+    id: 'vmbo',
+    name: 'VMBO',
+    zh: '职业预科中学',
+    age: '12–16 岁 · 4 年',
+    stage: 'secondary',
+    prev: ['basis'],
+    next: ['mbo'],
+    stapelen: ['havo'],
+    note: '注重实践技能与职业探索（内分 4 个细分层级），约占全荷中学生一半。毕业后主要升读 MBO；成绩达标（VMBO-TL/GL）可直接跨轨升入 HAVO 4 年级继续深造。',
+  },
+  havo: {
+    id: 'havo',
+    name: 'HAVO',
+    zh: '应用型普通中学',
+    age: '12–17 岁 · 5 年',
+    stage: 'secondary',
+    prev: ['basis'],
+    next: ['hbo'],
+    stapelen: ['vwo'],
+    note: '5 年制普通高中，课程兼顾学科基础与实际应用，毕业直接升入应用科学大学（HBO）。若想转科研方向，毕业后可直接插班进入 VWO 5 年级，两年拿到 VWO 文凭。',
+  },
+  vwo: {
+    id: 'vwo',
+    name: 'VWO',
+    zh: '学术预科中学',
+    age: '12–18 岁 · 6 年',
+    stage: 'secondary',
+    prev: ['basis'],
+    next: ['wo', 'hbo'],
+    stapelen: [],
+    note: '6 年制学术预科（含 Atheneum 与加修古希腊/拉丁语的 Gymnasium），毕业直接满足全荷 14 所研究型大学（WO）绝大多数专业入学资格，不额外设全国高考。',
+  },
+  mbo: {
+    id: 'mbo',
+    name: 'MBO',
+    zh: '中等职业专修',
+    age: '16–20 岁 · 1–4 级',
+    stage: 'higher',
+    prev: ['vmbo'],
+    next: [],
+    stapelen: ['hbo'],
+    note: '培养技师、护理、餐饮管理、机电与 IT 运维等高需求专业人才，提供全日制（BOL）与边工作边学（BBL）两种模式。拿到 MBO 4 级文凭即可无缝升读 HBO 本科。',
+  },
+  hbo: {
+    id: 'hbo',
+    name: 'HBO',
+    zh: '应用科学大学',
+    age: '17–21 岁 · 4 年本科',
+    stage: 'higher',
+    prev: ['havo', 'vwo'],
+    next: [],
+    stapelen: ['wo'],
+    note: '强就业导向的 4 年制本科，含 1–2 次企业带薪实习（如 THUAS、Fontys、HvA）。大一拿满 60 学分（Propedeuse）即可转入研究型大学（WO）读本科，或毕业后通过衔接课读 WO 硕士。',
+  },
+  wo: {
+    id: 'wo',
+    name: 'WO',
+    zh: '研究型大学',
+    age: '18–22+ 岁 · 3+1/2 年',
+    stage: 'higher',
+    prev: ['vwo'],
+    next: [],
+    stapelen: [],
+    note: '全荷 14 所公立研究型大学（如 TU Delft、UvA、Leiden、TU/e 等），3 年本科 + 1–2 年硕士。没有国内意义上的「名校断层」，学术声誉和毕业要求高度均质。',
+  },
+};
+
+export const EDU_STAPELEN_ROUTES = [
+  { from: 'VMBO-TL', to: 'HAVO 4 年级', desc: '中学阶段横向升轨，多读 2 年拿 HAVO 文凭' },
+  { from: 'HAVO 毕业', to: 'VWO 5 年级', desc: '多读 2 年直通研究型大学（WO）' },
+  { from: 'MBO 4 级', to: 'HBO 本科', desc: '职业路径无缝衔接到应用科学大学' },
+  { from: 'HBO 大一 (P)', to: 'WO 大学', desc: '修满首年 60 学分（Propedeuse）即可转入 WO' },
+];
+
+// Interactive Dataset 2: 5-Tier Dutch Politics & Participation Diagram
+export const POLITICS_STAGES = [
+  { id: 'under5', label: '持居留卡（不满 5 年）' },
+  { id: 'over5', label: '合法居住满 5 年' },
+  { id: 'citizen', label: '持荷兰护照' },
+];
+
+export const POLITICS_TIERS = [
   {
-    roman: 'I',
-    title: '公共注意力跟着正式记录走',
-    body: '荷兰政府与媒体习惯以机构数据作为立项依据。在 Discriminatie.nl 留下一条匿名记录、向 internetconsultatie.nl 提交一份书面反馈，或进入百人规模的公开统计，都会被汇总进部委说明与年度报告。',
+    id: 'grassroots',
+    level: '第 1 层 · 身边机构',
+    name: '公司 OR · 学校 MR · 大学 FSR · 小区 VvE',
+    unlock: ['under5', 'over5', 'citizen'],
+    statusByStage: { under5: '已具备（不限国籍）', over5: '已具备（不限国籍）', citizen: '已具备' },
+    desc: '50 人以上公司入职 3 个月即可投票或参选 OR；家长可进学校 MR、学生可进院系 FSR、业主可参会 VvE——离日常生活最近，十几张票就能定规则。',
   },
   {
-    roman: 'II',
-    title: '基层议席的票权密度远高于全国大选',
-    body: '全国大选涉及千万选票，而水务局选举投票率常年在一半左右，公司职工委员会（OR）、学校家长会（MR）与公寓业委会（VvE）往往十几票即可决定席位——与日常生活最贴近的规则，大多在这些会议桌上敲定。',
+    id: 'waterschap',
+    level: '第 2 层 · 地方专项',
+    name: '水务局选举（Waterschapsverkiezingen）',
+    unlock: ['under5', 'over5', 'citizen'],
+    statusByStage: { under5: '已具备 · 2027.3.17', over5: '已具备 · 2027.3.17', citizen: '已具备 · 2027.3.17' },
+    desc: '决定本地防洪安全、水质治理与每户每年几百欧水税。只要在 2027.2.1 前登记 BRP 住址，持合法居留卡就能投票。',
   },
   {
-    roman: 'III',
-    title: '每一次具体留痕，都在降低后来者的成本',
-    body: '一份清晰的退押金时间线、一次同城搭手、一条如实写明城市和结果的办事留言，能让后来者少花数周摸索。日常积累的互信，是群体在面对公共议题时最可靠的基础。',
+    id: 'gemeente',
+    level: '第 3 层 · 所在城市',
+    name: '市议会选举（Gemeenteraadsverkiezingen）',
+    unlock: ['over5', 'citizen'],
+    statusByStage: { under5: '连续合法居住满 5 年解锁', over5: '已具备（可投票与参选）', citizen: '已具备（可投票与参选）' },
+    desc: '决定城市建房规划、自行车道、市政税与本地福利。非欧盟居民连续合法居留满 5 年，不入籍也拥有投票权和市议员参选权（下届 2030.3）。',
+  },
+  {
+    id: 'provincie',
+    level: '第 4 层 · 省与参议院',
+    name: '省议会 → 间接选出荷兰参议院（Eerste Kamer）',
+    unlock: ['citizen'],
+    statusByStage: { under5: '需荷兰国籍', over5: '需荷兰国籍', citizen: '已具备 · 2027.3.17' },
+    desc: '省议会负责区域交通、环保与能源，更重要的是各省议员共同选出参议院——入籍年限、30% 退税等全国法案的最终表决关。',
+  },
+  {
+    id: 'national',
+    level: '第 5 层 · 国家与欧盟',
+    name: '国会（Tweede Kamer）与欧洲议会',
+    unlock: ['citizen'],
+    statusByStage: { under5: '可通过 internetconsultatie.nl 提意见', over5: '可通过 internetconsultatie.nl 提意见', citizen: '已具备全部选权' },
+    desc: '150 席比例代表制决定全国立法与组阁；即便没有国会选票，居民仍可在法案公开征求意见期直接向部委提交建议。',
   },
 ];
 
-export function getPersonaById(id) {
-  const clean = String(id || '').trim();
-  return PERSONAS.find(p => p.id === clean) || PERSONAS[1];
-}
+// Interactive Dataset 3: Healthcare Triage & €385 Eigen Risico Visualizer
+export const HEALTH_STEPS = [
+  {
+    id: 'self',
+    step: '01',
+    name: 'Thuisarts.nl 自查',
+    costTag: '€0 免费',
+    costTone: 'free',
+    when: '轻微发烧、感冒、皮疹或拿不准要不要就医',
+    detail: '荷兰家庭医生协会官方维护的循证症状库，全荷 GP 都按同一套标准接诊。先查一下能清楚知道哪些是必须就医的警戒信号（alarmsignalen）。',
+  },
+  {
+    id: 'gp',
+    step: '02',
+    name: '家庭医生（Huisarts）',
+    costTag: '€0 免扣自付额',
+    costTone: 'free',
+    when: '日常看病、慢病管理、开检验单或专科转诊',
+    detail: '看家庭医生和诊所护士本身完全不计入每年 €385 自付额（eigen risico）。复杂情况约诊时可直接要求 dubbel consult（20 分钟）。',
+  },
+  {
+    id: 'specialist',
+    step: '03',
+    name: '化验 · 处方药 · 医院专科',
+    costTag: '计入 €385 自付额',
+    costTone: 'deductible',
+    when: '经 GP 开具转诊单（verwijzing）或检验单后前往',
+    detail: '抽血、影像检查、处方药和医院门诊会先从年度 €385 自付额里扣除，扣满后当年其余基础医保覆盖项目由保险全额报销（18 岁以下儿童免自付额）。',
+  },
+  {
+    id: 'urgent',
+    step: '04',
+    name: '夜间诊所（HAP）或 112',
+    costTag: 'HAP 免扣 · 急救计入',
+    costTone: 'warn',
+    when: '晚上/周末突发不能等到次日的急症，或危及生命',
+    detail: '工作时间以外突发急症，先致电本地 Huisartsenpost（HAP，问诊免扣自付额）；若出现呼吸困难、剧烈胸痛或大出血等危及生命情况，直接拨打 112。',
+  },
+];
 
-export function mapPolicyStatusToPersona(status) {
-  if (status === 'student') return 'student';
-  if (status === 'citizen') return 'citizen';
-  if (status === 'pr_family') return 'long_5y';
-  return 'work_under5';
-}
+// Interactive Dataset 4: Work / Housing / Culture 3-Tab Visual Cards
+export const WORK_LIFE_TABS = [
+  {
+    id: 'work',
+    label: '职场与 OR',
+    headline: '荷兰职场靠协商制度运转，不是老板单方面说了算',
+    points: [
+      { k: 'OR 职工委员会', v: '50 人以上公司依法必设；入职满 3 个月即有投票权与参选权，不限国籍，审议裁员与工时政策。' },
+      { k: 'CAO 行业协议', v: '大学、医疗、科技与制造等多数行业都有统一 CAO，写明最低涨薪、年假与加班补偿。' },
+      { k: 'VSO 14 天反悔期', v: '遇到解除合同协议别当场签字，通常可申请律师审阅费；签后仍有 14 天无理由撤销权。' },
+    ],
+  },
+  {
+    id: 'housing',
+    label: '租房与 WWS',
+    headline: '荷兰用打分制管房租，三条红线最值钱',
+    ruler: [
+      { range: '≤ 143 分', label: '社会保障房', tone: 'sage' },
+      { range: '144–186 分', label: '中档受控租金', tone: 'blue' },
+      { range: '≥ 187 分', label: '自由市场租金', tone: 'gold' },
+    ],
+    points: [
+      { k: '14 天退押金', v: '正常退房无合法扣款须 14 天内全额退还；有扣款须 30 天内给明细，否则找市政 Meldpunt 免费投诉。' },
+      { k: '6 个月查起租价', v: '搬入 6 个月内可找 Huurcommissie 核定起租价；书面报修满 6 周不修可申临时减租（€25 胜诉退还）。' },
+      { k: 'VvE 公寓业委会', v: '买房公寓业主每年参加 VvE 大会，楼宇维修、保温改造与物业费涨跌全靠现场投票定。' },
+    ],
+  },
+  {
+    id: 'culture',
+    label: '文化潜规则',
+    headline: '看懂 4 个日常习惯，少踩 80% 沟通误会',
+    points: [
+      { k: 'Directheid（直率）', v: '荷兰人习惯直接指出问题，说「我不赞同」通常只针对事、不针对人；直接提需求反而更受尊重。' },
+      { k: 'Agenda（预约文化）', v: '工作和私交都讲究提前看日历约好时间，临时登门往往会让人措手不及。' },
+      { k: 'Tikkie（AA 分账）', v: '聚餐、合买礼物哪怕 €3 也会发 Tikkie 收款链接，代表清楚平等，不是计较。' },
+      { k: 'Vereniging（协会与互助）', v: '体育/兴趣协会、图书馆免费 Taalcafé 是最地道的社交入口；遇歧视可免费匿名报 Discriminatie.nl。' },
+    ],
+  },
+];
 
-export function buildPersonalActions(persona) {
-  const p = typeof persona === 'string' ? getPersonaById(persona) : (persona || PERSONAS[1]);
-  return [
-    {
-      id: 'pulse_2027',
-      effort: '2 分钟',
-      eligibility: '匿名 · 不限国籍',
-      title: '参与 2027 在荷情况匿名统计',
-      body: '选择你的留荷打算与最关注的问题，结果实时汇总至英/荷双语公开页（/voices），供媒体与政策讨论引用。',
-      ctaLabel: '去填写',
-      action: { type: 'policy2027' },
-    },
-    {
-      id: 'share_experience',
-      effort: '3 分钟',
-      eligibility: '不限国籍',
-      title: '在办事指南下留一条亲历记录',
-      body: '退押金、报修、VSO、看病或投票，写明所在城市、实际耗时与注意事项，供后来者直接参照。',
-      ctaLabel: '留一条经验',
-      action: { type: 'guides' },
-    },
-    {
-      id: 'official_report',
-      effort: '5 分钟',
-      eligibility: '可匿名 · 不限国籍',
-      title: '遇租房违规或歧视，向官方窗口正式登记',
-      body: '租房违规提交市政厅 Meldpunt，歧视或骚扰提交 Discriminatie.nl（免费、可匿名），使问题进入地方与国会年度统计。',
-      ctaLabel: '查看登记模板',
-      action: { type: 'guides', id: 'discrimination' },
-    },
-    {
-      id: 'vote_2027',
-      effort: '10 分钟',
-      eligibility: p.voteEligibility,
-      title: '预约 2027.3.17 选票提醒并按时投票',
-      body: p.voteNote,
-      ctaLabel: '设 3.17 提醒',
-      action: { type: 'policyVote' },
-    },
-    {
-      id: 'consultatie',
-      effort: '10 分钟',
-      eligibility: '荷 / 英皆可 · 不限国籍',
-      title: '向起草中的荷兰新法案提交书面意见',
-      body: '荷兰各部委在法案送交议会前通常于 internetconsultatie.nl 开放至少 4 周公开征集，居民提交的意见须经部委汇总回应并写入法案说明。',
-      ctaLabel: '查看征集中法案',
-      href: 'https://www.internetconsultatie.nl/',
-    },
-    {
-      id: 'local_council',
-      effort: '长期席位',
-      eligibility: p.id === 'citizen' ? '全层级可参选' : p.id === 'long_5y' ? '基层与市议会可参选' : '不限国籍',
-      title: '参与身边的基层委员会（OR / FSR / MR / VvE）',
-      body: p.councilNote,
-      ctaLabel: p.councilLinkLabel,
-      href: p.councilLinkUrl,
-    },
-  ];
+export function getTopicById(id) {
+  const clean = String(id || '').trim().toLowerCase();
+  return TOPICS.find(t => t.id === clean) || TOPICS[0];
 }
 
 export function rightsShareCopy(origin = 'https://hebaogj.xyz') {
   const base = String(origin || 'https://hebaogj.xyz').replace(/\/+$/, '');
-  return `在荷权益与公共参与：按居留阶段整理了荷兰可申请的公共保障、不入籍也能参加的选举与基层委员会，以及个人记录的实际作用。\n${base}/rights`;
+  return `《荷兰图鉴》：把荷兰教育分轨与叠梯升学、五层政治投票、家庭医生 €385 自付额和职场租房文化做成了可点击的立体街区与互动图解。\n${base}/rights`;
 }

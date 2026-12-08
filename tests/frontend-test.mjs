@@ -809,38 +809,35 @@ test('Practical guides data, client-side letter templates, /guides routing & OG,
   assert.match(guidesCss, /\.gd-sheet-stack\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 });
 
-test('Netherlands rights & impact map (/rights) covers all 4 personas, valid cross-links, OG meta, and mobile CSS safety', async () => {
-  const { PERSONAS, IMPACT_LEVERS, getPersonaById, mapPolicyStatusToPersona, buildPersonalActions, rightsShareCopy } = await import('../delft/rights-data.js');
+test('Interactive Dutch diorama atlas (/rights) covers 4 visual explainers, education Stapelen routes, OG meta, and mobile CSS safety', async () => {
+  const { existsSync } = await import('node:fs');
+  const {
+    TOPICS, EDU_NODES, EDU_STAPELEN_ROUTES, POLITICS_TIERS, HEALTH_STEPS, WORK_LIFE_TABS,
+    getTopicById, rightsShareCopy,
+  } = await import('../delft/rights-data.js');
   const { getGuideById } = await import('../delft/guides-data.js');
   const { SCENARIOS } = await import('../delft/dutch-scenarios.js');
   const scenarioIds = new Set(SCENARIOS.map(s => s.id));
 
-  assert.equal(PERSONAS.length, 4);
-  assert.equal(IMPACT_LEVERS.length, 3);
-  assert.equal(mapPolicyStatusToPersona('student'), 'student');
-  assert.equal(mapPolicyStatusToPersona('km'), 'work_under5');
-  assert.equal(mapPolicyStatusToPersona('pr_family'), 'long_5y');
-  assert.equal(mapPolicyStatusToPersona('citizen'), 'citizen');
+  assert.equal(TOPICS.length, 4);
+  assert.equal(getTopicById('education').shortName, '教育体系');
+  assert.equal(Object.keys(EDU_NODES).length, 7);
+  assert.equal(EDU_STAPELEN_ROUTES.length, 4);
+  assert.equal(POLITICS_TIERS.length, 5);
+  assert.equal(HEALTH_STEPS.length, 4);
+  assert.equal(WORK_LIFE_TABS.length, 3);
+  assert.ok(existsSync(new URL('../delft/nl-diorama.webp', import.meta.url)), 'isometric diorama image must exist');
 
-  for (const p of PERSONAS) {
-    assert.ok(p.overview.resourcesHeadline && p.overview.actionsHeadline && p.overview.impactHeadline);
-    assert.equal(p.resources.length, 4);
-    for (const r of p.resources) {
-      if (r.href) assert.match(r.href, /^(https:\/\/|\/)/);
-      if (r.action?.type === 'guides' && r.action.id) assert.ok(getGuideById(r.action.id));
-      if (r.action?.type === 'speak' && r.action.id) assert.ok(scenarioIds.has(r.action.id));
-    }
-    const actions = buildPersonalActions(p);
-    assert.equal(actions.length, 6);
-    for (const a of actions) {
-      assert.ok(a.id && a.effort && a.eligibility && a.title && a.body);
-      if (a.href) assert.match(a.href, /^https:\/\//);
+  for (const topic of TOPICS) {
+    assert.ok(topic.id && topic.shortName && topic.question && topic.summary);
+    assert.ok(topic.pin.x > 0 && topic.pin.x < 100 && topic.pin.y > 0 && topic.pin.y < 100);
+    assert.equal(topic.cards.length, 3);
+    for (const lk of topic.links) {
+      if (lk.href) assert.match(lk.href, /^(https:\/\/|\/)/);
+      if (lk.action?.type === 'guides' && lk.action.id) assert.ok(getGuideById(lk.action.id));
+      if (lk.action?.type === 'speak' && lk.action.id) assert.ok(scenarioIds.has(lk.action.id));
     }
   }
-
-  // Citizen vote copy reflects two ballots including Provinciale Staten / Senate
-  const citizenVote = buildPersonalActions(getPersonaById('citizen')).find(a => a.id === 'vote_2027');
-  assert.match(citizenVote.body, /省议会|Eerste Kamer/);
 
   // /rights routing, OG metadata, and share copy
   assert.equal(pageFromLocation({ pathname: '/rights', search: '' }), 'dutch');
@@ -850,16 +847,16 @@ test('Netherlands rights & impact map (/rights) covers all 4 personas, valid cro
     searchParams: new URLSearchParams(''),
     origin: 'https://hebaogj.xyz',
   });
-  assert.match(ogRights.title, /在荷权益/);
+  assert.match(ogRights.title, /荷兰图鉴/);
   assert.equal(ogRights.url, 'https://hebaogj.xyz/rights');
 
   const dutchSrc = readFileSync(new URL('../delft/dutch.js', import.meta.url), 'utf8');
   assert.match(dutchSrc, /data-dutch-pillar="rights"/);
   const rightsCss = readFileSync(new URL('../delft/rights.css', import.meta.url), 'utf8');
   assert.match(rightsCss, /\.rt-shell\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-  assert.match(rightsCss, /\.rt-hero\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(rightsCss, /\.dio-hero\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 
-  // Verify live ES module linkage across frontend modules (catches any broken named imports)
+  // Verify live ES module linkage across frontend modules
   const [dutchMod, rightsMod, guidesMod] = await Promise.all([
     import('../delft/dutch.js'),
     import('../delft/rights.js'),
