@@ -17,6 +17,8 @@ const PATH_TO_TAB = {
   '/': 'dutch',
   '/events': 'events',
   '/events/': 'events',
+  '/guides': 'events',
+  '/guides/': 'events',
   '/dutch-a2': 'dutch',
   '/dutch-a2/': 'dutch',
   '/dutch': 'dutch',

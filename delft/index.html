@@ -25,14 +25,15 @@
   <link rel="icon" href="/delft/icon-192.png" sizes="192x192" type="image/png" />
   <link rel="apple-touch-icon" href="/delft/apple-touch-icon.png" />
   <link rel="manifest" href="/delft/manifest.webmanifest" />
-  <link rel="stylesheet" href="/delft/styles.css?v=20261208a" />
-  <link rel="stylesheet" href="/delft/dutch.css?v=20261208a" />
-  <link rel="stylesheet" href="/delft/dutch-dialog.css?v=20261208a" />
-  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261208a" />
-  <link rel="stylesheet" href="/delft/theme.css?v=20261208a" />
-  <link rel="stylesheet" href="/delft/policy-2027.css?v=20261208a" />
-  <script>if('serviceWorker'in navigator){var _c=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_c&&sessionStorage.getItem('hebao_sw_r')!=='20261208a'){sessionStorage.setItem('hebao_sw_r','20261208a');location.reload();}});navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(function(){});}</script>
-  <script type="module" src="/delft/app.js?v=20261208a"></script>
+  <link rel="stylesheet" href="/delft/styles.css?v=20261208b" />
+  <link rel="stylesheet" href="/delft/dutch.css?v=20261208b" />
+  <link rel="stylesheet" href="/delft/dutch-dialog.css?v=20261208b" />
+  <link rel="stylesheet" href="/delft/a2-prep.css?v=20261208b" />
+  <link rel="stylesheet" href="/delft/theme.css?v=20261208b" />
+  <link rel="stylesheet" href="/delft/policy-2027.css?v=20261208b" />
+  <link rel="stylesheet" href="/delft/guides.css?v=20261208b" />
+  <script>if('serviceWorker'in navigator){var _c=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_c&&sessionStorage.getItem('hebao_sw_r')!=='20261208b'){sessionStorage.setItem('hebao_sw_r','20261208b');location.reload();}});navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(function(){});}</script>
+  <script type="module" src="/delft/app.js?v=20261208b"></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">跳到主要内容</a>
@@ -131,7 +132,7 @@
         <div class="companion-hero">
           <div class="companion-intro">
             <h1 id="eventsHeading">搭子 · 互助</h1>
-            <p>约伴组队 · 拼车借物 · 宠物互助</p>
+            <p>约伴组队 · 同城互助 · 办事指南</p>
             <div class="companion-hero-actions">
               <button class="primary-btn" type="button" id="openCreateEvent"><span aria-hidden="true">+</span>找搭子</button>
               <button class="hero-ghost-btn" type="button" id="openCreateHelp"><span aria-hidden="true">+</span>发互助</button>
@@ -145,8 +146,9 @@
             <button type="button" class="active" data-buddy-mode="all" aria-pressed="true">全部</button>
             <button type="button" data-buddy-mode="buddy" aria-pressed="false">找搭子</button>
             <button type="button" data-buddy-mode="help" aria-pressed="false">同城互助</button>
+            <button type="button" data-buddy-mode="guides" aria-pressed="false">办事指南</button>
           </div>
-          <div class="event-tools buddy-tools filter-select-row">
+          <div class="event-tools buddy-tools filter-select-row" id="buddyToolsWrap">
             <label class="city-selector" id="buddyCityWrap"><span class="sr-only">选择城市范围</span> <select id="citySelect">
               <option value="zuid-holland">南荷兰（Delft 等）</option>
               <option value="delft">Delft</option>
@@ -184,6 +186,8 @@
           <button class="category-chip" type="button" data-event-cat="散步" aria-pressed="false">散步</button>
           <button class="category-chip" type="button" data-event-cat="结伴出游" aria-pressed="false">结伴出游</button>
         </div>
+
+        <div id="guidesSection" hidden></div>
 
         <div id="communitySection">
           <div id="eventsList" class="event-grid" aria-busy="true">
@@ -324,6 +328,7 @@
     <footer>
       <span><strong>荷包</strong> · hebaogj.xyz</span>
       <div class="footer-links">
+        <a class="text-btn" href="/guides" data-footer-guides>办事指南</a>
         <a class="text-btn" href="/voices" target="_blank" rel="noopener">English / NL</a>
         <button type="button" class="text-btn" id="footerInstallBtn" hidden>添加到手机桌面</button>
         <button type="button" class="text-btn" id="openFeedbackBtn">反馈与建议</button>

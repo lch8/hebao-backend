@@ -3017,8 +3017,8 @@ footer { border-top-color: var(--line); color: var(--muted); font-size: 12px; }
 
   .buddy-filter-bar { align-items: stretch; gap: 6px; margin-bottom: 7px; }
   .buddy-tools.filter-select-row { margin: 0; }
-  .word-mode-switch.buddy-mode-switch { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .word-mode-switch.buddy-mode-switch > button { justify-content: center; text-align: center; padding: 5px 6px; min-height: 35px; font-size: 12.5px; }
+  .word-mode-switch.buddy-mode-switch { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .word-mode-switch.buddy-mode-switch > button { justify-content: center; text-align: center; padding: 5px 4px; min-height: 35px; font-size: 12px; white-space: nowrap; }
   .form-seg-row { grid-template-columns: 1fr; gap: 8px; }
 
   .view-switch > button { font-size: 14px; }

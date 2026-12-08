@@ -24,13 +24,14 @@ const funnelEvents = new Set([
   'page_view', 'auth_request', 'auth_success', 'poster_generate', 'study_poster',
   'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade',
   'dutch_roleplay', 'news_read', 'daily_pulse', 'activity_poster', 'tavern_create', 'tavern_start', 'tavern_poster',
-  'policy_open', 'policy_submit', 'policy_poster', 'vote_reminder', 'voices_view'
+  'policy_open', 'policy_submit', 'policy_poster', 'vote_reminder', 'voices_view',
+  'guide_open', 'guide_copy'
 ]);
 const reportTargets = new Set(['listing', 'event', 'message', 'comment']);
 const reportReasons = new Set(['疑似诈骗或定金诱导', '虚假或违禁商品', '骚扰或不当言论', '活动信息失实', '其他问题']);
 const feedbackCategories = new Set(['问题反馈', '功能建议', '体验吐槽', '其他']);
-const engagementTypes = new Set(['news', 'city_event', 'listing', 'event', 'a2_q', 'exam_month', 'pulse']);
-const commentTypes = new Set(['news', 'city_event', 'event_q', 'listing_q', 'a2_note', 'pulse']);
+const engagementTypes = new Set(['news', 'city_event', 'listing', 'event', 'a2_q', 'exam_month', 'pulse', 'guide']);
+const commentTypes = new Set(['news', 'city_event', 'event_q', 'listing_q', 'a2_note', 'pulse', 'guide']);
 const commentTypeForEngagement = {
   news: 'news',
   city_event: 'city_event',
@@ -38,6 +39,7 @@ const commentTypeForEngagement = {
   event: 'event_q',
   a2_q: 'a2_note',
   pulse: 'pulse',
+  guide: 'guide',
 };
 const reactionRules = {
   news: new Set(['like']),
@@ -47,6 +49,7 @@ const reactionRules = {
   event: new Set(['interest']),
   exam_month: new Set(['plan']),
   pulse: new Set(['learned']),
+  guide: new Set(['helpful']),
 };
 const quizStatTypes = new Set(['news_quiz', 'a2_q', 'pulse_q', 'pulse_score']);
 const profileCities = new Set(['', 'delft', 'den-haag', 'rotterdam', 'amsterdam', 'utrecht', 'eindhoven', 'leiden', 'groningen', 'other']);
@@ -428,7 +431,7 @@ export default async function handler(request) {
               ${actorKey ? `(SELECT COUNT(*) FROM delft_reactions r WHERE r.target_type='comment' AND r.target_id=c.id AND r.kind='like' AND r.actor_key=?)` : '0'} AS liked
              FROM delft_comments c
              WHERE c.target_type=? AND c.target_id=? AND c.deleted=0
-             ORDER BY ${type === 'a2_note' ? 'likes DESC, c.created_at DESC' : (type === 'event_q' || type === 'listing_q') ? 'c.created_at ASC' : 'c.created_at DESC'}
+             ORDER BY ${(type === 'a2_note' || type === 'guide') ? 'likes DESC, c.created_at DESC' : (type === 'event_q' || type === 'listing_q') ? 'c.created_at ASC' : 'c.created_at DESC'}
              LIMIT 80`,
             actorKey ? [actorKey, type, targetId] : [type, targetId]
           ),
@@ -1490,6 +1493,7 @@ export default async function handler(request) {
         event_q: `/events?event=${encodeURIComponent(targetId)}`,
         listing_q: `/market?item=${encodeURIComponent(targetId)}`,
         a2_note: '/dutch-a2',
+        guide: `/guides?id=${encodeURIComponent(targetId)}`,
       };
       const notified = new Set([user]);
       if (replyUserId && !notified.has(replyUserId)) {

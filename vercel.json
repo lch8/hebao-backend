@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/share-page.js": {
-      "includeFiles": "delft/{index.html,events-feed.json,city-events.js,site-config.js,tavern-rules.js,policy-2027-rules.js}"
+      "includeFiles": "delft/{index.html,events-feed.json,city-events.js,site-config.js,tavern-rules.js,policy-2027-rules.js,guides-data.js}"
     }
   },
   "headers": [
@@ -51,6 +51,8 @@
     { "source": "/", "destination": "/api/share-page?__path=/" },
     { "source": "/events", "destination": "/api/share-page?__path=/events" },
     { "source": "/events/", "destination": "/api/share-page?__path=/events" },
+    { "source": "/guides", "destination": "/api/share-page?__path=/guides" },
+    { "source": "/guides/", "destination": "/api/share-page?__path=/guides" },
     { "source": "/market", "destination": "/api/share-page?__path=/market" },
     { "source": "/market/", "destination": "/api/share-page?__path=/market" },
     { "source": "/dutch-a2", "destination": "/api/share-page?__path=/dutch-a2" },

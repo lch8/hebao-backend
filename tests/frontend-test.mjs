@@ -743,6 +743,73 @@ test('2027 Policy Radar rules, /2027 dynamic OG, bilingual /voices brief, and CS
   assert.match(p27Css, /\.p27-pulse-strip\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 });
 
+test('Practical guides data, client-side letter templates, /guides routing & OG, speak cross-links, and mobile CSS stay valid', async () => {
+  const { GUIDES, getGuideById, guideShareLink, guideShareCopy } = await import('../delft/guides-data.js');
+  const { SCENARIOS } = await import('../delft/dutch-scenarios.js');
+  const scenarioIds = new Set(SCENARIOS.map(s => s.id));
+
+  assert.ok(GUIDES.length >= 6);
+  for (const g of GUIDES) {
+    assert.ok(g.id && g.title && g.summary && g.keyDeadline);
+    assert.ok(Array.isArray(g.steps) && g.steps.length >= 3);
+    assert.ok(Array.isArray(g.officialLinks) && g.officialLinks.length >= 2);
+    for (const lk of g.officialLinks) assert.match(lk.url, /^https:\/\//);
+    if (g.speakScenarioId) assert.ok(scenarioIds.has(g.speakScenarioId), `missing scenario ${g.speakScenarioId}`);
+  }
+
+  // Client-side Dutch deposit demand letter cites art. 7:261b BW and fills user fields
+  const deposit = getGuideById('deposit');
+  const depositText = deposit.template.buildText({
+    landlordName: 'de heer Jansen',
+    address: 'Voorstraat 12, Delft',
+    endDate: '30 november 2026',
+    amount: '1500',
+    iban: 'NL00INGB0001234567',
+    tenantName: 'Li Wei',
+  });
+  assert.match(depositText, /artikel 7:261b/);
+  assert.match(depositText, /Voorstraat 12, Delft/);
+  assert.match(depositText, /€ 1500/);
+  assert.match(depositText, /Meldpunt goed verhuurderschap/);
+
+  // VSO reply template supports both English and Dutch
+  const vso = getGuideById('vso_km');
+  assert.match(vso.template.buildText({ hrName: 'Sarah' }, 'en'), /vaststellingsovereenkomst/i);
+  assert.match(vso.template.buildText({ hrName: 'Sarah' }, 'nl'), /arbeidsrechtjurist/);
+
+  // Share links & copy point cleanly to /guides?id=<slug>
+  assert.equal(guideShareLink('deposit', 'https://hebaogj.xyz'), 'https://hebaogj.xyz/guides?id=deposit');
+  assert.match(guideShareCopy(deposit), /https:\/\/hebaogj\.xyz\/guides\?id=deposit/);
+
+  // /guides routing and dynamic OG per slug
+  assert.equal(pageFromLocation({ pathname: '/guides', search: '' }), 'events');
+  assert.equal(pageFromLocation({ pathname: '/guides', search: '?id=deposit' }), 'events');
+  const ogIndex = await resolveShareMeta({
+    pathname: '/guides',
+    searchParams: new URLSearchParams(''),
+    origin: 'https://hebaogj.xyz',
+  });
+  assert.match(ogIndex.title, /在荷办事指南/);
+  assert.equal(ogIndex.url, 'https://hebaogj.xyz/guides');
+
+  const ogDeposit = await resolveShareMeta({
+    pathname: '/guides',
+    searchParams: new URLSearchParams('id=deposit'),
+    origin: 'https://hebaogj.xyz',
+  });
+  assert.match(ogDeposit.title, /押金/);
+  assert.equal(ogDeposit.url, 'https://hebaogj.xyz/guides?id=deposit');
+
+  // HTML structure & mobile CSS safety
+  const html = readFileSync(new URL('../delft/index.html', import.meta.url), 'utf8');
+  assert.match(html, /data-buddy-mode="guides"/);
+  assert.match(html, /id="guidesSection"/);
+  const guidesCss = readFileSync(new URL('../delft/guides.css', import.meta.url), 'utf8');
+  assert.match(guidesCss, /\.gd-wrap\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(guidesCss, /\.gd-sheet-stack\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+});
+
+
 
 
 

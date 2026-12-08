@@ -8,6 +8,7 @@ import { sanitizeRoomCode, tavernRoomLink } from '../delft/tavern-rules.js';
 import { queryTavernRoomSummary } from './_tavern.js';
 import { loadPolicyPulseSummary } from './_policy-pulse.js';
 import { renderVoicesBriefHtml } from './_voices-page.js';
+import { getGuideById } from '../delft/guides-data.js';
 
 let cachedHtml = '';
 let cachedFeed = null;
@@ -205,6 +206,23 @@ export async function resolveShareMeta({
         : '2027 荷兰新规核对：27% 退税、入籍年限与 3.17 投票权 · 荷包',
       description: '按荷兰政府现行条文整理：查一下 2027 年 27% 退税与过渡条款、入籍 5 年现状，以及 3 月 17 日持荷兰居留卡如何参与水务局投票。',
       url: `${cleanOrigin}/2027`,
+      image: defaultImage,
+    };
+  }
+  if (cleanPath === '/guides') {
+    const guide = getGuideById(searchParams.get('id'));
+    if (guide) {
+      return {
+        title: `${guide.title}（${guide.keyDeadline}）· 在荷办事指南 · 荷包`,
+        description: `${guide.summary} 附办理步骤、荷兰官方免费渠道、本地生成信函模板与过来人经验。`,
+        url: `${cleanOrigin}/guides?id=${encodeURIComponent(guide.id)}`,
+        image: defaultImage,
+      };
+    }
+    return {
+      title: '在荷办事指南：退押金、报修减租、VSO、歧视登记与看病 · 荷包',
+      description: '按荷兰现行法规整理的常见生活办事步骤、免费官方机构入口、本地生成的荷语/英文信函草稿，以及过来人补充经验。',
+      url: `${cleanOrigin}/guides`,
       image: defaultImage,
     };
   }

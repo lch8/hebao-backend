@@ -13,7 +13,7 @@ import {
 import { escapeHtml as esc, activityCard, activityDetailContent, isFreeActivity } from './activity-view.js';
 import {
   activityLink, eventShareLink, listingShareLink, pageFromLocation, legalModalFromLocation,
-  tabPath, SITE_TABS
+  resolveSiteOrigin, tabPath, SITE_TABS
 } from './site-config.js';
 import {
   ICON_CHAT, ICON_SPARK,
@@ -22,6 +22,7 @@ import {
 } from './engage.js';
 import { mountNlStatusBar } from './nl-status-bar.js';
 import { initPwa } from './pwa.js';
+import { mountGuides } from './guides.js';
 
 const $ = id => document.getElementById(id);
 const isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
@@ -200,7 +201,63 @@ function ensureAuth() {
 
 const modalFocus = new Map();
 let modalLayer = 1000;
-let dutchView, dutchLoading;
+let dutchView, dutchLoading, guidesView;
+
+function ensureGuidesView() {
+  if (guidesView) return guidesView;
+  const host = $('guidesSection');
+  if (!host) return null;
+  guidesView = mountGuides(host, {
+    requireAuth: resume => requireAuth(resume),
+    onReport: target => openReportModal(target),
+    toast: msg => toast(msg),
+    onCopyText: (text, msg) => copyTextWithFallback(text, msg),
+    getOrigin: () => resolveSiteOrigin(location),
+    onTrackOpen: () => trackEvent('guide_open'),
+    onTrackCopy: () => trackEvent('guide_copy'),
+    onOpenGuide: guideId => {
+      const next = new URL('/guides', location.origin);
+      next.searchParams.set('id', guideId);
+      if (next.href !== location.href) history.pushState(null, '', next);
+    },
+    onCloseGuide: () => {
+      const cleanPath = location.pathname.replace(/\/+$/, '');
+      if (cleanPath === '/guides' && new URLSearchParams(location.search).get('id')) {
+        history.pushState(null, '', '/guides');
+      }
+    },
+    onOpenSpeakScenario: async scenarioId => {
+      await tab('dutch', { updateUrl: false });
+      history.pushState(null, '', '/speak');
+      dutchView?.openSpeakScenario?.(scenarioId);
+    },
+    onOpenPolicyVote: async () => {
+      await tab('dutch', { updateUrl: false });
+      history.pushState(null, '', '/2027?focus=vote');
+      dutchView?.openView?.('news', { silent: true });
+      dutchView?.openPolicy2027?.({ focus: 'vote' });
+    },
+    onOpenHelpDraft: prefill => {
+      openEventForm(null, prefill);
+    },
+  });
+  return guidesView;
+}
+
+async function openGuidesSection(guideId = '', { updateUrl = true } = {}) {
+  state.buddyMode = 'guides';
+  state.helpDirection = '';
+  syncDiscoveryControls();
+  await tab('events', { updateUrl: false });
+  const view = ensureGuidesView();
+  view?.show();
+  if (guideId) {
+    view?.openGuide(guideId, { updateUrl });
+  } else if (updateUrl) {
+    const next = new URL('/guides', location.origin);
+    if (next.href !== location.href) history.pushState(null, '', next);
+  }
+}
 
 let dialogResolver = null, dialogHasInput = false;
 
@@ -339,6 +396,7 @@ function updateWeChatBanner() {
 async function tab(name, { updateUrl = true } = {}) {
   if (!SITE_TABS.includes(name)) return;
   if (name !== 'dutch') dutchView?.pauseMedia();
+  if (name !== 'events') guidesView?.closeGuide?.({ updateUrl: false });
   state.activeTab = name;
   document.title = siteTitle;
   const navTab = name === 'sell' ? 'market' : name;
@@ -361,7 +419,10 @@ async function tab(name, { updateUrl = true } = {}) {
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (name === 'market') await loadListings();
-  if (name === 'events') await loadEvents();
+  if (name === 'events') {
+    if (state.buddyMode === 'guides') loadEvents();
+    else await loadEvents();
+  }
   if (name === 'mine') await loadMine();
   if (name === 'dutch') {
     try {
@@ -508,6 +569,7 @@ async function tab(name, { updateUrl = true } = {}) {
             onPolicyOpen: () => trackEvent('policy_open'),
             onPolicySubmit: () => trackEvent('policy_submit'),
             onVoteReminder: subscribed => { if (subscribed) trackEvent('vote_reminder'); },
+            onOpenGuides: id => openGuidesSection(id),
             onSharePolicyPoster: async spec => {
               try {
                 const { canvas } = await createPolicy2027Poster(spec);
@@ -2092,6 +2154,9 @@ async function loadCityFeed() {
 }
 
 function discoveryUrl({ city = selectedCity, period = cityPeriod, source = 'community', mode = state.buddyMode, activity = '' } = {}) {
+  if (source !== 'city' && !activity && mode === 'guides') {
+    return new URL('/guides', location.origin);
+  }
   const url = new URL(source === 'city' || activity ? '/news' : '/events', location.origin);
   if (activity) {
     url.searchParams.set('activity', activity);
@@ -2114,6 +2179,7 @@ function discoveryUrl({ city = selectedCity, period = cityPeriod, source = 'comm
 function renderEventCategoryBar() {
   const host = $('eventCategoryFilters');
   if (!host) return;
+  if (state.buddyMode === 'guides') return;
   const isHelpTab = state.buddyMode === 'help';
   const isBuddyTab = state.buddyMode === 'buddy' || state.buddyMode === 'online' || state.buddyMode === 'offline';
   const cats = isHelpTab
@@ -2135,8 +2201,13 @@ function renderEventCategoryBar() {
 }
 
 function syncDiscoveryControls() {
+  const isGuides = state.buddyMode === 'guides';
   if ($('citySelect')) $('citySelect').value = selectedCity;
   if ($('buddyPeriodSelect')) $('buddyPeriodSelect').value = cityPeriod;
+  if ($('buddyToolsWrap')) $('buddyToolsWrap').hidden = isGuides;
+  if ($('eventCategoryFilters')) $('eventCategoryFilters').hidden = isGuides;
+  if ($('communitySection')) $('communitySection').hidden = isGuides;
+  if ($('guidesSection')) $('guidesSection').hidden = !isGuides;
   if ($('buddyCityWrap')) $('buddyCityWrap').hidden = state.buddyMode === 'online';
   const visualMode = state.buddyMode === 'online' || state.buddyMode === 'offline' ? 'buddy' : state.buddyMode;
   for (const button of $('buddyModeSwitch')?.querySelectorAll('[data-buddy-mode]') || []) {
@@ -2144,7 +2215,11 @@ function syncDiscoveryControls() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   }
-  renderEventCategoryBar();
+  if (isGuides) {
+    ensureGuidesView()?.show();
+  } else {
+    renderEventCategoryBar();
+  }
 }
 
 function syncCityFeedControls() {
@@ -2175,7 +2250,7 @@ function changeDiscovery(updates) {
   const url = discoveryUrl({ city: selectedCity, period: cityPeriod, source: 'community', mode: state.buddyMode });
   if (url.href !== location.href) history.pushState(null, '', url);
   syncDiscoveryControls();
-  renderEvents();
+  if (state.buddyMode !== 'guides') renderEvents();
 }
 
 function syncCityWantDom(eventId) {
@@ -4079,6 +4154,7 @@ async function loadMine() {
       event_q: '搭子公开提问',
       listing_q: '闲置公开问答',
       a2_note: 'A2 笔记回复',
+      guide: '办事指南回复',
     };
     if ($('myInteractions')) {
       $('myInteractions').innerHTML = state.interactions.length ? state.interactions.map(item => `<div class="my-event interact-card">
@@ -4304,6 +4380,8 @@ $('myInteractions')?.addEventListener('click', async e => {
   } else if (type === 'a2_note') {
     await tab('dutch', { updateUrl: false });
     dutchView?.openView?.('a2');
+  } else if (type === 'guide') {
+    await openGuidesSection(id);
   } else {
     await tab('dutch');
     dutchView?.openView?.('news');
@@ -4503,8 +4581,14 @@ async function applyRoute() {
   if (!query.has('city') && !event && !query.get('activity') && prefCity) {
     filters.city = prefCity;
   }
+  const cleanPathEarly = location.pathname.replace(/\/+$/, '') || '/';
+  const wantsGuides = cleanPathEarly === '/guides';
   const qMode = query.get('mode');
-  state.buddyMode = event ? 'all' : (['all', 'buddy', 'help', 'online', 'offline'].includes(qMode) ? qMode : 'all');
+  state.buddyMode = event
+    ? 'all'
+    : wantsGuides
+      ? 'guides'
+      : (['all', 'buddy', 'help', 'guides', 'online', 'offline'].includes(qMode) ? qMode : 'all');
   state.helpDirection = '';
   selectedCity = query.get('city') === 'online' ? 'online' : filters.city;
   cityPeriod = query.get('period') === 'flexible' ? 'flexible' : filters.period;
@@ -4522,6 +4606,15 @@ async function applyRoute() {
   const roomCode = sanitizeRoomCode(query.get('room'));
   const wantsTavern = cleanPath === '/play' || Boolean(roomCode);
   const wantsPolicy2027 = cleanPath === '/2027';
+  const guideId = wantsGuides ? (query.get('id') || '') : '';
+  if (wantsGuides) {
+    const view = ensureGuidesView();
+    view?.show();
+    if (guideId) view?.openGuide(guideId, { updateUrl: false });
+    else view?.closeGuide({ updateUrl: false });
+  } else {
+    guidesView?.closeGuide?.({ updateUrl: false });
+  }
   if (name === 'dutch') {
     const reqView = query.get('view');
     if (wantsCityInfo) {
@@ -4587,6 +4680,11 @@ $('copyEventShare').addEventListener('click', () => {
 });
 
 $('dutchBuddyShortcut')?.addEventListener('click', () => tab('events'));
+
+document.querySelector('[data-footer-guides]')?.addEventListener('click', e => {
+  e.preventDefault();
+  openGuidesSection('');
+});
 
 $('eventsNewsShortcut')?.addEventListener('click', async () => {
   await tab('dutch', { updateUrl: false });

@@ -1424,3 +1424,66 @@ test('2027 Policy Pulse deduplicates guest-to-account submissions, redacts PII v
   assert.equal(afterDel.data.total, 1);
   assert.equal(afterDel.data.voteReminders, 0);
 });
+
+test('Practical guides support helpful reactions, peer experience comments sorted by likes, and funnel events', async () => {
+  mock.db.prepare('INSERT OR REPLACE INTO users(id,verified_email,email_verified,nickname,home_city) VALUES(?,?,1,?,?)').run('guide_u1', 'guide1@example.com', 'Delft住户', 'delft');
+  mock.db.prepare('INSERT OR REPLACE INTO users(id,verified_email,email_verified,nickname,home_city) VALUES(?,?,1,?,?)').run('guide_u2', 'guide2@example.com', '鹿城房客', 'rotterdam');
+
+  // Toggle helpful reaction on a guide (guest & signed-in)
+  const r1 = await ask('toggleReaction', 'POST', { targetType: 'guide', targetId: 'deposit', kind: 'helpful', clientId: 'guest_guide_cid_1' });
+  assert.equal(r1.status, 200);
+  assert.equal(r1.data.active, true);
+  assert.equal(r1.data.count, 1);
+
+  // Invalid reaction kind on guide is rejected
+  const badR = await ask('toggleReaction', 'POST', { targetType: 'guide', targetId: 'deposit', kind: 'want', clientId: 'guest_guide_cid_1' });
+  assert.equal(badR.status, 400);
+
+  // Post two peer experience comments; like the second one so it floats to top
+  const c1 = await ask('postComment', 'POST', {
+    targetType: 'guide',
+    targetId: 'deposit',
+    content: 'Delft 退房等了 18 天，发完荷语催款信 3 天就到账了。',
+    targetLabel: '房东拖着不退押金怎么办',
+  }, 'guide_u1');
+  assert.equal(c1.status, 201);
+  assert.ok(c1.data.comment?.id);
+
+  const c2 = await ask('postComment', 'POST', {
+    targetType: 'guide',
+    targetId: 'deposit',
+    content: '退房当天记得把水电表读数和墙面照片打包发给中介邮箱留底。',
+    targetLabel: '房东拖着不退押金怎么办',
+  }, 'guide_u2');
+  assert.equal(c2.status, 201);
+  assert.ok(c2.data.comment?.id);
+
+  const likeC2 = await ask('toggleReaction', 'POST', {
+    targetType: 'comment',
+    targetId: c2.data.comment.id,
+    kind: 'like',
+  }, 'guide_u1');
+  assert.equal(likeC2.status, 200);
+  assert.equal(likeC2.data.count, 1);
+
+  const list = await ask('comments', 'GET', undefined, 'guide_u1', { type: 'guide', targetId: 'deposit' });
+  assert.equal(list.status, 200);
+  assert.equal(list.data.comments.length, 2);
+  assert.equal(list.data.comments[0].id, c2.data.comment.id);
+
+  // Batch engagement reflects both helpful count and comment count
+  const batch = await ask('engagement', 'GET', undefined, undefined, {
+    type: 'guide',
+    ids: 'deposit,vso_km',
+    clientId: 'guest_guide_cid_1',
+  });
+  assert.equal(batch.status, 200);
+  assert.equal(batch.data.counts.deposit.reactions.helpful, 1);
+  assert.equal(batch.data.counts.deposit.comments, 2);
+  assert.deepEqual(batch.data.counts.deposit.mine, ['helpful']);
+
+  // Funnel events accept guide_open and guide_copy
+  assert.equal((await ask('track', 'POST', { event: 'guide_open' })).status, 200);
+  assert.equal((await ask('track', 'POST', { event: 'guide_copy' })).status, 200);
+});
+

@@ -1182,8 +1182,10 @@ export function mountDutchDialog(root, storage, hooks = {}) {
   });
 
   return {
-    open() {
-      if (!session) {
+    open(scenarioId = '') {
+      if (scenarioId) {
+        startScenario(scenarioId, store.lastPersonaId, { persistChoice: true });
+      } else if (!session) {
         startScenario(store.lastScenarioId, store.lastPersonaId, { persistChoice: false });
       } else {
         render();
