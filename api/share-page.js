@@ -6,6 +6,8 @@ import { cities, cityEvents } from '../delft/city-events.js';
 import { DEFAULT_SITE_ORIGIN } from '../delft/site-config.js';
 import { sanitizeRoomCode, tavernRoomLink } from '../delft/tavern-rules.js';
 import { queryTavernRoomSummary } from './_tavern.js';
+import { loadPolicyPulseSummary } from './_policy-pulse.js';
+import { renderVoicesBriefHtml } from './_voices-page.js';
 
 let cachedHtml = '';
 let cachedFeed = null;
@@ -81,6 +83,7 @@ export async function resolveShareMeta({
   getListing,
   getEvent,
   getTavernRoom,
+  getPolicyPulse,
   feedEvents = cityEvents,
 }) {
   const cleanOrigin = String(origin || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '');
@@ -190,6 +193,18 @@ export async function resolveShareMeta({
         : '🃏 《运河骗子酒馆》2–4 人实时在线吹牛牌 · 荷包',
       description: '郁金香 / 自行车 / 奶酪 / 国王王冠实时在线吹牛出牌，掀桌抓包 + 黑甘草 6 杯盲盒轮盘！微信点开 3 秒开局。',
       url: playUrl,
+      image: defaultImage,
+    };
+  }
+  if (cleanPath === '/2027') {
+    const pulse = getPolicyPulse ? await getPolicyPulse().catch(() => null) : null;
+    const total = Number(pulse?.total || 0);
+    return {
+      title: total >= 5
+        ? `2027 荷兰新规核对与 3.17 投票提醒（已有 ${total} 人参与统计）· 荷包`
+        : '2027 荷兰新规核对：27% 退税、入籍年限与 3.17 投票权 · 荷包',
+      description: '按荷兰政府现行条文整理：查一下 2027 年 27% 退税与过渡条款、入籍 5 年现状，以及 3 月 17 日持荷兰居留卡如何参与水务局投票。',
+      url: `${cleanOrigin}/2027`,
       image: defaultImage,
     };
   }
@@ -335,7 +350,38 @@ async function queryEventFromDb(id) {
   };
 }
 
+async function queryPolicyPulseFromDb() {
+  if (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN) return null;
+  try {
+    return await loadPolicyPulseSummary({ topic: 'nl-2027' });
+  } catch {
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const isCustomDomain = host && !host.endsWith('.vercel.app') && !host.startsWith('localhost') && !host.startsWith('127.0.0.1');
+  const origin = isCustomDomain ? `${proto}://${host}` : (process.env.PUBLIC_SITE_ORIGIN || DEFAULT_SITE_ORIGIN);
+  const parsedUrl = new URL(req.url || '/', 'https://hebaogj.xyz');
+  const pathname = parsedUrl.searchParams.get('__path') || parsedUrl.pathname || '/';
+  const cleanPath = String(pathname || '/').replace(/\/+$/, '') || '/';
+  const withTimeout = (promise, ms = 2200) => Promise.race([
+    promise,
+    new Promise(resolve => setTimeout(() => resolve(null), ms)),
+  ]);
+
+  if (cleanPath === '/voices') {
+    const pulse = await withTimeout(queryPolicyPulseFromDb()).catch(() => null);
+    const lang = parsedUrl.searchParams.get('lang') === 'nl' ? 'nl' : 'en';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(renderVoicesBriefHtml({ pulse, origin, lang }));
+    return;
+  }
+
   let html;
   try {
     html = getTemplateHtml();
@@ -354,19 +400,6 @@ export default async function handler(req, res) {
     return;
   }
   try {
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-    const isCustomDomain = host && !host.endsWith('.vercel.app') && !host.startsWith('localhost') && !host.startsWith('127.0.0.1');
-    const origin = isCustomDomain ? `${proto}://${host}` : (process.env.PUBLIC_SITE_ORIGIN || DEFAULT_SITE_ORIGIN);
-
-    const parsedUrl = new URL(req.url || '/', 'https://hebaogj.xyz');
-    const pathname = parsedUrl.searchParams.get('__path') || parsedUrl.pathname || '/';
-
-    const withTimeout = (promise, ms = 2200) => Promise.race([
-      promise,
-      new Promise(resolve => setTimeout(() => resolve(null), ms)),
-    ]);
-
     const meta = await resolveShareMeta({
       pathname,
       searchParams: parsedUrl.searchParams,
@@ -374,6 +407,7 @@ export default async function handler(req, res) {
       getListing: id => withTimeout(queryListingFromDb(id)),
       getEvent: id => withTimeout(queryEventFromDb(id)),
       getTavernRoom: code => withTimeout(queryTavernRoomSummary(code)),
+      getPolicyPulse: () => withTimeout(queryPolicyPulseFromDb()),
       feedEvents: getCuratedFeed(),
     });
 

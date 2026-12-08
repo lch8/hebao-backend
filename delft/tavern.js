@@ -80,7 +80,7 @@ function renderCardHtml(suitId, { selected = false, matchTarget = false, small =
 }
 
 /**
- * 保留「每日一句」极简朗读与救命回话，将右侧按钮升级为实时联机《运河骗子酒馆》
+ * 「每日一句」极简朗读与救命回话顶栏（若本机有进行中的酒馆房间则保留轻量返回入口）
  */
 export function renderTavernMasthead({
   storage,
@@ -96,9 +96,9 @@ export function renderTavernMasthead({
   let activeCode = '';
   try { activeCode = sanitizeRoomCode(storage?.getItem?.(LAST_ROOM_KEY) || ''); } catch {}
 
-  const ctaBtn = `<button type="button" class="masthead-pulse-cta" data-tavern-open>
-    ${ICON_CARDS}<span>${activeCode ? `酒馆 ${activeCode}` : '骗子酒馆'}</span>
-  </button>`;
+  const resumeBtn = activeCode
+    ? `<button type="button" class="masthead-pulse-cta" data-tavern-open>${ICON_CARDS}<span>酒馆 ${activeCode}</span></button>`
+    : '';
 
   const peekDrawer = phrasePeekOpen ? `<div class="masthead-phrase-peek">
     <div class="masthead-peek-copy">
@@ -107,7 +107,7 @@ export function renderTavernMasthead({
     </div>
     <div class="masthead-peek-ops">
       <button type="button" class="masthead-peek-btn ${phraseSaved ? 'saved' : ''}" data-pulse-save-phrase="${esc(pulse.phrase.nl)}" data-pulse-save-zh="${esc(pulse.phrase.zh)}" data-pulse-save-note="${esc(pulse.phrase.replyNl + ' · ' + pulse.phrase.tipZh)}">${phraseSaved ? '★ 已存生词' : '☆ 存生词'}</button>
-      <button type="button" class="masthead-peek-btn gold" data-tavern-open>邀好友来《运河骗子酒馆》实时吹牛 →</button>
+      <button type="button" class="masthead-peek-btn gold" data-dutch-pillar="dialog">去情景对话实战开口 →</button>
     </div>
   </div>` : '';
 
@@ -116,7 +116,6 @@ export function renderTavernMasthead({
       <div class="masthead-kicker-row">
         <span class="masthead-daily-badge">每日一句</span>
         <span class="masthead-scene-tag">${esc(pulse.phrase.scene)}</span>
-        <span class="masthead-streak-chip">2–4人联机</span>
       </div>
       <div class="masthead-phrase-line ${isPlaying ? 'is-playing' : ''}">
         <button type="button" class="masthead-play-btn ${isPlaying ? 'is-playing' : ''}" data-pulse-play="${esc(clipId)}" data-pulse-text="${esc(pulse.phrase.nl)}" aria-label="${isPlaying ? '停止朗读今日生存词' : '朗读今日生存词'}">${isPlaying ? ICON_STOP : ICON_PLAY}</button>
@@ -127,7 +126,7 @@ export function renderTavernMasthead({
         <button type="button" class="masthead-peek-toggle ${phrasePeekOpen ? 'open' : ''}" data-pulse-peek aria-expanded="${phrasePeekOpen}" aria-label="${phrasePeekOpen ? '收起今日生存词用法' : '展开今日生存词用法'}"><span class="masthead-peek-hint">${phrasePeekOpen ? '收起' : '救命回话'}</span>${ICON_CHEVRON}</button>
       </div>
       <div class="news-masthead-actions">
-        ${ctaBtn}
+        ${resumeBtn}
         <button type="button" class="masthead-ghost-btn" data-news-copy-link title="复制今日荷报链接">分享</button>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // Hebao frontend: zero framework bloat, GDPR-friendly first-party funnel, WeChat WebView ready.
 import { readDraft, writeDraft, deleteDraft } from './draft-store.js';
-import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy, createTavernPoster } from './poster.js';
+import { createPoster, createEventPoster, createStudyPoster, createActivityPoster, activityShareCopy, createTavernPoster, createPolicy2027Poster } from './poster.js';
 import { sanitizeRoomCode } from './tavern-rules.js';
 import { downloadCalendarIcs } from './ics.js';
 import { marketProducts, itemPrice, favoriteKey } from './market-view.js';
@@ -503,6 +503,29 @@ async function tab(name, { updateUrl = true } = {}) {
                 });
               } catch (error) {
                 toast(error?.message || '海报生成失败，请重试');
+              }
+            },
+            onPolicyOpen: () => trackEvent('policy_open'),
+            onPolicySubmit: () => trackEvent('policy_submit'),
+            onVoteReminder: subscribed => { if (subscribed) trackEvent('vote_reminder'); },
+            onSharePolicyPoster: async spec => {
+              try {
+                const { canvas } = await createPolicy2027Poster(spec);
+                trackEvent('policy_poster');
+                $('posterHeading').textContent = '2027 荷兰新规分享图';
+                $('eventShareText').value = spec.shareCopy || '';
+                $('eventShareText').hidden = true;
+                $('copyEventShare').textContent = '复制分享文案';
+                $('copyEventShare').hidden = !spec.shareCopy;
+                await presentPosterModal(canvas, {
+                  fileName: '荷包-2027荷兰新规清单.jpg',
+                  altText: '2027 荷兰新规清单与匿名统计分享图',
+                  isListingPoster: false,
+                  shareTitle: '2027 荷兰新规清单与 3.17 投票提醒 · 荷包',
+                  hintText: '不含具体收入，保存图片或复制文字即可转发到群里。',
+                });
+              } catch (error) {
+                toast(error?.message || '分享图生成失败，请重试');
               }
             },
             gradeWriting: async payload => {
@@ -4498,12 +4521,16 @@ async function applyRoute() {
   const cleanPath = location.pathname.replace(/\/+$/, '') || '/';
   const roomCode = sanitizeRoomCode(query.get('room'));
   const wantsTavern = cleanPath === '/play' || Boolean(roomCode);
+  const wantsPolicy2027 = cleanPath === '/2027';
   if (name === 'dutch') {
     const reqView = query.get('view');
     if (wantsCityInfo) {
       dutchView?.openView?.('city');
       activeActivity = routeActivity;
       renderCityEvents();
+    } else if (wantsPolicy2027) {
+      dutchView?.openView?.('news', { silent: true });
+      dutchView?.openPolicy2027?.({ focus: query.get('focus') || '' });
     } else if (wantsTavern) {
       dutchView?.openView?.('news', { silent: true });
       dutchView?.openTavern?.({ roomCode });

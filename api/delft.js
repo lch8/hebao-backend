@@ -4,6 +4,7 @@ import { isCosUrl, isDbImageUrl, deleteDbImagesFor } from './_image-store.js';
 import { loadDailyNewsEditions, generateDailyNews, ensureTodayDailyNews } from './_daily-news.js';
 import { getNlStatus } from './_nl-status.js';
 import { handleTavernAction } from './_tavern.js';
+import { loadPolicyPulseSummary, savePolicyPulse, toggleCivicReminder } from './_policy-pulse.js';
 export const config = { runtime: 'edge' };
 
 const statuses = new Set(['available', 'reserved', 'sold']);
@@ -22,7 +23,8 @@ const cityLabels = {
 const funnelEvents = new Set([
   'page_view', 'auth_request', 'auth_success', 'poster_generate', 'study_poster',
   'listing_publish', 'event_create', 'event_rsvp', 'inquiry_send', 'a2_practice', 'a2_ai_grade',
-  'dutch_roleplay', 'news_read', 'daily_pulse', 'activity_poster', 'tavern_create', 'tavern_start', 'tavern_poster'
+  'dutch_roleplay', 'news_read', 'daily_pulse', 'activity_poster', 'tavern_create', 'tavern_start', 'tavern_poster',
+  'policy_open', 'policy_submit', 'policy_poster', 'vote_reminder', 'voices_view'
 ]);
 const reportTargets = new Set(['listing', 'event', 'message', 'comment']);
 const reportReasons = new Set(['疑似诈骗或定金诱导', '虚假或违禁商品', '骚扰或不当言论', '活动信息失实', '其他问题']);
@@ -479,6 +481,12 @@ export default async function handler(request) {
         }
         return json({ day: dayKey, totalPlayers, scoreDist, questionStats });
       }
+      if (action === 'policyPulse') {
+        const topic = clipped(url.searchParams.get('topic'), 32) || 'nl-2027';
+        const actorKey = resolveActorKey(user, url.searchParams.get('clientId'));
+        const summary = await loadPolicyPulseSummary({ topic, actorKey, userId: user || '' });
+        return json(summary);
+      }
 
       if (!user) return json({ error: '请先登录' }, 401);
 
@@ -725,7 +733,7 @@ export default async function handler(request) {
         catch { return json({ draft: null }); }
       }
       if (action === 'exportMyData') {
-        const [profile, listings, hostedEvents, rsvps, messages, eventMessages, study, comments, reactions] = await Promise.all([
+        const [profile, listings, hostedEvents, rsvps, messages, eventMessages, study, comments, reactions, policyPulse, civicReminders] = await Promise.all([
           sql('SELECT id, verified_email, nickname, home_city, deal_count FROM users WHERE id=?', [user]),
           sql('SELECT * FROM delft_listings WHERE owner_id=? ORDER BY created_at DESC', [user]),
           sql('SELECT * FROM delft_events WHERE host_id=? ORDER BY created_at DESC', [user]),
@@ -735,6 +743,8 @@ export default async function handler(request) {
           sql('SELECT study_json, prep_json, updated_at FROM delft_study_progress WHERE user_id=?', [user]),
           sql('SELECT id, target_type, target_id, reply_to_name, content, created_at FROM delft_comments WHERE user_id=? AND deleted=0 ORDER BY created_at DESC', [user]),
           sql('SELECT target_type, target_id, kind, created_at FROM delft_reactions WHERE user_id=? ORDER BY created_at DESC', [user]),
+          sql('SELECT topic_id, city, status, ruling, income_band, stay_plan, top_priority, voice_note, updated_at FROM delft_policy_pulse WHERE actor_key=? ORDER BY updated_at DESC', [`u:${user}`]),
+          sql('SELECT topic_id, city, status, created_at FROM delft_civic_reminders WHERE user_id=? ORDER BY created_at DESC', [user]),
         ]);
         return json({
           exportedAt: new Date().toISOString(),
@@ -747,6 +757,8 @@ export default async function handler(request) {
           comments: comments.rows,
           reactions: reactions.rows,
           studyProgress: study.rows[0] || null,
+          policyPulse: policyPulse.rows,
+          civicReminders: civicReminders.rows,
         });
       }
       return json({ error: '未知请求' }, 404);
@@ -755,13 +767,34 @@ export default async function handler(request) {
     if (request.method !== 'POST') return json({ error: '不支持的方法' }, 405);
 
     // Public POST endpoints (rate-limited, accessible before sign-in)
-    if (action === 'track' || action === 'submitFeedback' || action === 'reportContent' || action === 'toggleReaction' || action === 'recordQuizStat') {
+    if (action === 'track' || action === 'submitFeedback' || action === 'reportContent' || action === 'toggleReaction' || action === 'recordQuizStat' || action === 'submitPolicyPulse') {
       let publicBody;
       try { publicBody = await request.json(); } catch { return json({ error: '请求内容不是有效 JSON' }, 400); }
       if (!publicBody || typeof publicBody !== 'object' || Array.isArray(publicBody)) {
         return json({ error: '请求内容格式有误' }, 400);
       }
       const nowIso = new Date().toISOString();
+      if (action === 'submitPolicyPulse') {
+        const actorKey = resolveActorKey(user, publicBody.clientId);
+        if (!actorKey) return json({ error: '缺少匿名访客标识，请刷新重试' }, 400);
+        if (!(await checkPublicQuota(request, 'policy_pulse', 30))) {
+          return json({ error: '提交过于频繁，请稍后再试' }, 429);
+        }
+        const cid = cleanClientId(publicBody.clientId);
+        const guestActorKey = cid ? `g:${cid}` : '';
+        try {
+          const summary = await savePolicyPulse({
+            topic: clipped(publicBody.topic, 32) || 'nl-2027',
+            actorKey,
+            guestActorKey,
+            userId: user || '',
+            body: publicBody,
+          });
+          return json({ ok: true, ...summary });
+        } catch (err) {
+          return json({ error: err?.message || '提交失败，请检查所选选项' }, 400);
+        }
+      }
       if (action === 'toggleReaction') {
         const targetType = String(publicBody.targetType || '').trim();
         const targetId = cleanTargetId(publicBody.targetId);
@@ -1540,6 +1573,20 @@ export default async function handler(request) {
       const sellerRow = (await sql('SELECT deal_count FROM users WHERE id=?', [listing.owner_id])).rows[0];
       return json({ ok: true, dealCount: Number(sellerRow?.deal_count || 0) });
     }
+    if (action === 'toggleVoteReminder') {
+      try {
+        const result = await toggleCivicReminder({
+          topic: clipped(body.topic, 32) || 'vote-2027-03-17',
+          userId: user,
+          city: clipped(body.city, 24),
+          status: clipped(body.status, 24),
+          force: typeof body.force === 'boolean' ? body.force : null,
+        });
+        return json(result);
+      } catch (err) {
+        return json({ error: err?.message || '设置提醒失败' }, 400);
+      }
+    }
     if (action === 'deleteAccount') {
       if (body.confirm !== 'DELETE') {
         return json({ error: '请输入 DELETE 确认注销账号并删除全部数据' }, 400);
@@ -1570,6 +1617,8 @@ export default async function handler(request) {
       await sql('DELETE FROM delft_comments WHERE user_id=?', [user]);
       await sql('DELETE FROM delft_reactions WHERE user_id=? OR actor_key=?', [user, `u:${user}`]);
       await sql('DELETE FROM delft_quiz_stats WHERE actor_key=?', [`u:${user}`]);
+      await sql('DELETE FROM delft_policy_pulse WHERE actor_key=?', [`u:${user}`]);
+      await sql('DELETE FROM delft_civic_reminders WHERE user_id=?', [user]);
       await sql('DELETE FROM delft_study_progress WHERE user_id=?', [user]);
       await sql('DELETE FROM delft_cloud_drafts WHERE user_id=?', [user]);
       await sql('DELETE FROM users WHERE id=?', [user]);

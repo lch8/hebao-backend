@@ -188,6 +188,28 @@ export async function ensureSchema() {
         state_json TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`);
+      await sql(`CREATE TABLE IF NOT EXISTS delft_policy_pulse (
+        topic_id TEXT NOT NULL,
+        actor_key TEXT NOT NULL,
+        city TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '',
+        ruling TEXT NOT NULL DEFAULT '',
+        income_band TEXT NOT NULL DEFAULT '',
+        stay_plan TEXT NOT NULL DEFAULT '',
+        top_priority TEXT NOT NULL DEFAULT '',
+        voice_note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(topic_id, actor_key)
+      )`);
+      await sql(`CREATE TABLE IF NOT EXISTS delft_civic_reminders (
+        topic_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        city TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(topic_id, user_id)
+      )`);
 
       await sql('CREATE INDEX IF NOT EXISTS delft_listings_updated ON delft_listings(updated_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_listings_owner ON delft_listings(owner_id,created_at)');
@@ -201,6 +223,8 @@ export async function ensureSchema() {
       await sql('CREATE INDEX IF NOT EXISTS delft_comments_user ON delft_comments(user_id,created_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_comments_reply ON delft_comments(reply_to_user_id,created_at)');
       await sql('CREATE INDEX IF NOT EXISTS delft_quiz_stats_item ON delft_quiz_stats(quiz_type,item_id)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_policy_pulse_topic ON delft_policy_pulse(topic_id,updated_at)');
+      await sql('CREATE INDEX IF NOT EXISTS delft_civic_reminders_user ON delft_civic_reminders(user_id)');
     })();
   }
   try { await schemaPromise; } catch (error) { schemaPromise = null; throw error; }

@@ -52,6 +52,10 @@ export function mountDutch(root, hooks = {}){
     onShareTavernPoster: spec => hooks.onShareTavernPoster?.(spec),
     onTavernCreate: () => hooks.onTavernCreate?.(),
     onTavernStart: () => hooks.onTavernStart?.(),
+    onPolicyOpen: () => hooks.onPolicyOpen?.(),
+    onPolicySubmit: () => hooks.onPolicySubmit?.(),
+    onVoteReminder: subscribed => hooks.onVoteReminder?.(subscribed),
+    onSharePolicyPoster: spec => hooks.onSharePolicyPoster?.(spec),
     getNickname: () => hooks.getNickname?.() || '',
     onModeChange:mode=>{
       syncStudyChrome();
@@ -452,6 +456,7 @@ export function mountDutch(root, hooks = {}){
     getView: () => view,
     setCityCount: n => news.setCityCount(n),
     openTavern: opts => news.openTavern(opts),
+    openPolicy2027: opts => news.openPolicy2027(opts),
     openView: (next, opts) => {
       if (next === 'city') setView('city', 'city', opts);
       else if (next === 'vocab') setView('news', 'vocab', opts);

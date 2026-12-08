@@ -12,6 +12,9 @@ import {
 import {
   renderTavernMasthead, createTavernModal,
 } from './tavern.js';
+import {
+  renderPolicy2027Card, createPolicy2027Sheet, fetchPolicyPulse,
+} from './policy-2027.js';
 import { pulseEditionForDay } from './daily-pulse-bank.js';
 import { amsterdamInput } from './city-events.js';
 
@@ -221,6 +224,28 @@ export function mountDailyNews(root, storage, hooks = {}) {
   let readerCommentsOpen = false;
 
   let pulsePeekOpen = false;
+  let policyPulseData = null;
+  let policyPulseLoaded = false;
+  const policySheet = createPolicy2027Sheet({
+    storage,
+    hooks: {
+      requireAuth: hooks.requireAuth,
+      toast: hooks.toast,
+      onOpen: () => hooks.onPolicyOpen?.(),
+      onSubmit: data => { policyPulseData = data; render(); hooks.onPolicySubmit?.(); },
+      onVoteReminder: subscribed => hooks.onVoteReminder?.(subscribed),
+      onPulseUpdate: data => { policyPulseData = data; if (viewMode === 'feed') render(); },
+      onSharePoster: spec => hooks.onSharePolicyPoster?.(spec),
+    },
+  });
+  function loadPolicyPulseOnce() {
+    if (policyPulseLoaded) return;
+    policyPulseLoaded = true;
+    fetchPolicyPulse().then(data => {
+      policyPulseData = data;
+      if (viewMode === 'feed') render();
+    }).catch(() => { policyPulseLoaded = false; });
+  }
   const tavernModal = createTavernModal({
     storage,
     hooks,
@@ -352,6 +377,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
   }
 
   async function ensureLoaded(force = false) {
+    loadPolicyPulseOnce();
     if (editions.length && !force) { render(); loadEngagementForEdition(); return; }
     if (loading && !force) return;
     loading = true;
@@ -987,6 +1013,16 @@ export function mountDailyNews(root, storage, hooks = {}) {
         <strong>A2 五科备考 · 222 题</strong>
         <span class="news-explore-sub">模拟卷与 150 词闪卡 →</span>
       </button>
+      <a class="news-explore-card is-voices" href="/voices" target="_blank" rel="noopener">
+        <span class="news-explore-eyebrow">English / Nederlands</span>
+        <strong>2027 在荷情况汇总</strong>
+        <span class="news-explore-sub">公开统计页，方便转发给本地朋友 ↗</span>
+      </a>
+      <button type="button" class="news-explore-card is-tavern" data-tavern-open>
+        <span class="news-explore-eyebrow">2–4 人在线桌游</span>
+        <strong>运河骗子酒馆</strong>
+        <span class="news-explore-sub">免下载，发链接给朋友就能玩 →</span>
+      </button>
     </div>`;
 
     return `${feedToolbar}
@@ -1006,6 +1042,9 @@ export function mountDailyNews(root, storage, hooks = {}) {
           phraseSaved,
         })
       : '';
+    const policyHero = viewMode === 'feed'
+      ? renderPolicy2027Card({ pulse: policyPulseData, storage })
+      : '';
     root.innerHTML = `<div class="a2-content news-shell">
       ${pulseRibbon}
       <nav class="view-switch news-subtabs" role="tablist" aria-label="资讯内容切换">
@@ -1013,6 +1052,7 @@ export function mountDailyNews(root, storage, hooks = {}) {
         <button type="button" class="${viewMode === 'city' ? 'active' : ''}" data-news-mode="city" role="tab" aria-selected="${viewMode === 'city'}" aria-pressed="${viewMode === 'city'}">城市活动${cityCount ? ` <span>${cityCount}</span>` : ''}</button>
         <button type="button" class="${viewMode === 'vocab' ? 'active' : ''}" data-news-mode="vocab" role="tab" aria-selected="${viewMode === 'vocab'}" aria-pressed="${viewMode === 'vocab'}">★ 生词${vocabCount ? ` <span>${vocabCount}</span>` : ''}</button>
       </nav>
+      ${policyHero}
       ${viewMode === 'city' ? '' : viewMode === 'vocab' ? renderVocabView(data) : renderFeedView(data)}
     </div>`;
   }
@@ -1027,6 +1067,14 @@ export function mountDailyNews(root, storage, hooks = {}) {
   });
 
   root.addEventListener('click', e => {
+    const p27OpenBtn = e.target.closest('[data-p27-open]');
+    if (p27OpenBtn) {
+      e.stopPropagation();
+      stopSpeech();
+      stopPulseAudio();
+      policySheet.open({ focus: p27OpenBtn.dataset.p27Open || '', pulse: policyPulseData });
+      return;
+    }
     const pulsePlayBtn = e.target.closest('[data-pulse-play]');
     if (pulsePlayBtn) {
       e.stopPropagation();
@@ -1217,6 +1265,11 @@ export function mountDailyNews(root, storage, hooks = {}) {
       stopSpeech();
       stopPulseAudio();
       tavernModal.open(opts);
+    },
+    openPolicy2027: opts => {
+      stopSpeech();
+      stopPulseAudio();
+      policySheet.open({ ...(opts || {}), pulse: policyPulseData });
     },
     pause: stopSpeech,
   };

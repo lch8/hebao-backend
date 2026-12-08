@@ -670,6 +670,79 @@ test('single-column grid containers wrapping horizontal scrollers use minmax(0, 
   assert.ok(toolbar && /min-width:\s*0/.test(toolbar[0]) && /max-width:\s*100%/.test(toolbar[0]));
 });
 
+test('2027 Policy Radar rules, /2027 dynamic OG, bilingual /voices brief, and CSS grid constraints stay accurate', async () => {
+  const { evaluatePolicy2027, daysUntilAmsterdam, policyShareCopy } = await import('../delft/policy-2027-rules.js');
+  const { renderVoicesBriefHtml } = await import('../api/_voices-page.js');
+
+  const now = new Date('2026-12-08T12:00:00+01:00');
+  assert.equal(daysUntilAmsterdam('2027-01-01', now), 24);
+  assert.equal(daysUntilAmsterdam('2027-03-17', now), 99);
+
+  // Pre-2024 ruling stays protected at 30%; resident-permit holder has 1 ballot (Waterschap) on 2027-03-17
+  const pre = evaluatePolicy2027({ status: 'km', city: 'eindhoven', ruling: 'pre2024', incomeBand: '90_130', now });
+  assert.match(pre.taxCard.badge, /仍按 30%/);
+  assert.equal(pre.voteCard.ballots, 1);
+  assert.match(pre.voteCard.title, /水务局/);
+  assert.ok(pre.factChecks.some(f => /仍是 5 年/.test(f.status)));
+
+  // Post-2024 ruling drops to 27% with monthly estimate; Dutch citizen has 2 ballots
+  const post = evaluatePolicy2027({ status: 'citizen', city: 'delft', ruling: 'post2024', incomeBand: '65_90', now });
+  assert.match(post.taxCard.badge, /27%/);
+  assert.match(post.taxCard.summary, /€\d+–€\d+/);
+  assert.equal(post.voteCard.ballots, 2);
+  assert.match(post.voteCard.title, /省议会和水务局/);
+
+  // Share copy links to /2027 and omits salary figures
+  const copy = policyShareCopy({ evaluation: pre, pulse: { total: 42 }, origin: 'https://hebaogj.xyz' });
+  assert.match(copy, /https:\/\/hebaogj\.xyz\/2027/);
+  assert.match(copy, /已有 42 位/);
+  assert.doesNotMatch(copy, /90k|130k|€/);
+
+  // /2027 routing and dynamic OG metadata
+  assert.equal(pageFromLocation({ pathname: '/2027', search: '' }), 'dutch');
+  const ogEarly = await resolveShareMeta({
+    pathname: '/2027',
+    searchParams: new URLSearchParams(''),
+    origin: 'https://hebaogj.xyz',
+    getPolicyPulse: async () => ({ total: 2 }),
+  });
+  assert.match(ogEarly.title, /2027 荷兰新规核对/);
+  assert.equal(ogEarly.url, 'https://hebaogj.xyz/2027');
+
+  const ogLive = await resolveShareMeta({
+    pathname: '/2027',
+    searchParams: new URLSearchParams(''),
+    origin: 'https://hebaogj.xyz',
+    getPolicyPulse: async () => ({ total: 128 }),
+  });
+  assert.match(ogLive.title, /已有 128 人参与统计/);
+
+  // Bilingual /voices brief escapes XSS and renders live deduplicated stats in EN/NL
+  const voicesHtml = renderVoicesBriefHtml({
+    origin: 'https://hebaogj.xyz',
+    lang: 'nl',
+    pulse: {
+      total: 12,
+      voteReminders: 7,
+      byStay: { stay: 6, watch: 4, reconsider: 2, undecided: 0 },
+      byPriority: { policy_stability: 8, housing: 4 },
+      byStatus: { km: 7, research: 5 },
+      byCity: { delft: 6, eindhoven: 6 },
+      recentVoices: [{ city: 'delft', status: 'research', text: '<script>alert(1)</script>稳定政策很重要' }],
+    },
+  });
+  assert.match(voicesHtml, /data-lang="nl"/);
+  assert.match(voicesHtml, /N = 12/);
+  assert.match(voicesHtml, /Waterschapsverkiezingen/);
+  assert.doesNotMatch(voicesHtml, /<script>alert\(1\)<\/script>/);
+  assert.match(voicesHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
+  // Mobile safety check on new policy-2027.css single-column grids
+  const p27Css = readFileSync(new URL('../delft/policy-2027.css', import.meta.url), 'utf8');
+  assert.match(p27Css, /\.p27-hero-card\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(p27Css, /\.p27-pulse-strip\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+});
+
 
 
 

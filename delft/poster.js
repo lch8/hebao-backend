@@ -1,6 +1,7 @@
 import { amsterdamInput, cities, eventPlace, eventPosterNote } from './city-events.js';
 import { isFreeActivity, relativeDayBadge, resolveTone, timeRange } from './activity-view.js';
 import { TAVERN_CARDS, TAVERN_MAX_PLAYERS, sanitizeRoomCode, sanitizePlayerName, tavernRoomLink } from './tavern-rules.js';
+import { STAY_PLANS, POLICY_CHECKED_ON } from './policy-2027-rules.js';
 import qrcode from './vendor/qrcode.mjs';
 import { activityLink, eventShareLink, posterDestination, resolveSiteOrigin } from './site-config.js';
 
@@ -1061,6 +1062,222 @@ export async function createTavernPoster({
   ctx.fillStyle = '#617087';
   ctx.font = `500 18px ${font}`;
   text(ctx, '免下载免注册，微信/浏览器点开即与好友实时同屏对战', 56, footerY + 148, footerTextW, 1);
+
+  drawQrBox(ctx, qr, qx, qy, cell, margin);
+  return { canvas, url: shareUrl };
+}
+
+/**
+ * Generates a Delftware Modern Editorial 2027 Policy Checklist & Community Pulse poster (1000×1320).
+ * Never prints personal income — strictly privacy-safe for WeChat groups & LinkedIn sharing.
+ */
+export async function createPolicy2027Poster({
+  evaluation,
+  pulse = null,
+  loc = globalThis.location,
+} = {}) {
+  const origin = resolveSiteOrigin(loc);
+  const shareUrl = `${origin}/2027`;
+  const hostLabel = new URL(shareUrl).hostname;
+
+  const qr = qrcode(0, 'M');
+  qr.addData(shareUrl);
+  qr.make();
+  const cell = 5, margin = 2;
+  const qrSize = (qr.getModuleCount() + margin * 2) * cell;
+
+  const width = 1000;
+  const headerH = 232;
+  const card1Y = headerH + 34, card1H = 248;
+  const card2Y = card1Y + card1H + 22, card2H = 210;
+  const card3Y = card2Y + card2H + 22, card3H = 286;
+  const footerY = card3Y + card3H + 28;
+  const height = footerY + Math.max(qrSize + 44, 198);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  // Porcelain canvas
+  ctx.fillStyle = '#F7F6F2';
+  ctx.fillRect(0, 0, width, height);
+
+  // Classic Delft Cobalt editorial header
+  drawDelftHeader(ctx, width, headerH);
+
+  // Header left copy
+  ctx.fillStyle = '#F1D99B';
+  ctx.font = `700 22px ${font}`;
+  ctx.fillText(`荷包 · 2027 荷兰新规备忘（核对至 ${POLICY_CHECKED_ON}）`, 56, 74);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 46px ${font}`;
+  ctx.fillText('2027 荷兰新规清单', 56, 142);
+
+  ctx.fillStyle = '#D5E4FA';
+  ctx.font = `500 23px ${font}`;
+  ctx.fillText('按荷兰政府公开条文整理 · 附 3.17 选举投票提醒', 56, 188);
+
+  // Header right profile badge (City + Role, zero salary PII)
+  const cityTxt = evaluation?.profile?.cityLabel || '荷兰';
+  const roleTxt = evaluation?.profile?.statusShort || '在荷华人';
+  rRect(ctx, 686, 52, 258, 128, 18);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(241, 217, 155, 0.55)';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F1D99B';
+  ctx.font = `700 20px ${font}`;
+  ctx.fillText(cityTxt, 815, 100);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 28px ${font}`;
+  ctx.fillText(roleTxt, 815, 146);
+  ctx.textAlign = 'left';
+
+  // Card 1: Tax & Verified Fact-Check Summary
+  const taxTone = tonePalette[evaluation?.taxCard?.tone] || tonePalette.blue;
+  rRect(ctx, 56, card1Y, 888, card1H, 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#DCE4F0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Semantic badge pill
+  const badgeText = evaluation?.taxCard?.badge || '2027 新规要点';
+  ctx.font = `700 20px ${font}`;
+  const bw = Math.min(ctx.measureText(badgeText).width + 36, 400);
+  rRect(ctx, 84, card1Y + 28, bw, 40, 20);
+  ctx.fillStyle = taxTone.soft;
+  ctx.fill();
+  ctx.fillStyle = taxTone.ink;
+  ctx.fillText(badgeText, 102, card1Y + 55);
+
+  ctx.fillStyle = '#111E33';
+  ctx.font = `800 30px ${font}`;
+  text(ctx, evaluation?.posterSummary || '2027.1.1 税制与医保节点核对', 84, card1Y + 114, 832, 1);
+
+  // Verified 2-line facts inside Card 1
+  const facts = [
+    '• 入籍目前仍为 5 年（10 年草案 2026.1 获 ATR 负面意见，尚未提交议会）',
+    '• 高校国际生法案 WIB (36.555) 与知识移民草案预计 2027 初继续讨论',
+  ];
+  ctx.fillStyle = '#475972';
+  ctx.font = `500 21px ${font}`;
+  facts.forEach((line, idx) => text(ctx, line, 84, card1Y + 166 + idx * 38, 832, 1));
+
+  // Card 2: Warm Honey-Gold 2027.3.17 Voting Right Highlight
+  const ballots = evaluation?.voteCard?.ballots === 2 ? 2 : 1;
+  rRect(ctx, 56, card2Y, 888, card2H, 20);
+  const voteGrad = ctx.createLinearGradient(56, card2Y, 56, card2Y + card2H);
+  voteGrad.addColorStop(0, '#FFFDF8');
+  voteGrad.addColorStop(1, '#FCF4DF');
+  ctx.fillStyle = voteGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#E5CE96';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  rRect(ctx, 84, card2Y + 26, ballots === 2 ? 250 : 310, 38, 19);
+  ctx.fillStyle = '#F5DFAC';
+  ctx.fill();
+  ctx.fillStyle = '#7D5106';
+  ctx.font = `800 19px ${font}`;
+  ctx.fillText(ballots === 2 ? '3.17 选举 · 有 2 张选票' : '3.17 选举 · 有居留卡就能投', 102, card2Y + 52);
+
+  ctx.fillStyle = '#111E33';
+  ctx.font = `800 28px ${font}`;
+  text(
+    ctx,
+    ballots === 2
+      ? '2027 年 3 月 17 日：省议会 + 水务局均可投票'
+      : '不用入籍、不要求满 5 年，持荷兰居留卡可投水务局',
+    84, card2Y + 108, 832, 1
+  );
+
+  ctx.fillStyle = '#6B4A10';
+  ctx.font = `500 21px ${font}`;
+  text(
+    ctx,
+    '2027.2.1 前地址登记在市政 BRP 名册内，2 月底就会收到红色选票卡（Stempas），记得别当广告扔掉。',
+    84, card2Y + 150, 832, 2, 30
+  );
+
+  // Card 3: Live Deduplicated Community Poll
+  const total = Number(pulse?.total || 0);
+  const byStay = pulse?.byStay || {};
+  rRect(ctx, 56, card3Y, 888, card3H, 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#DCE4F0';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#14386E';
+  ctx.font = `800 26px ${font}`;
+  ctx.fillText(
+    total >= 5 ? `在荷网友匿名统计（共 ${total} 人参与）` : '在荷网友 2027 留荷打算 · 匿名统计中',
+    84, card3Y + 50
+  );
+
+  if (total >= 5) {
+    const barColors = { sage: '#1E7559', blue: '#1C4B8F', clay: '#B85334', gold: '#C69135' };
+    STAY_PLANS.forEach((opt, i) => {
+      const n = Number(byStay[opt.id] || 0);
+      const p = Math.round((n / total) * 100);
+      const ry = card3Y + 92 + i * 45;
+      ctx.fillStyle = '#2D3F59';
+      ctx.font = `600 21px ${font}`;
+      ctx.fillText(opt.label, 84, ry);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#111E33';
+      ctx.font = `800 21px ${font}`;
+      ctx.fillText(`${p}% (${n})`, 916, ry);
+      ctx.textAlign = 'left';
+
+      rRect(ctx, 84, ry + 11, 832, 12, 6);
+      ctx.fillStyle = '#EDF2F9';
+      ctx.fill();
+      if (n > 0) {
+        rRect(ctx, 84, ry + 11, Math.max(18, Math.round((832 * p) / 100)), 12, 6);
+        ctx.fillStyle = barColors[opt.tone] || '#1C4B8F';
+        ctx.fill();
+      }
+    });
+  } else {
+    ctx.fillStyle = '#334560';
+    ctx.font = `500 22px ${font}`;
+    const earlyLines = [
+      '• 不收集姓名、邮箱和具体收入，每台设备或账号只计 1 份回答',
+      '• 统计结果实时同步到中英荷双语页面（/voices）公开查阅',
+      '• 方便在荷华人彼此对照情况，也可直接转发给荷兰朋友或本地媒体',
+    ];
+    earlyLines.forEach((line, i) => text(ctx, line, 84, card3Y + 106 + i * 48, 832, 2, 32));
+  }
+
+  // Footer with QR Code
+  const qx = 944 - qrSize, qy = footerY + 18;
+  ctx.strokeStyle = '#D9E1EE';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(56, footerY);
+  ctx.lineTo(944, footerY);
+  ctx.stroke();
+
+  const footerTextW = qx - 84;
+  ctx.fillStyle = '#14386E';
+  ctx.font = `800 28px ${font}`;
+  text(ctx, '长按识别二维码 · 查一下自己的 2027 清单', 56, footerY + 58, footerTextW, 1);
+  ctx.fillStyle = '#334560';
+  ctx.font = `600 22px ${font}`;
+  text(ctx, `${hostLabel}/2027 · 公开统计页 /voices`, 56, footerY + 104, footerTextW, 1);
+  ctx.fillStyle = '#617087';
+  ctx.font = `500 18px ${font}`;
+  text(ctx, '不含具体收入，按荷兰政府公开条文整理', 56, footerY + 146, footerTextW, 1);
 
   drawQrBox(ctx, qr, qx, qy, cell, margin);
   return { canvas, url: shareUrl };

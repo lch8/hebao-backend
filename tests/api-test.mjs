@@ -1320,3 +1320,107 @@ test('AI Dutch roleplay validates scenario, supports mixed Chinese-Dutch rescue,
   mock.mockExternal(null);
 });
 
+test('2027 Policy Pulse deduplicates guest-to-account submissions, redacts PII voices, tracks 3.17 vote reminders, and honors GDPR export/delete', async () => {
+  mock.db.prepare('DELETE FROM delft_policy_pulse').run();
+  mock.db.prepare('DELETE FROM delft_civic_reminders').run();
+  mock.db.prepare('INSERT OR REPLACE INTO users(id,verified_email,email_verified) VALUES(?,?,1)').run('voter1', 'voter1@tudelft.nl');
+
+  // Invalid enum is rejected
+  const bad = await ask('submitPolicyPulse', 'POST', {
+    clientId: 'guest_p27_alpha1',
+    status: 'invalid_role',
+    city: 'delft',
+    ruling: 'post2024',
+    stayPlan: 'watch',
+    topPriority: 'policy_stability',
+  });
+  assert.equal(bad.status, 400);
+
+  // Guest submits pulse with accidental email/phone/URL -> redacted cleanly
+  const g1 = await ask('submitPolicyPulse', 'POST', {
+    clientId: 'guest_p27_alpha1',
+    status: 'km',
+    city: 'eindhoven',
+    ruling: 'post2024',
+    incomeBand: '65_90',
+    stayPlan: 'watch',
+    topPriority: 'policy_stability',
+    voiceNote: '希望政策稳定，联系 test@example.com 或 https://spam.test 0612345678',
+  });
+  assert.equal(g1.status, 200);
+  assert.equal(g1.data.total, 1);
+  assert.equal(g1.data.byStay.watch, 1);
+  assert.equal(g1.data.byCity.eindhoven, 1);
+  assert.equal(g1.data.recentVoices.length, 1);
+  assert.doesNotMatch(g1.data.recentVoices[0].text, /test@example\.com|https:\/\/spam\.test|0612345678/);
+
+  // Same guest updating answers updates in place without inflating total
+  const g1Update = await ask('submitPolicyPulse', 'POST', {
+    clientId: 'guest_p27_alpha1',
+    status: 'km',
+    city: 'eindhoven',
+    ruling: 'post2024',
+    incomeBand: '90_130',
+    stayPlan: 'stay',
+    topPriority: 'housing',
+    voiceNote: '在荷兰工作四年，希望住房供给与税制更有预期。',
+  });
+  assert.equal(g1Update.status, 200);
+  assert.equal(g1Update.data.total, 1);
+  assert.equal(g1Update.data.byStay.stay, 1);
+  assert.equal(g1Update.data.byStay.watch, 0);
+
+  // Same device logs in and resubmits -> guest row replaced, total stays 1 (zero double-counting!)
+  const signedSubmit = await ask('submitPolicyPulse', 'POST', {
+    clientId: 'guest_p27_alpha1',
+    status: 'research',
+    city: 'delft',
+    ruling: 'pre2024',
+    incomeBand: 'under45',
+    stayPlan: 'stay',
+    topPriority: 'talent_edu',
+    voiceNote: '理工科国际科研合作对荷兰非常重要。',
+  }, 'voter1');
+  assert.equal(signedSubmit.status, 200);
+  assert.equal(signedSubmit.data.total, 1);
+  assert.equal(signedSubmit.data.byCity.delft, 1);
+  assert.equal(signedSubmit.data.byCity.eindhoven || 0, 0);
+
+  // Second independent resident submits -> total becomes 2
+  const g2 = await ask('submitPolicyPulse', 'POST', {
+    clientId: 'guest_p27_beta22',
+    status: 'student',
+    city: 'amsterdam',
+    ruling: 'none',
+    stayPlan: 'reconsider',
+    topPriority: 'housing',
+  });
+  assert.equal(g2.status, 200);
+  assert.equal(g2.data.total, 2);
+
+  // 3.17 vote reminder requires auth
+  assert.equal((await ask('toggleVoteReminder', 'POST', { city: 'delft', status: 'research' })).status, 401);
+  const sub = await ask('toggleVoteReminder', 'POST', { city: 'delft', status: 'research' }, 'voter1');
+  assert.equal(sub.status, 200);
+  assert.equal(sub.data.subscribed, true);
+  assert.equal(sub.data.voteReminders, 1);
+
+  // GET policyPulse reflects caller's submission and reminder subscription
+  const fetched = await ask('policyPulse', 'GET', undefined, 'voter1', { topic: 'nl-2027' });
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.data.total, 2);
+  assert.equal(fetched.data.voteReminders, 1);
+  assert.equal(fetched.data.hasReminder, true);
+  assert.equal(fetched.data.mine?.city, 'delft');
+
+  // GDPR export includes both records; GDPR deleteAccount erases both
+  const exp = await ask('exportMyData', 'GET', undefined, 'voter1');
+  assert.equal(exp.status, 200);
+  assert.equal(exp.data.policyPulse.length, 1);
+  assert.equal(exp.data.civicReminders.length, 1);
+
+  assert.equal((await ask('deleteAccount', 'POST', { confirm: 'DELETE' }, 'voter1')).status, 200);
+  const afterDel = await ask('policyPulse', 'GET', undefined, undefined, { topic: 'nl-2027' });
+  assert.equal(afterDel.data.total, 1);
+  assert.equal(afterDel.data.voteReminders, 0);
+});

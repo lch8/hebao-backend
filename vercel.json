@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/share-page.js": {
-      "includeFiles": "delft/{index.html,events-feed.json,city-events.js,site-config.js,tavern-rules.js}"
+      "includeFiles": "delft/{index.html,events-feed.json,city-events.js,site-config.js,tavern-rules.js,policy-2027-rules.js}"
     }
   },
   "headers": [
@@ -59,6 +59,10 @@
     { "source": "/dutch/", "destination": "/api/share-page?__path=/dutch" },
     { "source": "/news", "destination": "/api/share-page?__path=/news" },
     { "source": "/news/", "destination": "/api/share-page?__path=/news" },
+    { "source": "/2027", "destination": "/api/share-page?__path=/2027" },
+    { "source": "/2027/", "destination": "/api/share-page?__path=/2027" },
+    { "source": "/voices", "destination": "/api/share-page?__path=/voices" },
+    { "source": "/voices/", "destination": "/api/share-page?__path=/voices" },
     { "source": "/play", "destination": "/api/share-page?__path=/play" },
     { "source": "/play/", "destination": "/api/share-page?__path=/play" },
     { "source": "/speak", "destination": "/api/share-page?__path=/speak" },
