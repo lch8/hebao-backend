@@ -146,6 +146,7 @@ export function renderPolicy2027Card({
         ${done ? ICON_CHECK : ''}<span>${esc(ctaLabel)}</span>${ICON_ARROW}
       </button>
       <div class="p27-hero-links">
+        <button type="button" class="p27-ghost-link" data-dutch-pillar="rights">在荷权益与参与</button>
         <button type="button" class="p27-ghost-link" data-p27-open="vote">3.17 谁能投票</button>
         <a class="p27-ghost-link" href="/voices" target="_blank" rel="noopener" data-p27-voices>English / NL ↗</a>
       </div>

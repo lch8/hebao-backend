@@ -226,6 +226,14 @@ export async function resolveShareMeta({
       image: defaultImage,
     };
   }
+  if (cleanPath === '/rights') {
+    return {
+      title: '在荷权益与公共参与 · 荷包',
+      description: '按居留阶段对照荷兰可申请的公共保障、不限国籍也能参与的水务局选举、公司 OR 与立法意见箱，以及个人记录的实际作用。',
+      url: `${cleanOrigin}/rights`,
+      image: defaultImage,
+    };
+  }
   if (cleanPath === '/market' || cleanPath === '/sell') {
     return {
       title: '在荷闲置与搬家清仓海报工具 · 荷包',

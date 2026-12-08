@@ -809,6 +809,68 @@ test('Practical guides data, client-side letter templates, /guides routing & OG,
   assert.match(guidesCss, /\.gd-sheet-stack\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 });
 
+test('Netherlands rights & impact map (/rights) covers all 4 personas, valid cross-links, OG meta, and mobile CSS safety', async () => {
+  const { PERSONAS, IMPACT_LEVERS, getPersonaById, mapPolicyStatusToPersona, buildPersonalActions, rightsShareCopy } = await import('../delft/rights-data.js');
+  const { getGuideById } = await import('../delft/guides-data.js');
+  const { SCENARIOS } = await import('../delft/dutch-scenarios.js');
+  const scenarioIds = new Set(SCENARIOS.map(s => s.id));
+
+  assert.equal(PERSONAS.length, 4);
+  assert.equal(IMPACT_LEVERS.length, 3);
+  assert.equal(mapPolicyStatusToPersona('student'), 'student');
+  assert.equal(mapPolicyStatusToPersona('km'), 'work_under5');
+  assert.equal(mapPolicyStatusToPersona('pr_family'), 'long_5y');
+  assert.equal(mapPolicyStatusToPersona('citizen'), 'citizen');
+
+  for (const p of PERSONAS) {
+    assert.ok(p.overview.resourcesHeadline && p.overview.actionsHeadline && p.overview.impactHeadline);
+    assert.equal(p.resources.length, 4);
+    for (const r of p.resources) {
+      if (r.href) assert.match(r.href, /^(https:\/\/|\/)/);
+      if (r.action?.type === 'guides' && r.action.id) assert.ok(getGuideById(r.action.id));
+      if (r.action?.type === 'speak' && r.action.id) assert.ok(scenarioIds.has(r.action.id));
+    }
+    const actions = buildPersonalActions(p);
+    assert.equal(actions.length, 6);
+    for (const a of actions) {
+      assert.ok(a.id && a.effort && a.eligibility && a.title && a.body);
+      if (a.href) assert.match(a.href, /^https:\/\//);
+    }
+  }
+
+  // Citizen vote copy reflects two ballots including Provinciale Staten / Senate
+  const citizenVote = buildPersonalActions(getPersonaById('citizen')).find(a => a.id === 'vote_2027');
+  assert.match(citizenVote.body, /省议会|Eerste Kamer/);
+
+  // /rights routing, OG metadata, and share copy
+  assert.equal(pageFromLocation({ pathname: '/rights', search: '' }), 'dutch');
+  assert.match(rightsShareCopy('https://hebaogj.xyz'), /https:\/\/hebaogj\.xyz\/rights/);
+  const ogRights = await resolveShareMeta({
+    pathname: '/rights',
+    searchParams: new URLSearchParams(''),
+    origin: 'https://hebaogj.xyz',
+  });
+  assert.match(ogRights.title, /在荷权益/);
+  assert.equal(ogRights.url, 'https://hebaogj.xyz/rights');
+
+  const dutchSrc = readFileSync(new URL('../delft/dutch.js', import.meta.url), 'utf8');
+  assert.match(dutchSrc, /data-dutch-pillar="rights"/);
+  const rightsCss = readFileSync(new URL('../delft/rights.css', import.meta.url), 'utf8');
+  assert.match(rightsCss, /\.rt-shell\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(rightsCss, /\.rt-hero\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+
+  // Verify live ES module linkage across frontend modules (catches any broken named imports)
+  const [dutchMod, rightsMod, guidesMod] = await Promise.all([
+    import('../delft/dutch.js'),
+    import('../delft/rights.js'),
+    import('../delft/guides.js'),
+  ]);
+  assert.equal(typeof dutchMod.mountDutch, 'function');
+  assert.equal(typeof rightsMod.mountRightsMap, 'function');
+  assert.equal(typeof guidesMod.mountGuides, 'function');
+});
+
+
 
 
 

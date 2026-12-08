@@ -482,6 +482,8 @@ async function tab(name, { updateUrl = true } = {}) {
               let nextUrl;
               if (v === 'news') {
                 nextUrl = newsMode === 'vocab' ? new URL('/news?view=vocab', location.origin) : new URL('/', location.origin);
+              } else if (v === 'rights') {
+                nextUrl = new URL('/rights', location.origin);
               } else if (v === 'dialog') {
                 nextUrl = new URL('/speak', location.origin);
               } else if (['prepare', 'today', 'exam'].includes(v)) {
@@ -570,6 +572,12 @@ async function tab(name, { updateUrl = true } = {}) {
             onPolicySubmit: () => trackEvent('policy_submit'),
             onVoteReminder: subscribed => { if (subscribed) trackEvent('vote_reminder'); },
             onOpenGuides: id => openGuidesSection(id),
+            onOpenEvents: async mode => {
+              state.buddyMode = mode || 'all';
+              syncDiscoveryControls();
+              await tab('events');
+            },
+            getOrigin: () => resolveSiteOrigin(location),
             onSharePolicyPoster: async spec => {
               try {
                 const { canvas } = await createPolicy2027Poster(spec);
@@ -4627,11 +4635,13 @@ async function applyRoute() {
     } else if (wantsTavern) {
       dutchView?.openView?.('news', { silent: true });
       dutchView?.openTavern?.({ roomCode });
+    } else if (cleanPath === '/rights') {
+      dutchView?.openView?.('rights');
     } else if (cleanPath === '/speak') {
       dutchView?.openView?.('dialog');
     } else if (cleanPath === '/news') {
       dutchView?.openView?.('news');
-    } else if (['news', 'city', 'dialog', 'speak', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {
+    } else if (['news', 'rights', 'city', 'dialog', 'speak', 'a2', 'prepare', 'today', 'exam', 'vocab'].includes(reqView)) {
       dutchView?.openView?.(reqView);
     } else {
       dutchView?.openView?.('news');
@@ -4680,6 +4690,13 @@ $('copyEventShare').addEventListener('click', () => {
 });
 
 $('dutchBuddyShortcut')?.addEventListener('click', () => tab('events'));
+
+document.querySelector('[data-footer-rights]')?.addEventListener('click', async e => {
+  e.preventDefault();
+  await tab('dutch', { updateUrl: false });
+  if (location.pathname !== '/rights') history.pushState(null, '', '/rights');
+  dutchView?.openView?.('rights');
+});
 
 document.querySelector('[data-footer-guides]')?.addEventListener('click', e => {
   e.preventDefault();

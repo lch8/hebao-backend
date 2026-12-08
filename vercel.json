@@ -63,6 +63,8 @@
     { "source": "/news/", "destination": "/api/share-page?__path=/news" },
     { "source": "/2027", "destination": "/api/share-page?__path=/2027" },
     { "source": "/2027/", "destination": "/api/share-page?__path=/2027" },
+    { "source": "/rights", "destination": "/api/share-page?__path=/rights" },
+    { "source": "/rights/", "destination": "/api/share-page?__path=/rights" },
     { "source": "/voices", "destination": "/api/share-page?__path=/voices" },
     { "source": "/voices/", "destination": "/api/share-page?__path=/voices" },
     { "source": "/play", "destination": "/api/share-page?__path=/play" },

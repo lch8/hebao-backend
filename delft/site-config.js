@@ -29,6 +29,8 @@ const PATH_TO_TAB = {
   '/play/': 'dutch',
   '/2027': 'dutch',
   '/2027/': 'dutch',
+  '/rights': 'dutch',
+  '/rights/': 'dutch',
   '/speak': 'dutch',
   '/speak/': 'dutch',
   '/market': 'market',
